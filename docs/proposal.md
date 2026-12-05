@@ -1,0 +1,171 @@
+# CSC173 Deep Computer Vision Project Proposal
+**Student:** John-Ronan Beira, 2023-0638  
+**Date:** 2026-12-05  
+**Semester:** AY 2026-2027 Semester 1
+
+## 1. Project Title
+
+Think Outside the Bounding Box: Hand-Crafted Shape Descriptors versus a
+Fine-Tuned Convolutional Classifier for Webcam Silhouette Pose Recognition
+
+## 2. Problem Statement
+
+Pose recognition from a single camera is usually built on a keypoint model such
+as MediaPipe. The model is accurate, but on a laptop without a dedicated GPU its
+per-frame cost is high enough to limit what can be built around it. A cheaper
+approach uses the fact that the camera is stationary: subtract the empty room
+from the frame, and the largest remaining region is the person's outline. This
+project measures how much a fine-tuned convolutional classifier improves on
+hand-crafted shape descriptors when both are applied to that outline, and where
+each approach fails.
+
+The conditions are those of the target hardware rather than a research
+laboratory: a USB 2.0 webcam delivering 15 frames per second at 1280 by 720, an
+ordinary lit room, no depth sensor, and no wearable. On top of the classifier
+sits an interactive toy in which the extracted silhouette becomes a creature that
+reacts to the player's pose, so recognition has to finish inside the 66 ms
+interval between frames. The local relevance is that pose-driven interfaces are
+usually demonstrated on equipment a student in a public computer laboratory does
+not own.
+
+## 3. Objectives
+
+- Develop and train a deep computer vision model that classifies four body poses
+  from binary silhouettes, and report its accuracy, macro-F1 and confusion matrix.
+- Implement a complete training pipeline: dataset capture, preprocessing,
+  augmentation, a participant-disjoint train, validation and test split, training,
+  validation and evaluation.
+- Implement four hand-crafted silhouette descriptors and evaluate them on the
+  same held-out frames, so both approaches are judged by the same protocol.
+- Report where the learned classifier outperforms the descriptors, where it does
+  not, and the false-accept rate for each pose class.
+- Integrate the better approach into the toy and confirm that the whole pipeline
+  fits inside the measured 66 ms frame interval.
+
+## 4. Dataset Plan
+
+**Source.** A custom dataset captured with the project's own pipeline. Frames are
+recorded from a commodity webcam, the empty-scene model is subtracted, and the
+largest region is saved as a 128 by 128 binary mask. Public silhouette corpora
+such as CASIA-B were considered and rejected as the primary source: access is
+restricted, the sequences are recorded for gait rather than posed body shapes,
+and the camera and viewpoint do not match the deployment setting. A public corpus
+may serve as optional pretraining data but never as the evaluation set.
+
+**Classes.** Four poses that differ in gross outline: `idle`, `arms_out`
+(T-pose), `arms_up`, and `crouch`. The set is deliberately coarse, because a
+silhouette cannot distinguish a fist from an open hand or a wave from a point. A
+fifth class, `legs_apart`, was dropped: ankle separation is the subtlest signal in
+outline at three metres, and a class that is expected to fail would make every
+other measurement harder to interpret.
+
+**Size.** Four classes, two participants, two distances of 1.5 m and 3.0 m, and
+100 frames per condition, which gives 1,600 masks. Stored as 128 by 128 PNG files
+the set occupies roughly 6 MB, and capture at 15 frames per second takes about
+three minutes in total.
+
+**Split.** Participant-disjoint. Participant 1 supplies the training and
+validation frames, divided 85 to 15, and participant 2 is held out entirely for
+testing. This prevents the classifier from recognising an individual body instead
+of a pose. If only one participant can be recruited, the split becomes
+distance-based with training on 1.5 m and testing on 3.0 m, and that limitation is
+reported with the results.
+
+**Acquisition.** Masks, labels and metadata are written to `captures/`, which is
+excluded from version control, together with a manifest. The loader rebuilds the
+split from the manifest, so every run sees the same partition.
+
+## 5. Technical Approach
+
+```
+USB webcam (1280x720, 15 fps)
+      |
+      v
+empty-scene model -> foreground mask -> largest region -> silhouette
+      |
+      v
+normalise: crop to bbox, pad to square, resize 128x128 binary
+      |
+      +--> Arm A: four hand-crafted descriptors
+      |      raw IoU, normalised IoU, Hu moments, turning-angle signature
+      |
+      +--> Arm B: CNN classifier -> softmax over 4 classes
+      |
+      v
+decision -> toy state
+```
+
+**Model.** MobileNetV3-Small, pretrained on ImageNet and fine-tuned, is the
+primary classifier, with ResNet18 as an ablation for capacity against cost. The
+output is a four-way softmax. The input is a single 128 by 128 binary mask,
+replicated to three channels for the pretrained stem.
+
+**Augmentation.** Horizontal flip, rotation within 10 degrees, scale within 10
+percent, translation, Gaussian blur, and dilation and erosion of the mask.
+Dilation and erosion matter most here because they are the operations that
+produce plausible variations of a binary outline. Brightness and colour
+augmentation are excluded, since the input carries no colour.
+
+**Training.** Cross-entropy loss, AdamW, a cosine learning-rate schedule, early
+stopping on validation macro-F1, and class-weighted sampling for the
+under-represented `crouch` class.
+
+**Classical arm.** Four descriptors implemented from scratch and evaluated on
+the identical test frames: raw pixel IoU with no normalisation, centroid-aligned
+and scale-normalised IoU, Hu-moment distance through `cv2.matchShapes`, and a
+turning-angle signature compared with dynamic time warping.
+
+**Framework and hardware.** PyTorch and torchvision for training, OpenCV for
+capture and segmentation, Python 3.12.16 pinned in `.python-version`, and
+dependencies pinned in `uv.lock`. Training
+runs on an NVIDIA RTX 4050 Laptop with 6 GB of memory. Inference runs on the CPU,
+because the deployment target has no usable GPU. Of the 66 ms frame interval,
+segmentation currently accounts for 2.6 ms at the median and 8.4 ms at worst.
+
+## 6. Expected Challenges & Mitigations
+
+**A small, self-collected dataset.** Two participants cannot represent the variety
+a deployed system would meet, and a network trained on so little can memorise
+people instead of poses. The test split is participant-disjoint, training starts
+from ImageNet weights, and the gap between validation and held-out accuracy is
+reported as one of the results rather than mentioned as a caveat.
+
+**Identity leakage through body shape.** Silhouettes carry proportions, clothing
+outline and posture habits, so a classifier may recognise the participant. Both
+approaches receive scale-normalised input, and an ablation without normalisation
+measures how much of the score depends on size alone.
+
+**Segmentation drift.** Auto-exposure brightens the whole frame when a person
+enters, which makes the background appear to have changed. Exposure is locked
+during capture, and the reference is a per-pixel median of 25 empty-scene frames,
+so a frame containing a passer-by during calibration is discarded rather than
+averaged in.
+
+**The frame budget.** The camera delivers 15 frames per second, so every stage
+shares one 66 ms interval. Each stage is timed in wall-clock terms across whole
+frames instead of by summing per-stage timings, and the requirement is stated as
+a measured number.
+
+**Confusable classes.** Standing and crouching look alike in outline once the
+player stands far from the camera. Class weighting and the confusion matrix will
+show whether the two should remain separate or be merged, and the report records
+which was chosen and why.
+
+**Limited capture conditions.** A single room and a single lighting setup per
+session bound how far the result generalises. Two distances per participant widen
+the coverage of apparent size, and the remaining limitation is stated in the
+results.
+
+## 7. Timeline
+
+| Week | Deliverable |
+| --- | --- |
+| 1 | Camera, empty-scene model, silhouette extraction, preview and headless probe (complete) |
+| 2 | Dataset capture tool, the 1,600-mask dataset, loader and deterministic split |
+| 3 | Training pipeline, MobileNetV3-Small and ResNet18 runs, four descriptors evaluated on the same test frames |
+| 4 | Comparison analysis, toy integration, report and recorded demo |
+
+## 8. Repository
+
+Code: `https://github.com/Operator-Syn/computer-vision`. The Python package is
+`totbb` under `src/`, installed with `uv sync`.
