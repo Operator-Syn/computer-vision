@@ -1,0 +1,23 @@
+[project]
+name = "totbb"
+version = "0.1.0"
+description = "Think Outside the Bounding Box: silhouette pose recognition, hand-crafted descriptors versus a fine-tuned CNN"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=1.26",
+    "opencv-python>=4.9",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/totbb"]
