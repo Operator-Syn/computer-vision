@@ -61,18 +61,17 @@ during play.
 
 ## The study
 
-Recognition has to work for a short player and a tall one, close to the camera
-and far from it, and plain pixel overlap fails in all four cases. Four
-hand-crafted descriptors are compared against a fine-tuned CNN on the same
-held-out frames.
+Recognition has to work close to the camera and far from it, and plain pixel
+overlap fails at both extremes. Four hand-crafted descriptors are compared against
+a fine-tuned CNN on the same held-out frames.
 
 ```mermaid
 flowchart LR
-    subgraph p1["Participant 1"]
-        tr["85% of frames<br/>training"]
-        va["15% of frames<br/>validation"]
+    subgraph near["1.5 m"]
+        tr["80% of frames<br/>training"]
+        va["20% of frames<br/>validation"]
     end
-    subgraph p2["Participant 2"]
+    subgraph far["3.0 m"]
         te["all frames<br/>test only"]
     end
     tr --> m["Fine-tuned classifier"]
@@ -81,9 +80,11 @@ flowchart LR
     te --> e
 ```
 
-The split is by participant, not by frame. A classifier that has seen someone
-before can recognise their body shape instead of their pose, and only a held-out
-person shows whether that happened.
+The split is by distance, not by frame. The held-out set is the same person
+further from the camera, so the result measures generalisation across apparent
+size rather than across people. With one participant available, generalisation to
+a person the model has never seen is untested, and the report says so instead of
+implying otherwise.
 
 ## Requirements
 
