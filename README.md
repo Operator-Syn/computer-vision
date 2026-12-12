@@ -137,6 +137,7 @@ src/totbb/
 ├── silhouette.py  largest-blob extraction: contour, bbox, centroid
 ├── normalise.py   crop, pad and resize to the canonical 128x128 mask
 ├── record.py      guided dataset capture, writes masks and a manifest
+├── dataset.py     manifest reading and the deterministic distance split
 ├── live.py        interactive preview
 └── probe.py       headless rate and segmentation measurement
 
