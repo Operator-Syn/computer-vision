@@ -31,6 +31,7 @@ from .silhouette import DEFAULT_MIN_AREA_RATIO, extract
 
 MANIFEST_COLUMNS = [
     "participant",
+    "session",
     "distance_m",
     "pose",
     "frame_index",
@@ -125,7 +126,7 @@ def extract_session(
         Per-take counts: `{clip name: masks written}`.
 
     Side effects:
-        Writes `<out_dir>/<participant>/d<distance>/<pose>/<index>.png` and
+        Writes `<out_dir>/<participant>/<pose>/<index>.png` and
         appends to `<out_dir>/manifest.csv`.
     """
     root = Path(session)
@@ -147,10 +148,11 @@ def extract_session(
 
     # Extraction is expected to be re-run with different settings, so it must be
     # idempotent: the rows it writes replace any earlier rows for the same
-    # participant, distance and pose, and the mask directory for a take is cleared
+    # participant, session and pose, and the mask directory for a pose is cleared
     # first. Appending blindly would double every row on the second run and leave
     # stale masks behind when a stricter setting produces fewer of them.
-    replaced = {(str(payload["participant"]), float(t["distance_m"]), str(t["pose"])) for t in payload["takes"]}
+    session_name = root.name
+    replaced = {(str(payload["participant"]), session_name, str(t["pose"])) for t in payload["takes"]}
 
     for take in payload["takes"]:
         clip_path = root / take["clip"]
@@ -163,7 +165,7 @@ def extract_session(
             print(f"  unreadable clip, skipped: {clip_path.name}")
             continue
 
-        directory = out_root / participant / f"d{take['distance_m']:g}" / take["pose"]
+        directory = out_root / participant / take["pose"]
         directory.mkdir(parents=True, exist_ok=True)
         for stale in directory.glob("*.png"):
             stale.unlink()
@@ -187,7 +189,8 @@ def extract_session(
                         new_rows.append(
                             [
                                 participant,
-                                take["distance_m"],
+                                session_name,
+                                0.0,
                                 take["pose"],
                                 kept,
                                 str(path),
@@ -213,7 +216,7 @@ def extract_session(
             for row in reader:
                 if not row or len(row) < 3:
                     continue
-                if (row[0], float(row[1]), row[2]) in replaced:
+                if (row[0], row[1], row[3] if len(row) > 3 else "") in replaced:
                     continue
                 kept_rows.append(row)
 
