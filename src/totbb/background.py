@@ -96,6 +96,35 @@ class BackgroundModel:
         return self._reference is not None
 
     @property
+    def reference_image(self) -> np.ndarray | None:
+        """The learned empty-scene reference as `uint8`, or None if unlearned.
+
+        Returned as a copy so a caller cannot mutate the model's own reference by
+        accident; a modified reference would silently change every later mask.
+        """
+        return None if self._reference is None else self._reference.copy()
+
+    def load_reference(self, reference: np.ndarray) -> None:
+        """Adopt an externally computed reference image.
+
+        This exists so segmentation can run offline, long after capture: a
+        recording session saves its empty-scene reference to disk, and extraction
+        reuses it here. The shape must match the frames it will be applied to.
+
+        Args:
+            reference: single-channel `uint8` image of the empty scene.
+
+        Raises:
+            ValueError: if the array is not a 2-D `uint8` image.
+        """
+        if reference.ndim != 2:
+            raise ValueError(f"reference must be 2-D, got shape {reference.shape}")
+        if reference.dtype != np.uint8:
+            raise ValueError(f"reference must be uint8, got {reference.dtype}")
+        self._reference = reference.copy()
+        self._samples = []
+
+    @property
     def progress(self) -> float:
         """Fraction of the calibration complete, 0.0 to 1.0."""
         return len(self._samples) / self.settle_frames
