@@ -53,12 +53,17 @@ range:
 | **4.5 m** | 2.92 to 3.88 m | 315 to 419 px | yes |
 
 So the two distances are **3.0 m and 4.5 m**, measured from the front of the lens
-to your heels. Mark both on the floor with tape.
+to your heels.
 
-**Check before you start.** Stand at the 3.0 m mark, open the preview, and confirm
-that your whole body is visible with a hand's width of space above your head and
-below your feet. If either end is cut, your lens is narrower than assumed and both
-marks move back by the same amount.
+**Check before you start.** Stand at the near position, open the preview, and
+confirm that your whole body is visible with a hand's width of space above your
+head and below your feet. If either end is cut, move the position back.
+
+The two distances do not need tape marks. They are labels that separate training
+frames from test frames, so they have to be clearly different from each other and
+roughly what they claim — near enough to fill the frame, far enough to be
+visibly smaller. Systematic error of a few tens of centimetres changes no result;
+two positions of the same apparent size would ruin the held-out test.
 
 ## 4. The four poses
 
@@ -140,10 +145,10 @@ same four at 4.5 m.
 
 1. Step out of frame. The window shows "calibrating" for about two seconds, and
    saves that empty room as `reference.png`.
-2. Walk to the 3.0 m mark. The overlay names the pose and distance.
+2. Walk to the near position. The overlay names the pose and distance.
 3. Press **space**. A three-second countdown gives you time to raise the pose and
    stop moving, then it records for seven seconds.
-4. Repeat for the other three poses, then move to the 4.5 m mark.
+4. Repeat for the other three poses, then move to the far position.
 
 Keys: `space` records a take, `n` skips a condition, `c` recalibrates, `q`
 finishes and writes `session.json`.
