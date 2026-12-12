@@ -23,6 +23,19 @@ moves or changes brightness behind you becomes part of the silhouette.
 - Pointed square at the wall, not tilted up or down.
 - `/dev/video0`, 1280×720. The recorder sets this and locks the exposure itself.
 
+Use the webcam, not the phone. Not a preference: the recorder opens `/dev/video0`
+through V4L2, and a phone is not a V4L2 device, so there is no code path that reads
+one. The toy also runs inference on that same camera, so a training set shot on a
+different sensor would be testing the deployment hardware with data from somewhere
+else — different lens, different noise, different edge softness.
+
+The webcam is good enough for this. Measured on 2026-12-05: 1280×720 at 15 fps,
+and a person at 3.0 m stands about 630 pixels tall, which is five times the height
+of the 128×128 silhouette the classifier receives.
+
+A phone becomes useful only as a second camera for a domain-shift check in week 4.
+That is an extra, not a substitute.
+
 ## 3. The distances, and why they are not what you might guess
 
 A 1280×720 frame is 16:9, so its vertical field of view is narrow. A standing
