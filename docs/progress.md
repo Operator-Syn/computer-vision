@@ -1,6 +1,6 @@
 # CSC173 Deep Computer Vision Project Progress Report
 **Student:** John-Ronan Beira, 2023-0638  
-**Date:** 2026-12-05  
+**Date:** 2026-12-12  
 **Repository:** https://github.com/Operator-Syn/computer-vision
 
 ## Current status
@@ -9,6 +9,7 @@
 |-----------|--------|-------|
 | Pipeline (capture, segmentation, normalisation) | Complete | 30 passing tests |
 | Dataset capture tool | Complete | Guided recorder writes masks and a manifest |
+| Training tooling | Complete | PyTorch, torchvision and Anny installed and verified |
 | Dataset Preparation | In progress | 0 of 800 masks recorded |
 | Initial Training | Not started | Blocked on the dataset |
 | Baseline Evaluation | Not started | Depends on the same frames |
@@ -31,7 +32,7 @@
 | Source | What it provides | Frames | Status |
 | --- | --- | --- | --- |
 | Own webcam at 3.0 m and 4.5 m | real masks from the exact inference pipeline | 800 | not recorded |
-| Anny renders | synthetic silhouettes of varied bodies, label known by construction; Apache 2.0 code, CC0 assets | 800 planned | generator installed in the `train` group |
+| Anny renders | synthetic silhouettes of varied bodies, label known by construction; Apache 2.0 code, CC0 assets | 800 planned | installed and verified |
 | CAUCAFall | real masks from a different camera, CC BY 4.0, YOLO segmentation labels | subset | downloading, 8,326,349,365 bytes |
 | Kaggle *Silhouettes for Human Posture Recognition* | 4,800 binary silhouettes, CC BY 4.0, different class taxonomy | optional | blocked: needs Kaggle API credentials |
 
@@ -80,6 +81,30 @@ Measured on the development machine, 2026-12-05:
 
 Full pipeline, measured end to end: 15.4 frames per second delivered. The camera, not the code, sets the ceiling.
 
+**Environment.** Every dependency is pinned and reproducible from a clean clone.
+
+| Component | Version |
+| --- | --- |
+| CPython | 3.12.16, pinned in `.python-version` |
+| opencv-python | 5.1.0 |
+| numpy | 2.5.5 |
+| torch | 2.15.0+cpu |
+| torchvision | 0.29.2+cpu |
+| Anny | 0.6.2 |
+
+Reproducing the state:
+
+```bash
+git clone https://github.com/Operator-Syn/computer-vision && cd computer-vision
+uv sync                    # runtime: camera, segmentation, normalisation
+uv sync --group train      # training and synthetic rendering
+uv run pytest              # 30 tests
+uv run python -m totbb.probe --frames 90
+```
+
+PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 128×128 masks through MobileNetV3-Small, where the CUDA build adds several gigabytes of NVIDIA libraries and changes no result.
+
+
 ## 4. Challenges encountered and solutions
 
 | Issue | Status | Resolution |
@@ -89,6 +114,9 @@ Full pipeline, measured end to end: 15.4 frames per second delivered. The camera
 | No public dataset labels the four target poses | Resolved | Surveyed silhouette, action and gait corpora; every one labels by gait, action or subject, so recording a custom set was the only route that kept the labels |
 | `legs_apart` expected to be unreliable at 3 m | Resolved by removal | Dropped the class before capture rather than reporting a predictable failure later |
 | Auto-exposure shifts when a person enters frame and breaks segmentation | Mitigated | Reference is a per-pixel median of 25 empty-scene frames, frozen afterwards, with an explicit recalibrate key |
+| The default PyTorch install pulled the CUDA build: 2.5 GB of NVIDIA wheels, an hour of downloading and nothing installed | Resolved | Pinned the CPU-only wheel index in `pyproject.toml` and relocked; the install then took minutes and the venv is 1.7 GB instead of several |
+| Mendeley serves the CAUCAFall archive only through a short-lived signed URL | Resolved | The bare S3 object returns 403 AccessDenied. The documented endpoint 302s to a signature that expires in 300 seconds, so the file has to be fetched in one unbroken request and cannot be resumed |
+| A truncated download reported success | Resolved | The first attempt wrote a 263-byte S3 error document and exited 0. Transfers are now checked against the published SHA-256 and by file size rather than by exit code |
 | Dataset is small once recorded | Open | 800 masks across 4 classes, one participant. Distance-disjoint test split, ImageNet initialisation and mask-preserving augmentation are the mitigations; generalisation to an unseen person is untested and is stated as a limitation rather than claimed |
 
 ## 5. Next steps
