@@ -33,6 +33,100 @@ DEFAULT_HEIGHT = 720
 DEFAULT_WARMUP = 10
 
 
+def lock_exposure(device: str = DEFAULT_DEVICE, exposure: int | None = None) -> str:
+    """Switch the camera to manual exposure and stop it adapting per frame.
+
+    Auto-exposure brightens the whole frame when a person enters, which makes the
+    empty-scene reference appear to have changed and corrupts every silhouette
+    recorded during the burst. Locking the exposure before capture removes that
+    failure at its source rather than trying to filter it out afterwards.
+
+    Args:
+        device: V4L2 device path.
+        exposure: exposure time in the device's own units, usually
+            hundred-microseconds. None leaves whatever manual value the device
+            currently holds.
+
+    Returns:
+        A one-line human-readable report of the resulting control values, so a
+        capture session can record what the camera was actually doing.
+
+    Side effects:
+        Writes camera controls through `v4l2-ctl`. These persist after this
+        process exits and affect any other application using the device until they
+        are changed again.
+
+    Raises:
+        RuntimeError: if `v4l2-ctl` is missing or rejects the request. A capture
+            session must not continue with auto-exposure silently still on.
+    """
+    import subprocess
+
+    def run(arguments: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["v4l2-ctl", "-d", device, *arguments],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    # 1. Manual mode first. Setting the exposure time before the control is
+    #    manual is rejected by most drivers as inactive.
+    manual = run(["--set-ctrl=auto_exposure=1"])
+    if manual.returncode != 0:
+        raise RuntimeError(f"could not switch {device} to manual exposure: {manual.stderr.strip()}")
+
+    # 2. Only then set a fixed time, and only if one was supplied.
+    if exposure is not None:
+        fixed = run([f"--set-ctrl=exposure_time_absolute={exposure}"])
+        if fixed.returncode != 0:
+            raise RuntimeError(f"could not set exposure time on {device}: {fixed.stderr.strip()}")
+
+    # 3. Stop the driver from trading exposure against frame rate. Left enabled,
+    #    a long exposure lowers the delivered rate mid-session and the burst
+    #    silently runs slower than the plan assumes.
+    run(["--set-ctrl=exposure_dynamic_framerate=0"])
+
+    # 4. Read back rather than assume. A driver may accept a write and clamp it.
+    readback = run(["--get-ctrl=auto_exposure,exposure_time_absolute,exposure_dynamic_framerate"])
+    return " ".join(readback.stdout.split()) or "controls written, no readback"
+
+
+def restore_auto_exposure(device: str = DEFAULT_DEVICE) -> str:
+    """Return the camera to automatic exposure.
+
+    Args:
+        device: V4L2 device path.
+
+    Returns:
+        A one-line report of the resulting control value.
+
+    Side effects:
+        Writes camera controls through `v4l2-ctl`, affecting other applications
+        using the device.
+
+    Raises:
+        RuntimeError: if `v4l2-ctl` is missing or rejects the request.
+    """
+    import subprocess
+
+    result = subprocess.run(
+        ["v4l2-ctl", "-d", device, "--set-ctrl=auto_exposure=3"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"could not restore auto exposure on {device}: {result.stderr.strip()}")
+    readback = subprocess.run(
+        ["v4l2-ctl", "-d", device, "--get-ctrl=auto_exposure"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return " ".join(readback.stdout.split())
+
+
 class Camera:
     """A single V4L2 camera that yields BGR frames on demand.
 
