@@ -39,7 +39,7 @@ not own.
   same held-out frames, so both approaches are judged by the same protocol.
 - Report where the learned classifier outperforms the descriptors, where it does
   not, and the false-accept rate for each pose class.
-- Measure the cost of adapting the trained model to a new distance, by fine-tuning
+- Measure the cost of adapting the trained model to a new sitting, by fine-tuning
   on N frames from a held-back pool and reporting accuracy against N.
 - Measure whether synthetic silhouettes rendered from a parametric body model
   substitute for a second participant, by training on real only, synthetic only
@@ -120,9 +120,29 @@ Dilation and erosion matter most here because they are the operations that
 produce plausible variations of a binary outline. Brightness and colour
 augmentation are excluded, since the input carries no colour.
 
-**Training.** Cross-entropy loss, AdamW, a cosine learning-rate schedule, early
-stopping on validation macro-F1, and class-weighted sampling for the
-under-represented `crouch` class.
+**Training.** Two stages, cross-entropy loss, no early stopping. Stage 1 trains
+only a new head with the backbone frozen, at 1e-3 for 5 epochs. Stage 2 restores
+the best stage-1 weights, unfreezes the last four feature blocks, and continues at
+7e-5 for 10 epochs. Checkpoint selection is by validation accuracy within and
+across stages, and the held-out sitting is scored once afterwards.
+
+The two-stage order and the shallow unfreeze are not arbitrary. Both come from a
+worked example on a comparable set (3,670 images, 5 classes) where the frozen
+warmup alone reached 0.882 validation in 20 seconds, unfreezing the last 30 of
+156 layers added the remaining ~1.8 points, and unfreezing 154 layers scored
+*worse* while taking 2.5 times as long. Optimiser choice moved nothing outside the
+noise there (adam 0.898–0.900, rmsprop 0.891, sgd 0.889), and early stopping fired
+during the slow epochs of a short budget and cost accuracy in every trial where it
+fired. A fixed epoch count with best-checkpoint retention is the regularisation.
+
+**What the numbers can bear.** With 200 held-out frames, one frame is worth 0.5
+accuracy points and two runs must differ by about 9.8 points before the difference
+means anything; on 551 frames the same gap is 5.9 points. The report quotes the
+trivial baseline (always the largest class, 0.25 here), gives accuracy and
+macro-F1 together because a total class collapse scores 0.25 and 0.10 on them
+respectively, and states how many independent recordings the frames came from:
+200 test frames drawn from four takes are four drawings, not 200 independent
+samples.
 
 **Classical arm.** Four descriptors implemented from scratch and evaluated on
 the identical test frames: raw pixel IoU with no normalisation, centroid-aligned

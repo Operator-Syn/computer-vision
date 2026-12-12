@@ -7,9 +7,9 @@
 
 | Milestone | Status | Notes |
 |-----------|--------|-------|
-| Pipeline (capture, segmentation, normalisation) | Complete | 51 passing tests |
+| Pipeline (capture, segmentation, normalisation) | Complete | 75 passing tests |
 | Capture and extraction tools | Complete | Records video takes, derives masks offline, re-runnable |
-| Training tooling | Complete | PyTorch, torchvision and Anny installed and verified |
+| Training tooling | Complete | Two-stage trainer, split audit and run record; 75 passing tests |
 | Dataset Preparation | In progress | 0 of 800 masks recorded |
 | Initial Training | Not started | Blocked on the dataset |
 | Baseline Evaluation | Not started | Depends on the same frames |
@@ -58,7 +58,23 @@ Training will use the real frames from the first sitting plus the synthetic rend
 
 **Excluded, with reasons.** Adobe Mixamo's Additional Terms forbid using its output to train or test machine-learning systems. Renderpeople's terms forbid use of its 3D data for computer-vision research, dataset creation included. Yoga-82 is non-commercial and its image links have decayed heavily. Kinetics and Penn Action are video with labels on clips rather than frames. The Kaggle fitness and Roboflow T-pose sets are photographs with uncontrolled backgrounds, which the background-subtraction pipeline cannot segment without an external person-segmentation model.
 
+**What the held-out set can resolve.** With 200 test frames, one frame is worth
+0.5 accuracy points and two runs must differ by about 9.8 points before the
+difference means anything. The planned split gives 200 test frames from four
+takes, so the honest description is four held-out recordings, not 200 independent
+samples; `totbb.audit` prints both counts and the interval. The trivial baseline
+is 0.25 (always the largest class), and it will be quoted beside every result.
+
 ## 2. Training progress
+
+**Recipe, ported and justified.** Stage 1 trains only a new head with the backbone
+frozen (1e-3, 5 epochs); stage 2 unfreezes the last four feature blocks (7e-5, 10
+epochs). Both stages select on validation accuracy and the held-out sitting is
+scored once. The order, the shallow unfreeze and the decision to run without early
+stopping come from a worked example on a comparable set (3,670 images, 5 classes):
+frozen warmup reached 0.882 validation in 20 seconds, unfreezing the last 30 of 156
+layers added ~1.8 points, unfreezing 154 scored worse for 2.5 times the time, and
+early stopping cost accuracy in every trial where it fired.
 
 **Training curves:** none yet. The first run has not happened, so there is no loss or accuracy curve to plot. Publishing a curve before the first epoch would be a fabrication, and the working notes record no numbers from a model that has not been trained.
 
@@ -129,7 +145,10 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 - [ ] Record 800 masks across two sittings, following `docs/recording-plan.md` (about one minute of camera time each)
 - [ ] Record the second sitting on another day or in another room, same person and clothes
 - [ ] Verify the silhouette is clean and uncropped before accepting each take
-- [ ] Build the loader and the deterministic split from the manifest
+- [x] Build the loader and the deterministic session split from the manifest
+- [x] Add the split audit: independent takes, chance baseline, noise floor
+- [x] Add the two-stage trainer, exercised end to end on synthetic shapes
+- [ ] Run `python -m totbb.audit` on the real manifest and record its output below
 - [ ] Generate the synthetic training set: 200 bodies × 4 poses with Anny, rendered to 128×128 masks
 - [ ] Train on real only, synthetic only, and both, scoring all three on the same real held-out frames
 - [ ] Train MobileNetV3-Small, with ResNet18 as a capacity ablation

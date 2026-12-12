@@ -8,6 +8,7 @@ __pycache__/
 captures/
 recordings/
 data/
+runs/
 *.png
 *.jpg
 !docs/**/*.png

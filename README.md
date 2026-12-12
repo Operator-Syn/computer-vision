@@ -150,10 +150,11 @@ src/totbb/
 ├── background.py  empty-scene model and foreground segmentation
 ├── silhouette.py  largest-blob extraction: contour, bbox, centroid
 ├── normalise.py   crop, pad and resize to the canonical 128x128 mask
-├── record.py      direct mask capture, writes masks and a manifest
 ├── clip.py        record raw video takes, keeps the empty-scene reference
 ├── extract.py     derive masks from clips offline, re-runnable
-├── dataset.py     manifest reading and the deterministic distance split
+├── dataset.py     manifest reading and the session split
+├── audit.py       effective sample size, chance baseline, the noise floor
+├── train.py       two-stage fine-tuning, one-shot test, run record
 ├── live.py        interactive preview
 └── probe.py       headless rate and segmentation measurement
 
@@ -163,6 +164,11 @@ docs/
 ├── pose-guide.md     what to stand in front of, which poses, how many frames
 └── recording-plan.md the batched schedule for actually recording
 ```
+
+Before any training run, `python -m totbb.audit` reports what the split can
+support: frames against independent takes, the largest-class baseline, and the
+smallest gap two runs could tell apart. `python -m totbb.train --smoke` exercises
+the whole training path on synthetic shapes before a single frame is recorded.
 
 ## The development camera
 
