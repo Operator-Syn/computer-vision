@@ -39,6 +39,11 @@ not own.
   same held-out frames, so both approaches are judged by the same protocol.
 - Report where the learned classifier outperforms the descriptors, where it does
   not, and the false-accept rate for each pose class.
+- Measure the cost of adapting the trained model to a new distance, by fine-tuning
+  on N frames from a held-back pool and reporting accuracy against N.
+- Measure whether synthesised body-proportion variation in the masks substitutes
+  for a second participant, by training with and without the perturbation and
+  comparing both on the held-out distance.
 - Integrate the better approach into the toy and confirm that the whole pipeline
   fits inside the measured 66 ms frame interval.
 
@@ -116,6 +121,22 @@ the identical test frames: raw pixel IoU with no normalisation, centroid-aligned
 and scale-normalised IoU, Hu-moment distance through `cv2.matchShapes`, and a
 turning-angle signature compared with dynamic time warping.
 
+**Adaptation cost.** The 3.0 m frames are split into a 200-frame adaptation pool
+and a 200-frame test half. The classifier is fine-tuned on N frames drawn from the
+pool, for N in 0, 5, 10, 25, 50 and 100, and accuracy is measured on the untouched
+test half after each. This turns the single-participant limitation into a number
+rather than a caveat: how many labelled frames does a new distance cost before
+the model recovers. The test half is used once, at the end; every setting is
+chosen on the 1.5 m validation split.
+
+**Shape perturbation.** Canonical masks are warped along three controlled axes,
+shoulder width, torso length and limb length, to synthesise builds that are not
+the participant's own. Training runs with and without the perturbation and both
+are compared on held-out distance. If it helps, the perturbation is a substitute
+for participants who cannot be recruited. If it does not, the result establishes
+that warped silhouettes do not stand in for a real second body, which is equally
+reportable.
+
 **Framework and hardware.** PyTorch and torchvision for training, OpenCV for
 capture and segmentation, Python 3.12.16 pinned in `.python-version`, and
 dependencies pinned in `uv.lock`. Training
@@ -127,9 +148,9 @@ segmentation currently accounts for 2.6 ms at the median and 8.4 ms at worst.
 
 **A single participant.** One person's silhouette can be memorised rather than
 classified, and a held-out distance does not test a held-out body. The split is
-distance-disjoint, the limitation is stated with the results, and no claim is made
-about unseen users. The distance held out is the one furthest from the camera,
-where the silhouette is smallest and therefore hardest.
+distance-disjoint and the adaptation-cost experiment reports what a new distance
+costs in labelled frames rather than leaving it unmeasured. No claim is made about
+an unseen user, and the report says so.
 
 **Identity leakage through body shape.** With one participant the silhouette
 carries that person's proportions, so the classifier may recognise them rather
@@ -164,7 +185,7 @@ results.
 | --- | --- |
 | 1 | Camera, empty-scene model, silhouette extraction, preview and headless probe (complete) |
 | 2 | Dataset capture tool, the 800-mask dataset, loader and deterministic split |
-| 3 | Training pipeline, MobileNetV3-Small and ResNet18 runs, four descriptors evaluated on the same test frames |
+| 3 | Training pipeline, MobileNetV3-Small and ResNet18 runs, four descriptors evaluated on the same test frames, adaptation sweep and shape-perturbation ablation |
 | 4 | Comparison analysis, toy integration, report and recorded demo |
 
 ## 8. Repository
