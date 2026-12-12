@@ -32,8 +32,20 @@
 | --- | --- | --- | --- |
 | Own webcam at 3.0 m and 4.5 m | real masks from the exact inference pipeline | 800 | not recorded |
 | Anny renders | synthetic silhouettes of varied bodies, label known by construction; Apache 2.0 code, CC0 assets | 800 planned | generator installed in the `train` group |
-| CAUCAFall | real masks from a different camera, CC BY 4.0, YOLO segmentation labels | subset | not pulled (7.75 GB) |
-| Kaggle *Silhouettes for Human Posture Recognition* | 4,800 binary silhouettes, CC BY 4.0, different class taxonomy | optional | not pulled |
+| CAUCAFall | real masks from a different camera, CC BY 4.0, YOLO segmentation labels | subset | downloading, 8,326,349,365 bytes |
+| Kaggle *Silhouettes for Human Posture Recognition* | 4,800 binary silhouettes, CC BY 4.0, different class taxonomy | optional | blocked: needs Kaggle API credentials |
+
+**Acquisition record.** CAUCAFall is fetched from the URL Mendeley's own page uses, which redirects to S3:
+
+```
+https://prod-dcd-datasets-cache-zipfiles.s3.eu-west-1.amazonaws.com/7w7fccy7ky-5.zip
+size   8,326,349,365 bytes
+sha256 44b67468167fad2565edd51056bb1a2b62110ea165221ffd3ea8dbe03a181ee0
+```
+
+It downloads to `data/raw/caucafall.zip`, and `data/` is gitignored so 7.75 GB never enters the repository. The hash is the one Mendeley publishes on the API record, so the archive can be checked after transfer rather than trusted.
+
+The Kaggle silhouette set is not pulled: downloading it needs an API token, which is not present on this machine. It stays optional.
 
 Training will use the real 3.0 m frames plus the synthetic renders, with the real 4.5 m frames held out for test. Synthetic data is kept out of the test set entirely, so the reported accuracy stays a measurement on the deployment camera.
 
