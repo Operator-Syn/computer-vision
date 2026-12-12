@@ -66,7 +66,7 @@ other measurement harder to interpret.
 
 **Size.** Four classes, one participant, two distances of 3.0 m and 4.5 m, and
 100 frames per condition, which gives 800 masks. Stored as 128 by 128 PNG files
-the set occupies roughly 3 MB, and capture at 15 frames per second takes about
+the set occupies roughly 1 to 2 MB, and capture at 15 frames per second takes about
 one minute in total. The distances are set by the frame, not by preference: a
 1280×720 frame is 16:9, so at 1.5 m the vertical coverage is under one metre and a
 standing body is cut off at both ends.
