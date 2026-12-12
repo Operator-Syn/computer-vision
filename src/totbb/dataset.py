@@ -3,14 +3,15 @@
 Single responsibility: turn the capture manifest into the four sets the plan
 calls for, the same way on every run.
 
-The split is by distance, not by person, because only one participant is
-available. The 3.0 m frames supply training and validation; the 4.5 m frames are
-divided into an adaptation pool and a held-out test half. That decision is
-enforced here rather than in the training script, so no experiment can quietly
-reshuffle it.
+The split is by recording session. One person is available, so the only honest
+held-out axis is a second sitting — another day or another room, same person,
+same clothes. That tests what the preprocessing does not already remove: how the
+pose, the light and the framing drift between occasions. Absolute distance is
+deliberately not controlled, because scale normalisation removes it before the
+classifier sees a mask.
 
-Nothing in this module opens an image. It reads the manifest, groups the
-records, and returns paths; decoding is the training script's job.
+Nothing in this module opens an image. It reads the manifest, groups the records,
+and returns paths; decoding is the training script's job.
 """
 
 from __future__ import annotations
@@ -24,12 +25,6 @@ from pathlib import Path
 # here, so a model's output column means the same thing across runs.
 POSES = ("idle", "arms_out", "arms_up", "crouch")
 
-# Distance whose frames supply training and validation.
-TRAIN_DISTANCE = 3.0
-
-# Distance held out for the adaptation pool and the test half.
-TEST_DISTANCE = 4.5
-
 
 @dataclass(frozen=True)
 class Record:
@@ -38,16 +33,20 @@ class Record:
     Attributes:
         path: location of the 128x128 PNG on disk.
         participant: identifier of who was recorded.
-        distance_m: distance from the camera, in metres.
+        session: identifier of the sitting the frame came from. Timestamp-shaped,
+            so lexical order is chronological order.
         pose: one of `POSES`.
-        frame_index: position of the frame within its burst.
+        frame_index: position of the frame within its take.
+        distance_m: distance from the camera in metres. Informational only and
+            not used for splitting; zero when no measurement was taken.
     """
 
     path: Path
     participant: str
-    distance_m: float
+    session: str
     pose: str
     frame_index: int
+    distance_m: float = 0.0
 
     @property
     def label(self) -> int:
@@ -62,9 +61,9 @@ class Split:
     Attributes:
         train: frames used to fit the model.
         validation: frames used to choose settings. Never used for a reported number.
-        adaptation_pool: frames from the held-out distance, available for the
+        adaptation_pool: frames from the held-out session, available for the
             adaptation sweep.
-        test: frames from the held-out distance, scored once at the end.
+        test: frames from the held-out session, scored once at the end.
     """
 
     train: tuple[Record, ...]
@@ -86,7 +85,7 @@ def read_manifest(path: str | Path, root: str | Path | None = None) -> list[Reco
     """Read the capture manifest into records.
 
     Args:
-        path: the manifest CSV written by the recorder.
+        path: the manifest CSV written by extraction.
         root: directory that relative `path` values are resolved against. None
             leaves them as written.
 
@@ -95,9 +94,9 @@ def read_manifest(path: str | Path, root: str | Path | None = None) -> list[Reco
 
     Raises:
         FileNotFoundError: if the manifest does not exist.
-        ValueError: if a required column is missing, a distance or frame index is
-            not a number, or a pose is not in `POSES`. A misspelt pose would
-            otherwise become a silently absent class.
+        ValueError: if a required column is missing, a numeric field is not a
+            number, or a pose is not in `POSES`. A misspelt pose would otherwise
+            become a silently absent class.
     """
     manifest_path = Path(path)
     if not manifest_path.exists():
@@ -106,20 +105,31 @@ def read_manifest(path: str | Path, root: str | Path | None = None) -> list[Reco
     records: list[Record] = []
     with manifest_path.open(newline="") as handle:
         reader = csv.DictReader(handle)
-        required = {"path", "participant", "distance_m", "pose", "frame_index"}
+        required = {"path", "participant", "pose", "frame_index"}
         if not required.issubset(reader.fieldnames or []):
             missing = required - set(reader.fieldnames or [])
             raise ValueError(f"manifest missing columns: {sorted(missing)}")
+
+        fields = set(reader.fieldnames or [])
 
         for line, row in enumerate(reader, start=2):
             pose = (row["pose"] or "").strip()
             if pose not in POSES:
                 raise ValueError(f"line {line}: unknown pose {pose!r}, expected one of {POSES}")
             try:
-                distance = float(row["distance_m"])
                 frame_index = int(row["frame_index"])
             except (TypeError, ValueError) as error:
-                raise ValueError(f"line {line}: bad numeric field ({error})") from error
+                raise ValueError(f"line {line}: bad frame_index ({error})") from error
+
+            # An older manifest may predate the session and distance columns.
+            # Reading continues rather than failing, but a missing session means
+            # the record cannot be placed in a sitting and `split` will say so.
+            session = (row.get("session") or "").strip() if "session" in fields else ""
+            raw_distance = row.get("distance_m") if "distance_m" in fields else None
+            try:
+                distance = float(raw_distance) if raw_distance else 0.0
+            except (TypeError, ValueError) as error:
+                raise ValueError(f"line {line}: bad distance_m ({error})") from error
 
             image = Path(row["path"])
             if root is not None and not image.is_absolute():
@@ -129,9 +139,10 @@ def read_manifest(path: str | Path, root: str | Path | None = None) -> list[Reco
                 Record(
                     path=image,
                     participant=row["participant"],
-                    distance_m=distance,
+                    session=session,
                     pose=pose,
                     frame_index=frame_index,
+                    distance_m=distance,
                 )
             )
 
@@ -142,17 +153,27 @@ def _interleave_by_pose(records: list[Record]) -> list[Record]:
     """Order records pose by pose, frame index within each pose.
 
     Sorting by pose before splitting keeps every set balanced across classes,
-    which a plain shuffle can fail to do on a small dataset. Frames from one
-    burst stay adjacent, so a split that takes every fifth item spreads a burst
-    across sets rather than putting a whole condition in one.
+    which a plain shuffle can fail to do on a small dataset.
     """
     return sorted(records, key=lambda r: (POSES.index(r.pose), r.frame_index, str(r.path)))
 
 
+def sessions_in(records: list[Record]) -> list[str]:
+    """Return the distinct session identifiers, oldest first.
+
+    Args:
+        records: any set of records.
+
+    Returns:
+        Session identifiers sorted lexically. Session directories are named with
+        a timestamp, so that is also chronological order.
+    """
+    return sorted({r.session for r in records if r.session})
+
+
 def split(
     records: list[Record],
-    train_distance: float = TRAIN_DISTANCE,
-    test_distance: float = TEST_DISTANCE,
+    test_session: str | None = None,
     validation_fraction: float = 0.2,
     pool_fraction: float = 0.5,
     seed: int = 0,
@@ -161,11 +182,11 @@ def split(
 
     Args:
         records: every record from the manifest.
-        train_distance: distance supplying training and validation.
-        test_distance: distance supplying the pool and the test half.
-        validation_fraction: share of the training distance reserved for
+        test_session: session to hold out. None holds out the newest session,
+            which is the natural choice when an earlier sitting trains the model.
+        validation_fraction: share of the training records reserved for
             validation, in 0.0..1.0.
-        pool_fraction: share of the test distance reserved for the adaptation
+        pool_fraction: share of the held-out session reserved for the adaptation
             pool, in 0.0..1.0.
         seed: seed for the frame selection, so the split is identical on reruns.
 
@@ -173,48 +194,55 @@ def split(
         A `Split` whose four sets are disjoint.
 
     Raises:
-        ValueError: if either fraction is outside 0.0..1.0, if the distances are
-            equal, or if either distance has no records. An empty test distance
-            would make every later accuracy number meaningless, so it fails here
-            rather than at evaluation time.
+        ValueError: if either fraction is outside 0.0..1.0, if fewer than two
+            sessions are present, or if the named test session holds no records.
+            Without a second sitting there is no held-out axis, so it fails here
+            rather than dressing a frame-level split up as one.
     """
     for name, value in (("validation_fraction", validation_fraction), ("pool_fraction", pool_fraction)):
         if not 0.0 < value < 1.0:
             raise ValueError(f"{name} must be in (0, 1), got {value}")
-    if train_distance == test_distance:
-        raise ValueError("train_distance and test_distance must differ")
 
-    near = _interleave_by_pose([r for r in records if r.distance_m == train_distance])
-    far = _interleave_by_pose([r for r in records if r.distance_m == test_distance])
+    known = sessions_in(records)
+    if len(known) < 2:
+        raise ValueError(
+            "need at least two recording sessions to hold one out, found "
+            f"{len(known)} — record a second sitting on another day or in another room"
+        )
 
-    if not near:
-        raise ValueError(f"no records at the training distance {train_distance} m")
-    if not far:
-        raise ValueError(f"no records at the test distance {test_distance} m")
+    held_out = test_session or known[-1]
+    if held_out not in known:
+        raise ValueError(f"test session {held_out!r} not present in the manifest")
+
+    train_records = _interleave_by_pose([r for r in records if r.session != held_out])
+    held_records = _interleave_by_pose([r for r in records if r.session == held_out])
+
+    if not train_records:
+        raise ValueError(f"no records outside the held-out session {held_out!r}")
+    if not held_records:
+        raise ValueError(f"no records in the held-out session {held_out!r}")
 
     rng = random.Random(seed)
 
-    # Validation is drawn from the training distance by striding the ordered
-    # list, then the chosen indices are removed from training. Striding rather
-    # than shuffling keeps the class balance intact on small sets.
-    validation_count = max(1, round(len(near) * validation_fraction))
-    stride = len(near) / validation_count
-    validation_indices = {min(len(near) - 1, int(i * stride)) for i in range(validation_count)}
+    # Validation is drawn from the training records by striding the ordered list.
+    # Striding rather than shuffling keeps the class balance intact on small sets.
+    validation_count = max(1, round(len(train_records) * validation_fraction))
+    stride = len(train_records) / validation_count
+    validation_indices = {min(len(train_records) - 1, int(i * stride)) for i in range(validation_count)}
     # A tied stride can select the same index twice; top up deterministically.
-    candidates = [i for i in range(len(near)) if i not in validation_indices]
+    candidates = [i for i in range(len(train_records)) if i not in validation_indices]
     rng.shuffle(candidates)
     while len(validation_indices) < validation_count and candidates:
         validation_indices.add(candidates.pop())
 
-    validation = tuple(near[i] for i in sorted(validation_indices))
-    train = tuple(near[i] for i in range(len(near)) if i not in validation_indices)
+    validation = tuple(train_records[i] for i in sorted(validation_indices))
+    train = tuple(train_records[i] for i in range(len(train_records)) if i not in validation_indices)
 
-    # The held-out distance is divided into the adaptation pool and the test
-    # half. Alternating assignment keeps both halves balanced across poses.
-    pool_count = max(1, round(len(far) * pool_fraction))
-    pool_indices = set(range(0, len(far), 2))
-    ordered_pool = sorted(pool_indices)[:pool_count]
-    pool = tuple(far[i] for i in ordered_pool)
-    test = tuple(far[i] for i in range(len(far)) if i not in set(ordered_pool))
+    # The held-out session is divided into the adaptation pool and the test half.
+    # Alternating assignment keeps both balanced across poses.
+    pool_count = max(1, round(len(held_records) * pool_fraction))
+    pool_indices = sorted(set(range(0, len(held_records), 2)))[:pool_count]
+    pool = tuple(held_records[i] for i in pool_indices)
+    test = tuple(held_records[i] for i in range(len(held_records)) if i not in set(pool_indices))
 
     return Split(train=train, validation=validation, adaptation_pool=pool, test=test)

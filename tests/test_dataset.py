@@ -1,8 +1,9 @@
-"""Tests for manifest reading and the deterministic split.
+"""Tests for manifest reading and the session split.
 
 The split decides what the reported accuracy means, so these tests pin the
-properties that matter: the proportions, disjointness, determinism, and that a
-malformed manifest fails loudly instead of becoming a silently absent class.
+properties that matter: it holds out a whole sitting, the proportions are right,
+the sets are disjoint, and it refuses to pretend a single session is a
+held-out axis.
 """
 
 from __future__ import annotations
@@ -12,10 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from totbb.dataset import POSES, Record, read_manifest, split
+from totbb.dataset import POSES, Record, read_manifest, sessions_in, split
 
 HEADER = [
     "participant",
+    "session",
     "distance_m",
     "pose",
     "frame_index",
@@ -27,23 +29,24 @@ HEADER = [
 ]
 
 
-def write_manifest(tmp_path, distances=(3.0, 4.5), frames=100, poses=POSES):
+def write_manifest(tmp_path, sessions=("20261212-0900", "20261213-1900"), frames=100, poses=POSES):
     """Write a synthetic manifest and return its path."""
     path = tmp_path / "manifest.csv"
     with path.open("w", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(HEADER)
-        for distance in distances:
+        for session in sessions:
             for pose in poses:
                 for index in range(frames):
                     writer.writerow(
                         [
                             "p1",
-                            distance,
+                            session,
+                            0.0,
                             pose,
                             index,
-                            f"captures/p1/d{distance}/{pose}/{index:04d}.png",
-                            "2026-12-12T00:00:00",
+                            f"captures/p1/{pose}/{index:04d}.png",
+                            session,
                             1280,
                             720,
                             128,
@@ -60,23 +63,34 @@ def test_read_manifest_parses_rows(tmp_path):
     first = records[0]
     assert first.participant == "p1"
     assert first.pose == "idle"
-    assert first.distance_m == 3.0
+    assert first.session == "20261212-0900"
     assert first.frame_index == 0
     assert first.label == 0
 
 
 def test_label_matches_pose_order():
     """The class index is the pose's position in POSES, so columns stay stable."""
-    labels = {pose: Record(Path("x"), "p", 3.0, pose, 0).label for pose in POSES}
+    labels = {pose: Record(Path("x"), "p", "s", pose, 0).label for pose in POSES}
 
     assert labels == {pose: index for index, pose in enumerate(POSES)}
+
+
+def test_read_manifest_tolerates_a_manifest_without_session(tmp_path):
+    """An older manifest loads, but its records carry no session."""
+    path = tmp_path / "old.csv"
+    path.write_text("participant,distance_m,pose,frame_index,path\np1,3.0,idle,0,a.png\n")
+
+    records = read_manifest(path)
+
+    assert len(records) == 1
+    assert records[0].session == ""
+    assert sessions_in(records) == []
 
 
 def test_read_manifest_rejects_unknown_pose(tmp_path):
     """A misspelt pose must not become an absent class downstream."""
     path = write_manifest(tmp_path, frames=1, poses=("idle", "arms_up", "crouch"))
-    text = path.read_text().replace("arms_up", "arms-up")
-    path.write_text(text)
+    path.write_text(path.read_text().replace("arms_up", "arms-up"))
 
     with pytest.raises(ValueError, match="unknown pose"):
         read_manifest(path)
@@ -85,7 +99,7 @@ def test_read_manifest_rejects_unknown_pose(tmp_path):
 def test_read_manifest_rejects_missing_column(tmp_path):
     """A manifest without a required column cannot be split meaningfully."""
     path = tmp_path / "manifest.csv"
-    path.write_text("participant,distance_m,pose\np1,3.0,idle\n")
+    path.write_text("participant,session,pose\np1,s,idle\n")
 
     with pytest.raises(ValueError, match="missing columns"):
         read_manifest(path)
@@ -97,8 +111,27 @@ def test_read_manifest_missing_file(tmp_path):
         read_manifest(tmp_path / "nope.csv")
 
 
-def test_split_proportions_for_the_planned_dataset(tmp_path):
-    """800 records must yield 320 / 80 / 200 / 200, as the proposal states."""
+def test_sessions_are_listed_oldest_first(tmp_path):
+    """Session ids sort chronologically, which is what picking the newest relies on."""
+    records = read_manifest(write_manifest(tmp_path, sessions=("20261213-1900", "20261212-0900")))
+
+    assert sessions_in(records) == ["20261212-0900", "20261213-1900"]
+
+
+def test_split_holds_out_a_whole_session(tmp_path):
+    """No test record may come from a training session; that is the whole point."""
+    records = read_manifest(write_manifest(tmp_path))
+
+    result = split(records)
+
+    assert {r.session for r in result.train} == {"20261212-0900"}
+    assert {r.session for r in result.validation} == {"20261212-0900"}
+    assert {r.session for r in result.test} == {"20261213-1900"}
+    assert {r.session for r in result.adaptation_pool} == {"20261213-1900"}
+
+
+def test_split_proportions(tmp_path):
+    """800 records across two sittings must yield 320 / 80 / 200 / 200."""
     records = read_manifest(write_manifest(tmp_path))
 
     result = split(records)
@@ -106,11 +139,37 @@ def test_split_proportions_for_the_planned_dataset(tmp_path):
     assert result.summary() == {"train": 320, "validation": 80, "adaptation_pool": 200, "test": 200}
 
 
+def test_split_requires_two_sessions(tmp_path):
+    """One sitting is not a held-out axis, and the error says so."""
+    records = read_manifest(write_manifest(tmp_path, sessions=("20261212-0900",)))
+
+    with pytest.raises(ValueError, match="at least two recording sessions"):
+        split(records)
+
+
+def test_split_honours_an_explicit_test_session(tmp_path):
+    """An earlier sitting can be held out instead of the newest."""
+    records = read_manifest(write_manifest(tmp_path))
+
+    result = split(records, test_session="20261212-0900")
+
+    assert {r.session for r in result.test} == {"20261212-0900"}
+    assert {r.session for r in result.train} == {"20261213-1900"}
+
+
+def test_split_rejects_unknown_test_session(tmp_path):
+    """A misspelt session id is an error, not a silent default."""
+    records = read_manifest(write_manifest(tmp_path))
+
+    with pytest.raises(ValueError, match="not present in the manifest"):
+        split(records, test_session="20260101-0000")
+
+
 def test_split_sets_are_disjoint():
     """No frame may appear in two sets; a leak inflates the test score."""
     records = [
-        Record(Path(f"{p}-{d}-{i}.png"), "p1", d, p, i)
-        for d in (3.0, 4.5)
+        Record(Path(f"{s}-{p}-{i}.png"), "p1", s, p, i)
+        for s in ("s1", "s2")
         for p in POSES
         for i in range(100)
     ]
@@ -132,10 +191,10 @@ def test_split_sets_are_disjoint():
 def test_split_is_deterministic():
     """Two runs with the same seed must produce identical sets."""
     records = [
-        Record(Path(f"{p}-{i}.png"), "p1", 3.0, p, i) for p in POSES for i in range(50)
-    ]
-    records += [
-        Record(Path(f"far-{p}-{i}.png"), "p1", 4.5, p, i) for p in POSES for i in range(50)
+        Record(Path(f"{s}-{p}-{i}.png"), "p1", s, p, i)
+        for s in ("s1", "s2")
+        for p in POSES
+        for i in range(50)
     ]
 
     first = split(records, seed=7)
@@ -154,30 +213,9 @@ def test_split_keeps_every_class_in_validation(tmp_path):
     assert poses == set(POSES)
 
 
-def test_split_rejects_equal_distances():
-    """Training and testing on the same distance would leak every test frame."""
-    records = [Record(Path("a.png"), "p1", 3.0, "idle", 0)]
-
-    with pytest.raises(ValueError, match="must differ"):
-        split(records, train_distance=3.0, test_distance=3.0)
-
-
-def test_split_rejects_missing_distance():
-    """A missing test distance must fail here, not at evaluation time."""
-    records = [Record(Path("a.png"), "p1", 3.0, "idle", 0)]
-
-    with pytest.raises(ValueError, match="no records at the test distance"):
-        split(records)
-
-
-def test_split_rejects_bad_fraction():
+def test_split_rejects_bad_fraction(tmp_path):
     """A fraction of 0 or 1 would produce an empty set."""
-    records = [
-        Record(Path(f"{d}-{p}-{i}.png"), "p1", d, p, i)
-        for d in (3.0, 4.5)
-        for p in POSES
-        for i in range(10)
-    ]
+    records = read_manifest(write_manifest(tmp_path, frames=10))
 
     with pytest.raises(ValueError, match="validation_fraction"):
         split(records, validation_fraction=0.0)
