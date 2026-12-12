@@ -65,6 +65,10 @@ Recognition has to work close to the camera and far from it, and plain pixel
 overlap fails at both extremes. Four hand-crafted descriptors are compared against
 a fine-tuned CNN on the same held-out frames.
 
+Because there is one participant, the distance held out doubles as a pool for
+measuring what adjustment costs: the model is fine-tuned on N frames from that
+distance and scored on the rest, so the result is a number rather than a gap.
+
 ```mermaid
 flowchart LR
     subgraph near["1.5 m"]
@@ -72,10 +76,12 @@ flowchart LR
         va["20% of frames<br/>validation"]
     end
     subgraph far["3.0 m"]
-        te["all frames<br/>test only"]
+        pool["half<br/>adaptation pool"]
+        te["half<br/>test only"]
     end
     tr --> m["Fine-tuned classifier"]
     va --> m
+    pool -->|N frames| m
     m --> e["Reported accuracy"]
     te --> e
 ```
