@@ -112,9 +112,21 @@ To build the dataset, read [`docs/pose-guide.md`](docs/pose-guide.md) first: it
 covers the room, the camera height, the two distances, and exactly how to hold
 each of the four poses.
 
+Capture and labelling are separate steps, so a mistake is cheap. Recording writes
+raw video takes; extraction derives the masks from those files and can be re-run
+with different settings without standing in front of the camera again.
+
 ```bash
-uv run python -m totbb.record --participant p1
+# 1. record: one clip per pose per distance, plus the empty-scene reference
+uv run python -m totbb.clip --participant p1
+
+# 2. extract: masks and a manifest, re-runnable
+uv run python -m totbb.extract --session captures/sessions/p1/<timestamp>
 ```
+
+Extraction takes `--threshold`, `--min-area`, `--skip` and `--every`, so a burst
+that starts before you settle, or a reference that segments badly, is fixed by
+re-running the command rather than by recording again.
 
 Headless measurement, with no window:
 
@@ -137,6 +149,8 @@ src/totbb/
 ├── silhouette.py  largest-blob extraction: contour, bbox, centroid
 ├── normalise.py   crop, pad and resize to the canonical 128x128 mask
 ├── record.py      guided dataset capture, writes masks and a manifest
+├── clip.py        record raw video takes, keeps the empty-scene reference
+├── extract.py     derive masks from clips offline, re-runnable
 ├── dataset.py     manifest reading and the deterministic distance split
 ├── live.py        interactive preview
 └── probe.py       headless rate and segmentation measurement
