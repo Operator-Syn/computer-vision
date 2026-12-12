@@ -128,31 +128,46 @@ Of the 800, the split is:
 
 ## 7. Running the session
 
+Recording and labelling are two steps, so a bad take costs a reshoot rather than a
+rewritten dataset.
+
 ```bash
-uv run python -m totbb.record --participant p1 --distances 3.0,4.5
+uv run python -m totbb.clip --participant p1
 ```
 
-The recorder walks you through eight conditions in order: four poses at 3.0 m,
-then the same four at 4.5 m.
+The recorder walks you through eight takes in order: four poses at 3.0 m, then the
+same four at 4.5 m.
 
-1. Step out of frame. The window shows "calibrating" for about two seconds.
+1. Step out of frame. The window shows "calibrating" for about two seconds, and
+   saves that empty room as `reference.png`.
 2. Walk to the 3.0 m mark. The overlay names the pose and distance.
-3. Check the line reads **player found**, and that the green box encloses your
-   whole body. If the box hugs only part of you, you are being cut off by the
-   frame or merged with something behind you.
-4. Press **space**. Hold the pose still until the counter reaches 100.
-5. Repeat for the other three poses, then move to the 4.5 m mark.
+3. Press **space**. A three-second countdown gives you time to raise the pose and
+   stop moving, then it records for seven seconds.
+4. Repeat for the other three poses, then move to the 4.5 m mark.
 
-Keys: `space` records, `n` skips a condition, `c` recalibrates, `q` finishes and
-prints a per-condition summary.
+Keys: `space` records a take, `n` skips a condition, `c` recalibrates, `q`
+finishes and writes `session.json`.
+
+Then, whenever you like, turn the clips into masks:
+
+```bash
+uv run python -m totbb.extract --session captures/sessions/p1/<timestamp>
+```
+
+This reads the saved reference, segments every frame, and writes the 128×128 masks
+and a manifest. It never touches the camera, so it can be re-run as often as you
+need with `--threshold`, `--min-area`, `--skip` (drop the settling frames at the
+start of a take) or `--every` (keep one frame in two, cutting near-duplicates).
 
 ## 8. After the session
 
-- Check the printed summary. Any condition showing `0` was skipped by mistake.
-- Spot-check a few files in `captures/p1/d3.0/arms_up/`. A good mask is a solid
-  white body on black, with the outline following your actual edges and no
-  background fragments attached.
-- If many masks show a rectangular notch cut off the top or bottom, you were
-  outside the frame and the marks need to move back.
-- The manifest records one row per saved mask. Do not edit it by hand; the loader
-  rebuilds the split from it.
+- Keep the clips. They are the record of what was captured, and a mask that looks
+  wrong later can be re-derived from them.
+- Check the extraction summary: a take that produced `0` masks usually means the
+  reference and the clip disagree about brightness, or the operator was out of
+  frame.
+- Spot-check a few masks in `captures/p1/d3/arms_up/`. A good one is a solid white
+  body on black, outline following your actual edges, no background fragments
+  attached.
+- If many masks show a straight cut across the top or bottom, you were outside the
+  frame and the floor marks need to move back.
