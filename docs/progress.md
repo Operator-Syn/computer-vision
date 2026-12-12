@@ -35,15 +35,17 @@
 | CAUCAFall | real masks from a different camera, CC BY 4.0, YOLO segmentation labels | subset | downloading, 8,326,349,365 bytes |
 | Kaggle *Silhouettes for Human Posture Recognition* | 4,800 binary silhouettes, CC BY 4.0, different class taxonomy | optional | blocked: needs Kaggle API credentials |
 
-**Acquisition record.** CAUCAFall is fetched from the URL Mendeley's own page uses, which redirects to S3:
+**Acquisition record.** CAUCAFall is fetched through Mendeley's own download endpoint, which returns a 302 to a short-lived signed S3 URL:
 
 ```
-https://prod-dcd-datasets-cache-zipfiles.s3.eu-west-1.amazonaws.com/7w7fccy7ky-5.zip
+https://data.mendeley.com/public-api/zip/7w7fccy7ky/download/5
 size   8,326,349,365 bytes
 sha256 44b67468167fad2565edd51056bb1a2b62110ea165221ffd3ea8dbe03a181ee0
 ```
 
-It downloads to `data/raw/caucafall.zip`, and `data/` is gitignored so 7.75 GB never enters the repository. The hash is the one Mendeley publishes on the API record, so the archive can be checked after transfer rather than trusted.
+The bare S3 object URL that the dataset API reports is not readable without that signature — a direct request returns 403 AccessDenied. The signed URL also expires after 300 seconds, so it has to be followed with `curl -L` in one go rather than resumed.
+
+It downloads to `data/raw/caucafall.zip`, and `data/` is gitignored so 7.75 GB never enters the repository. The hash is the one Mendeley publishes on the API record, so the archive is checked after transfer rather than trusted.
 
 The Kaggle silhouette set is not pulled: downloading it needs an API token, which is not present on this machine. It stays optional.
 
