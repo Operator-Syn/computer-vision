@@ -71,11 +71,11 @@ distance and scored on the rest, so the result is a number rather than a gap.
 
 ```mermaid
 flowchart LR
-    subgraph near["1.5 m"]
+    subgraph near["3.0 m"]
         tr["80% of frames<br/>training"]
         va["20% of frames<br/>validation"]
     end
-    subgraph far["3.0 m"]
+    subgraph far["4.5 m"]
         pool["half<br/>adaptation pool"]
         te["half<br/>test only"]
     end
@@ -108,6 +108,14 @@ uv run python -m totbb.live
 `live` shows the camera next to the extracted silhouette. Press `c` to
 recalibrate the background, with nobody in frame. Press `q` to quit.
 
+To build the dataset, read [`docs/pose-guide.md`](docs/pose-guide.md) first: it
+covers the room, the camera height, the two distances, and exactly how to hold
+each of the four poses.
+
+```bash
+uv run python -m totbb.record --participant p1
+```
+
 Headless measurement, with no window:
 
 ```bash
@@ -133,7 +141,9 @@ src/totbb/
 └── probe.py       headless rate and segmentation measurement
 
 docs/
-└── proposal.md    CSC173 project proposal
+├── proposal.md    CSC173 project proposal
+├── progress.md    CSC173 progress report
+└── pose-guide.md  what to stand in front of, which poses, how many frames
 ```
 
 ## The development camera
