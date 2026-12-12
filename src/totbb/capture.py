@@ -203,7 +203,7 @@ class Camera:
         #    the frame size together, and asking for size first can leave it on
         #    the uncompressed YUYV path, which delivers 10 fps at 720p on this
         #    device instead of 15.
-        capture.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        capture.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter.fourcc(*"MJPG"))
         capture.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
         capture.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
         # 3. Ask for the smallest driver-side buffer. A deep queue would hand
