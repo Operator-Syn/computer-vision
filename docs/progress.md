@@ -24,6 +24,21 @@
 
 **Sample data preview:** none yet. No capture session has been run, so there are no masks to show. The recorder is `python -m totbb.record --participant p1` and writes `captures/<participant>/d<distance>/<pose>/<index>.png` with a per-frame manifest.
 
+**Capture hardware.** The built-in webcam at `/dev/video0`, not a phone. The recorder opens the device through V4L2 and there is no code path that reads a phone; the toy also runs inference on the same camera, so a training set from another sensor would measure the wrong hardware. The webcam is adequate: 1280×720 at 15 fps, and a person at 3.0 m is about 630 pixels tall against a 128×128 classifier input.
+
+**Planned sources.**
+
+| Source | What it provides | Frames | Status |
+| --- | --- | --- | --- |
+| Own webcam at 3.0 m and 4.5 m | real masks from the exact inference pipeline | 800 | not recorded |
+| Anny renders | synthetic silhouettes of varied bodies, label known by construction; Apache 2.0 code, CC0 assets | 800 planned | generator installed in the `train` group |
+| CAUCAFall | real masks from a different camera, CC BY 4.0, YOLO segmentation labels | subset | not pulled (7.75 GB) |
+| Kaggle *Silhouettes for Human Posture Recognition* | 4,800 binary silhouettes, CC BY 4.0, different class taxonomy | optional | not pulled |
+
+Training will use the real 3.0 m frames plus the synthetic renders, with the real 4.5 m frames held out for test. Synthetic data is kept out of the test set entirely, so the reported accuracy stays a measurement on the deployment camera.
+
+**Excluded, with reasons.** Adobe Mixamo's Additional Terms forbid using its output to train or test machine-learning systems. Renderpeople's terms forbid use of its 3D data for computer-vision research, dataset creation included. Yoga-82 is non-commercial and its image links have decayed heavily. Kinetics and Penn Action are video with labels on clips rather than frames. The Kaggle fitness and Roboflow T-pose sets are photographs with uncontrolled backgrounds, which the background-subtraction pipeline cannot segment without an external person-segmentation model.
+
 ## 2. Training progress
 
 **Training curves:** none yet. The first run has not happened, so there is no loss or accuracy curve to plot. Publishing a curve before the first epoch would be a fabrication, and the working notes record no numbers from a model that has not been trained.
@@ -67,9 +82,10 @@ Full pipeline, measured end to end: 15.4 frames per second delivered. The camera
 - [ ] Record 800 masks at 3.0 m and 4.5 m, following `docs/pose-guide.md` (about one minute of camera time)
 - [ ] Verify the silhouette is clean and uncropped at 4.5 m before accepting each burst
 - [ ] Build the loader and the deterministic split from the manifest
+- [ ] Generate the synthetic training set: 200 bodies × 4 poses with Anny, rendered to 128×128 masks
+- [ ] Train on real only, synthetic only, and both, scoring all three on the same real held-out frames
 - [ ] Train MobileNetV3-Small, with ResNet18 as a capacity ablation
 - [ ] Run the adaptation sweep (N = 0, 5, 10, 25, 50, 100) and plot accuracy against N
-- [ ] Run the shape-perturbation ablation, training with and without body-proportion warping and comparing both on the test half
 - [ ] Evaluate the four hand-crafted descriptors on the identical test frames
 - [ ] Write the training curves and the confusion matrix to `docs/images/` and link them above
 - [ ] Integrate the better arm into the toy
