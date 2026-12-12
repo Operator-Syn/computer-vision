@@ -33,7 +33,7 @@ not own.
 - Develop and train a deep computer vision model that classifies four body poses
   from binary silhouettes, and report its accuracy, macro-F1 and confusion matrix.
 - Implement a complete training pipeline: dataset capture, preprocessing,
-  augmentation, a participant-disjoint train, validation and test split, training,
+  augmentation, a distance-disjoint train, validation and test split, training,
   validation and evaluation.
 - Implement four hand-crafted silhouette descriptors and evaluate them on the
   same held-out frames, so both approaches are judged by the same protocol.
@@ -59,17 +59,18 @@ fifth class, `legs_apart`, was dropped: ankle separation is the subtlest signal 
 outline at three metres, and a class that is expected to fail would make every
 other measurement harder to interpret.
 
-**Size.** Four classes, two participants, two distances of 1.5 m and 3.0 m, and
-100 frames per condition, which gives 1,600 masks. Stored as 128 by 128 PNG files
-the set occupies roughly 6 MB, and capture at 15 frames per second takes about
-three minutes in total.
+**Size.** Four classes, one participant, two distances of 1.5 m and 3.0 m, and
+100 frames per condition, which gives 800 masks. Stored as 128 by 128 PNG files
+the set occupies roughly 3 MB, and capture at 15 frames per second takes about
+ninety seconds in total.
 
-**Split.** Participant-disjoint. Participant 1 supplies the training and
-validation frames, divided 85 to 15, and participant 2 is held out entirely for
-testing. This prevents the classifier from recognising an individual body instead
-of a pose. If only one participant can be recruited, the split becomes
-distance-based with training on 1.5 m and testing on 3.0 m, and that limitation is
-reported with the results.
+**Split.** Distance-disjoint. The 1.5 m frames are divided 80 to 20 into training
+and validation, giving 320 and 80, and the 3.0 m frames are held out entirely for
+testing. With a single participant this is the only split that tests anything:
+the held-out set is the same person at a different apparent size, so the result
+measures generalisation across distance rather than across people. That is a
+weaker claim than a participant-disjoint split, and it is reported as one. No
+claim is made about a user the model has never seen.
 
 **Acquisition.** Masks, labels and metadata are written to `captures/`, which is
 excluded from version control, together with a manifest. The loader rebuilds the
@@ -124,16 +125,17 @@ segmentation currently accounts for 2.6 ms at the median and 8.4 ms at worst.
 
 ## 6. Expected Challenges & Mitigations
 
-**A small, self-collected dataset.** Two participants cannot represent the variety
-a deployed system would meet, and a network trained on so little can memorise
-people instead of poses. The test split is participant-disjoint, training starts
-from ImageNet weights, and the gap between validation and held-out accuracy is
-reported as one of the results rather than mentioned as a caveat.
+**A single participant.** One person's silhouette can be memorised rather than
+classified, and a held-out distance does not test a held-out body. The split is
+distance-disjoint, the limitation is stated with the results, and no claim is made
+about unseen users. The distance held out is the one furthest from the camera,
+where the silhouette is smallest and therefore hardest.
 
-**Identity leakage through body shape.** Silhouettes carry proportions, clothing
-outline and posture habits, so a classifier may recognise the participant. Both
-approaches receive scale-normalised input, and an ablation without normalisation
-measures how much of the score depends on size alone.
+**Identity leakage through body shape.** With one participant the silhouette
+carries that person's proportions, so the classifier may recognise them rather
+than the pose, and a held-out distance cannot reveal it. Both approaches receive
+scale-normalised input, which removes apparent size as a shortcut, and the report
+states plainly that generalisation to an unseen user is untested.
 
 **Segmentation drift.** Auto-exposure brightens the whole frame when a person
 enters, which makes the background appear to have changed. Exposure is locked
@@ -161,7 +163,7 @@ results.
 | Week | Deliverable |
 | --- | --- |
 | 1 | Camera, empty-scene model, silhouette extraction, preview and headless probe (complete) |
-| 2 | Dataset capture tool, the 1,600-mask dataset, loader and deterministic split |
+| 2 | Dataset capture tool, the 800-mask dataset, loader and deterministic split |
 | 3 | Training pipeline, MobileNetV3-Small and ResNet18 runs, four descriptors evaluated on the same test frames |
 | 4 | Comparison analysis, toy integration, report and recorded demo |
 
