@@ -41,9 +41,9 @@ not own.
   not, and the false-accept rate for each pose class.
 - Measure the cost of adapting the trained model to a new distance, by fine-tuning
   on N frames from a held-back pool and reporting accuracy against N.
-- Measure whether synthesised body-proportion variation in the masks substitutes
-  for a second participant, by training with and without the perturbation and
-  comparing both on the held-out distance.
+- Measure whether synthetic silhouettes rendered from a parametric body model
+  substitute for a second participant, by training on real only, synthetic only
+  and both, and comparing the three on the same real held-out frames.
 - Integrate the better approach into the toy and confirm that the whole pipeline
   fits inside the measured 66 ms frame interval.
 
@@ -131,13 +131,14 @@ rather than a caveat: how many labelled frames does a new distance cost before
 the model recovers. The test half is used once, at the end; every setting is
 chosen on the 3.0 m validation split.
 
-**Shape perturbation.** Canonical masks are warped along three controlled axes,
-shoulder width, torso length and limb length, to synthesise builds that are not
-the participant's own. Training runs with and without the perturbation and both
-are compared on held-out distance. If it helps, the perturbation is a substitute
-for participants who cannot be recruited. If it does not, the result establishes
-that warped silhouettes do not stand in for a real second body, which is equally
-reportable.
+**Synthetic body variety.** Silhouettes are rendered from a parametric body model
+(Anny, Apache 2.0 code over CC0 assets) across sampled phenotypes, so the training
+set contains many builds rather than one. The classifier is then trained three
+ways, on real frames only, synthetic only, and the two combined, and all three are
+scored on the same real held-out frames. Synthetic frames are never used for
+testing, so the reported accuracy stays a measurement on the deployment camera.
+This replaces an earlier plan of warping the participant's own masks, which
+simulated body variety instead of supplying it.
 
 **Framework and hardware.** PyTorch and torchvision for training, OpenCV for
 capture and segmentation, Python 3.12.16 pinned in `.python-version`, and
