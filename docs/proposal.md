@@ -64,13 +64,15 @@ fifth class, `legs_apart`, was dropped: ankle separation is the subtlest signal 
 outline at three metres, and a class that is expected to fail would make every
 other measurement harder to interpret.
 
-**Size.** Four classes, one participant, two distances of 1.5 m and 3.0 m, and
+**Size.** Four classes, one participant, two distances of 3.0 m and 4.5 m, and
 100 frames per condition, which gives 800 masks. Stored as 128 by 128 PNG files
 the set occupies roughly 3 MB, and capture at 15 frames per second takes about
-ninety seconds in total.
+one minute in total. The distances are set by the frame, not by preference: a
+1280×720 frame is 16:9, so at 1.5 m the vertical coverage is under one metre and a
+standing body is cut off at both ends.
 
-**Split.** Distance-disjoint. The 1.5 m frames are divided 80 to 20 into training
-and validation, giving 320 and 80, and the 3.0 m frames are held out entirely for
+**Split.** Distance-disjoint. The 3.0 m frames are divided 80 to 20 into training
+and validation, giving 320 and 80, and the 4.5 m frames are held out entirely for
 testing. With a single participant this is the only split that tests anything:
 the held-out set is the same person at a different apparent size, so the result
 measures generalisation across distance rather than across people. That is a
@@ -121,13 +123,13 @@ the identical test frames: raw pixel IoU with no normalisation, centroid-aligned
 and scale-normalised IoU, Hu-moment distance through `cv2.matchShapes`, and a
 turning-angle signature compared with dynamic time warping.
 
-**Adaptation cost.** The 3.0 m frames are split into a 200-frame adaptation pool
+**Adaptation cost.** The 4.5 m frames are split into a 200-frame adaptation pool
 and a 200-frame test half. The classifier is fine-tuned on N frames drawn from the
 pool, for N in 0, 5, 10, 25, 50 and 100, and accuracy is measured on the untouched
 test half after each. This turns the single-participant limitation into a number
 rather than a caveat: how many labelled frames does a new distance cost before
 the model recovers. The test half is used once, at the end; every setting is
-chosen on the 1.5 m validation split.
+chosen on the 3.0 m validation split.
 
 **Shape perturbation.** Canonical masks are warped along three controlled axes,
 shoulder width, torso length and limb length, to synthesise builds that are not
