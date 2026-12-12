@@ -8,7 +8,7 @@
 | Milestone | Status | Notes |
 |-----------|--------|-------|
 | Pipeline (capture, segmentation, normalisation) | Complete | 30 passing tests |
-| Dataset capture tool | Complete | Guided recorder writes masks and a manifest |
+| Capture and extraction tools | Complete | Records video takes, derives masks offline, re-runnable |
 | Training tooling | Complete | PyTorch, torchvision and Anny installed and verified |
 | Dataset Preparation | In progress | 0 of 800 masks recorded |
 | Initial Training | Not started | Blocked on the dataset |
@@ -18,12 +18,12 @@
 
 ## 1. Dataset progress
 
-- **Total images:** 0 of 800 planned (4 classes × 1 participant × 2 distances × 100 frames).
-- **Train/Val/Test split:** 320 / 80 / 200, with a further 200 frames held back as an adaptation pool. The 3.0 m frames split 80 to 20 into training and validation. The 4.5 m frames split evenly into the adaptation pool and the test half. The split is by distance, not by person, because only one participant is available.
+- **Total images:** 0 of about 800 planned (4 classes × 1 participant × 2 distances × a seven-second take, keeping 100 frames per condition).
+- **Train/Val/Test split:** 320 / 80 / 200, with a further 200 frames held back as an adaptation pool, at 100 frames per condition. The 3.0 m frames split 80 to 20 into training and validation. The 4.5 m frames split evenly into the adaptation pool and the test half. The split is by distance, not by person, because only one participant is available, and the loader derives the exact counts from whatever was actually recorded.
 - **Classes implemented:** `idle`, `arms_out`, `arms_up`, `crouch`. A fifth class, `legs_apart`, was dropped before recording because ankle separation is the weakest signal in a silhouette at three metres.
 - **Preprocessing applied:** crop to the silhouette bounding box, pad the shorter side to a square, resize to 128×128, re-binarise. Padding rather than stretching preserves the aspect ratio, which matters because a stretched silhouette makes a crouch resemble a stand.
 
-**Sample data preview:** none yet. No capture session has been run, so there are no masks to show. The recorder is `python -m totbb.record --participant p1` and writes `captures/<participant>/d<distance>/<pose>/<index>.png` with a per-frame manifest.
+**Sample data preview:** none yet. No capture session has been run, so there are no masks to show. Recording is `python -m totbb.clip --participant p1`, which writes one `.avi` per pose per distance plus the session's `reference.png`; `python -m totbb.extract --session <dir>` then derives `captures/<participant>/d<distance>/<pose>/<index>.png` and a per-frame manifest.
 
 **Capture hardware.** The built-in webcam at `/dev/video0`, not a phone. The recorder opens the device through V4L2 and there is no code path that reads a phone; the toy also runs inference on the same camera, so a training set from another sensor would measure the wrong hardware. The webcam is adequate: 1280×720 at 15 fps, and a person at 3.0 m is about 630 pixels tall against a 128×128 classifier input.
 
