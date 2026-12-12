@@ -49,9 +49,14 @@ not own.
 
 ## 4. Dataset Plan
 
-**Source.** A custom dataset captured with the project's own pipeline. Frames are
-recorded from a commodity webcam, the empty-scene model is subtracted, and the
-largest region is saved as a 128 by 128 binary mask. Public silhouette corpora
+**Source.** A custom dataset captured with the project's own pipeline, in two
+stages. Recording writes a short video clip per pose per distance, together with
+the empty-scene reference it was calibrated against; nothing is segmented at that
+point, so a take that goes wrong costs a reshoot of seconds. Extraction then reads
+those clips offline, subtracts the reference, keeps the largest region and writes
+a 128 by 128 binary mask per accepted frame. Because extraction never touches the
+camera, its threshold, minimum blob size and frame selection can be changed and
+re-run at no capture cost. Public silhouette corpora
 such as CASIA-B were considered and rejected as the primary source: access is
 restricted, the sequences are recorded for gait rather than posed body shapes,
 and the camera and viewpoint do not match the deployment setting. A public corpus
@@ -64,12 +69,14 @@ fifth class, `legs_apart`, was dropped: ankle separation is the subtlest signal 
 outline at three metres, and a class that is expected to fail would make every
 other measurement harder to interpret.
 
-**Size.** Four classes, one participant, two distances of 3.0 m and 4.5 m, and
-100 frames per condition, which gives 800 masks. Stored as 128 by 128 PNG files
-the set occupies roughly 1 to 2 MB, and capture at 15 frames per second takes about
-one minute in total. The distances are set by the frame, not by preference: a
-1280×720 frame is 16:9, so at 1.5 m the vertical coverage is under one metre and a
-standing body is cut off at both ends.
+**Size.** Four classes, one participant, two distances of 3.0 m and 4.5 m, and a
+seven-second take per condition. At the camera's delivered 15 frames per second a
+take holds roughly 105 frames; extraction keeps 100 of them per condition, which
+gives about 800 masks and is the figure the split below assumes. Stored as 128 by
+128 PNG files the set occupies roughly 1 to 2 MB, and capture takes about one
+minute of standing in total. The distances are set by the frame, not by preference:
+a 1280×720 frame is 16:9, so at 1.5 m the vertical coverage is under one metre and
+a standing body is cut off at both ends.
 
 **Split.** Distance-disjoint. The 3.0 m frames are divided 80 to 20 into training
 and validation, giving 320 and 80, and the 4.5 m frames are held out entirely for
