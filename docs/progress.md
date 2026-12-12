@@ -33,10 +33,10 @@
 | --- | --- | --- | --- |
 | Own webcam at 3.0 m and 4.5 m | real masks from the exact inference pipeline | 800 | not recorded |
 | Anny renders | synthetic silhouettes of varied bodies, label known by construction; Apache 2.0 code, CC0 assets | 800 planned | installed and verified |
-| CAUCAFall | real masks from a different camera, CC BY 4.0, YOLO segmentation labels | subset | downloading, 8,326,349,365 bytes |
+| CAUCAFall | colour frames from a different camera, CC BY 4.0, with YOLO **bounding boxes** (not masks) | 20,001 frames, 20,099 boxes | extracted to `data/caucafall/`, hash verified |
 | Kaggle *Silhouettes for Human Posture Recognition* | 4,800 binary silhouettes, CC BY 4.0, different class taxonomy | optional | blocked: needs Kaggle API credentials |
 
-**Acquisition record.** CAUCAFall is fetched through Mendeley's own download endpoint, which returns a 302 to a short-lived signed S3 URL:
+**Acquisition record.** CAUCAFall was fetched through Mendeley's own download endpoint, which returns a 302 to a short-lived signed S3 URL:
 
 ```
 https://data.mendeley.com/public-api/zip/7w7fccy7ky/download/5
@@ -44,9 +44,13 @@ size   8,326,349,365 bytes
 sha256 44b67468167fad2565edd51056bb1a2b62110ea165221ffd3ea8dbe03a181ee0
 ```
 
-The bare S3 object URL that the dataset API reports is not readable without that signature — a direct request returns 403 AccessDenied. The signed URL also expires after 300 seconds, so it has to be followed with `curl -L` in one go rather than resumed.
+The bare S3 object URL that the dataset API reports is not readable without that signature: a direct request returns 403 AccessDenied. The signed URL also expires after 300 seconds, which is why the transfer was repeatedly re-signed and resumed rather than retried on the original signature.
 
-It downloads to `data/raw/caucafall.zip`, and `data/` is gitignored so 7.75 GB never enters the repository. The hash is the one Mendeley publishes on the API record, so the archive is checked after transfer rather than trusted.
+The archive is 8.3 GB and extracting it produced 7.9 GB across 20,001 PNG frames, 20,099 label files, 100 AVI clips and the dataset documentation. Extraction needs `UNZIP_DISABLE_ZIPBOMB_DETECTION=TRUE`: the archive is authentic, its hash matches the published one, but `unzip` rejects it as having overlapping components.
+
+**Correction about what this dataset actually contains.** The label files are YOLO *bounding boxes* — one line per frame in the form `class cx cy w h`, normalised. They are not segmentation masks. A box around a person is not a silhouette, so CAUCAFall cannot be dropped into the training set as-is; producing masks from it means either segmenting its frames or cropping to the box and accepting that the crop includes background. That makes it an external check on frame appearance, not a ready-made mask source, and the plan should treat it that way.
+
+**Transfer route, measured.** The direct transfer from this machine ran at 0.14 MB/s and would have taken about thirteen hours. The same file downloaded from the VPS at 18.9 MB/s, and came back over HTTP in 64 MB ranged chunks at 4.5 MB/s across five connections, verified against the published hash on arrival. The VPS staging copy and the temporary web-root path were both removed afterwards.
 
 The Kaggle silhouette set is not pulled: downloading it needs an API token, which is not present on this machine. It stays optional.
 
