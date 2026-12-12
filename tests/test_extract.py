@@ -118,3 +118,34 @@ def test_extract_session_rejects_missing_reference(tmp_path):
     with pytest.raises(FileNotFoundError, match="reference.png"):
         extract_session(session, tmp_path / "out")
 
+
+def test_extraction_is_idempotent(tmp_path):
+    """Re-running extraction must not duplicate manifest rows or leave stale masks."""
+    from totbb.dataset import read_manifest
+    from totbb.extract import extract_session
+
+    session = _write_session(tmp_path)
+    out = tmp_path / "out"
+
+    first = extract_session(session, out)
+    second = extract_session(session, out)
+
+    assert first == second
+    assert len(read_manifest(out / "manifest.csv")) == 12
+    assert len(list((out / "p1" / "d3" / "idle").glob("*.png"))) == 12
+
+
+def test_extraction_clears_masks_when_fewer_are_kept(tmp_path):
+    """A stricter setting must not leave the previous run's extra masks behind."""
+    from totbb.extract import extract_session
+
+    session = _write_session(tmp_path)
+    out = tmp_path / "out"
+
+    extract_session(session, out)
+    assert len(list((out / "p1" / "d3" / "idle").glob("*.png"))) == 12
+
+    extract_session(session, out, every=3)
+
+    assert len(list((out / "p1" / "d3" / "idle").glob("*.png"))) == 4
+
