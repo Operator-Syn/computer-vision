@@ -36,34 +36,27 @@ of the 128×128 silhouette the classifier receives.
 A phone becomes useful only as a second camera for a domain-shift check in week 4.
 That is an extra, not a substitute.
 
-## 3. The distances, and why they are not what you might guess
+## 3. Where to stand
 
-A 1280×720 frame is 16:9, so its vertical field of view is narrow. A standing
-person therefore does **not** fit at close range, however wide the frame looks.
+One position, and it does not need measuring.
 
-Measured, assuming the horizontal field of view covers the common 60 to 75 degree
-range:
+Stand where your whole body is inside the frame, with a hand's width of space
+above your head and below your feet. That is the rule. A 1280×720 frame is 16:9,
+so its vertical field of view is narrow and you will need a few metres of room
+rather than standing close to the lens.
 
-| Distance | Vertical coverage | Body height on screen | Fits? |
-| --- | --- | --- | --- |
-| 1.5 m | 0.97 to 1.29 m | cut off | no |
-| 2.0 m | 1.30 to 1.73 m | cut off | no |
-| 2.5 m | 1.62 to 2.16 m | marginal | only with a wide lens |
-| **3.0 m** | 1.95 to 2.59 m | 473 to 628 px | yes |
-| **4.5 m** | 2.92 to 3.88 m | 315 to 419 px | yes |
+There is no second distance to hit. The held-out set is a second sitting on
+another day or in another room, not a second position, so there is nothing to
+mark on the floor and no reason to measure anything.
 
-So the two distances are **3.0 m and 4.5 m**, measured from the front of the lens
-to your heels.
+**Check before you start.** Open the preview and confirm nothing is cut off:
 
-**Check before you start.** Stand at the near position, open the preview, and
-confirm that your whole body is visible with a hand's width of space above your
-head and below your feet. If either end is cut, move the position back.
+```bash
+uv run python -m totbb.live
+```
 
-The two distances do not need tape marks. They are labels that separate training
-frames from test frames, so they have to be clearly different from each other and
-roughly what they claim — near enough to fill the frame, far enough to be
-visibly smaller. Systematic error of a few tens of centimetres changes no result;
-two positions of the same apparent size would ruin the held-out test.
+If your feet are clipped at the bottom, step back until they fit with margin.
+Press `q`.
 
 ## 4. The four poses
 
@@ -116,39 +109,38 @@ Reference: https://en.wikipedia.org/wiki/Squat_(exercise)
 
 ## 6. How many frames
 
-| Condition | Frames |
+| Sitting | Frames |
 | --- | --- |
-| 4 poses × 3.0 m | 400 |
-| 4 poses × 4.5 m | 400 |
+| Session 1: 4 poses | 400 |
+| Session 2: 4 poses | 400 |
 | **Total** | **800** |
 
-A seven-second take per pose per distance, which at the camera's 15 frames per
-second holds about 105 frames; extraction keeps 100 of them. A session is under a
-minute of actual recording plus repositioning.
+A seven-second take per pose, which at the camera's 15 frames per second holds
+about 105 frames; extraction keeps 100 of them. A sitting is under a minute of
+actual recording.
 
 Of the 800, the split is:
 
-- **3.0 m** → 320 training, 80 validation
-- **4.5 m** → 200 adaptation pool, 200 test
+- **Session 1** → 320 training, 80 validation
+- **Session 2** → 200 adaptation pool, 200 test
 
-## 7. Running the session
+## 7. Running a sitting
 
 Recording and labelling are two steps, so a bad take costs a reshoot rather than a
-rewritten dataset.
+rewritten dataset. Run this once now and once on another day:
 
 ```bash
 uv run python -m totbb.clip --participant p1
 ```
 
-The recorder walks you through eight takes in order: four poses at 3.0 m, then the
-same four at 4.5 m.
+The recorder walks you through four takes, one per pose.
 
 1. Step out of frame. The window shows "calibrating" for about two seconds, and
    saves that empty room as `reference.png`.
-2. Walk to the near position. The overlay names the pose and distance.
+2. Stand at your position. The overlay names the pose.
 3. Press **space**. A three-second countdown gives you time to raise the pose and
    stop moving, then it records for seven seconds.
-4. Repeat for the other three poses, then move to the far position.
+4. Repeat for the other three poses.
 
 Keys: `space` records a take, `n` skips a condition, `c` recalibrates, `q`
 finishes and writes `session.json`.

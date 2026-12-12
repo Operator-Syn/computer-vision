@@ -7,7 +7,7 @@
 
 | Milestone | Status | Notes |
 |-----------|--------|-------|
-| Pipeline (capture, segmentation, normalisation) | Complete | 30 passing tests |
+| Pipeline (capture, segmentation, normalisation) | Complete | 51 passing tests |
 | Capture and extraction tools | Complete | Records video takes, derives masks offline, re-runnable |
 | Training tooling | Complete | PyTorch, torchvision and Anny installed and verified |
 | Dataset Preparation | In progress | 0 of 800 masks recorded |
@@ -18,12 +18,12 @@
 
 ## 1. Dataset progress
 
-- **Total images:** 0 of about 800 planned (4 classes × 1 participant × 2 distances × a seven-second take, keeping 100 frames per condition).
-- **Train/Val/Test split:** 320 / 80 / 200, with a further 200 frames held back as an adaptation pool, at 100 frames per condition. The 3.0 m frames split 80 to 20 into training and validation. The 4.5 m frames split evenly into the adaptation pool and the test half. The split is by distance, not by person, because only one participant is available, and the loader derives the exact counts from whatever was actually recorded.
+- **Total images:** 0 of about 800 planned (4 classes × 1 participant × 2 sittings × a seven-second take, keeping 100 frames per pose per sitting).
+- **Train/Val/Test split:** 320 / 80 / 200, with a further 200 frames held back as an adaptation pool, at 100 frames per pose per sitting. The first sitting supplies training and validation, split 80 to 20. The second sitting is held out entirely and divided evenly into the adaptation pool and the test half. The split is by sitting, not by person and not by distance: with one participant a second sitting is the only axis that varies something preprocessing does not already remove, since scale normalisation has erased apparent size before the classifier sees a mask. The loader derives the exact counts from whatever was actually recorded, and refuses to split when only one session exists.
 - **Classes implemented:** `idle`, `arms_out`, `arms_up`, `crouch`. A fifth class, `legs_apart`, was dropped before recording because ankle separation is the weakest signal in a silhouette at three metres.
 - **Preprocessing applied:** crop to the silhouette bounding box, pad the shorter side to a square, resize to 128×128, re-binarise. Padding rather than stretching preserves the aspect ratio, which matters because a stretched silhouette makes a crouch resemble a stand.
 
-**Sample data preview:** none yet. No capture session has been run, so there are no masks to show. Recording is `python -m totbb.clip --participant p1`, which writes one `.avi` per pose per distance plus the session's `reference.png`; `python -m totbb.extract --session <dir>` then derives `captures/<participant>/d<distance>/<pose>/<index>.png` and a per-frame manifest.
+**Sample data preview:** none yet. No capture session has been run, so there are no masks to show. Recording is `python -m totbb.clip --participant p1`, which writes one `.avi` per pose plus the session's `reference.png`; `python -m totbb.extract --session <dir>` then derives `captures/<participant>/<pose>/<index>.png` and a per-frame manifest carrying the session id.
 
 **Capture hardware.** The built-in webcam at `/dev/video0`, not a phone. The recorder opens the device through V4L2 and there is no code path that reads a phone; the toy also runs inference on the same camera, so a training set from another sensor would measure the wrong hardware. The webcam is adequate: 1280×720 at 15 fps, and a person at 3.0 m is about 630 pixels tall against a 128×128 classifier input.
 
@@ -31,7 +31,7 @@
 
 | Source | What it provides | Frames | Status |
 | --- | --- | --- | --- |
-| Own webcam at 3.0 m and 4.5 m | real masks from the exact inference pipeline | 800 | not recorded |
+| Own webcam, two sittings | real masks from the exact inference pipeline | 800 | not recorded |
 | Anny renders | synthetic silhouettes of varied bodies, label known by construction; Apache 2.0 code, CC0 assets | 800 planned | installed and verified |
 | CAUCAFall | colour frames from a different camera, CC BY 4.0, with YOLO **bounding boxes** (not masks) | 20,001 frames, 20,099 boxes | extracted to `data/caucafall/`, hash verified |
 | Kaggle *Silhouettes for Human Posture Recognition* | 4,800 binary silhouettes, CC BY 4.0, different class taxonomy | optional | blocked: needs Kaggle API credentials |
@@ -54,7 +54,7 @@ The archive is 8.3 GB and extracting it produced 7.9 GB across 20,001 PNG frames
 
 The Kaggle silhouette set is not pulled: downloading it needs an API token, which is not present on this machine. It stays optional.
 
-Training will use the real 3.0 m frames plus the synthetic renders, with the real 4.5 m frames held out for test. Synthetic data is kept out of the test set entirely, so the reported accuracy stays a measurement on the deployment camera.
+Training will use the real frames from the first sitting plus the synthetic renders, with every real frame from the second sitting held out for test. Synthetic data is kept out of the test set entirely, so the reported accuracy stays a measurement on the deployment camera.
 
 **Excluded, with reasons.** Adobe Mixamo's Additional Terms forbid using its output to train or test machine-learning systems. Renderpeople's terms forbid use of its 3D data for computer-vision research, dataset creation included. Yoga-82 is non-commercial and its image links have decayed heavily. Kinetics and Penn Action are video with labels on clips rather than frames. The Kaggle fitness and Roboflow T-pose sets are photographs with uncontrolled backgrounds, which the background-subtraction pipeline cannot segment without an external person-segmentation model.
 
@@ -102,7 +102,7 @@ Reproducing the state:
 git clone https://github.com/Operator-Syn/computer-vision && cd computer-vision
 uv sync                    # runtime: camera, segmentation, normalisation
 uv sync --group train      # training and synthetic rendering
-uv run pytest              # 30 tests
+uv run pytest              # 51 tests
 uv run python -m totbb.probe --frames 90
 ```
 
@@ -121,12 +121,14 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 | The default PyTorch install pulled the CUDA build: 2.5 GB of NVIDIA wheels, an hour of downloading and nothing installed | Resolved | Pinned the CPU-only wheel index in `pyproject.toml` and relocked; the install then took minutes and the venv is 1.7 GB instead of several |
 | Mendeley serves the CAUCAFall archive only through a short-lived signed URL | Resolved | The bare S3 object returns 403 AccessDenied. The documented endpoint 302s to a signature that expires in 300 seconds, so the file has to be fetched in one unbroken request and cannot be resumed |
 | A truncated download reported success | Resolved | The first attempt wrote a 263-byte S3 error document and exited 0. Transfers are now checked against the published SHA-256 and by file size rather than by exit code |
-| Dataset is small once recorded | Open | 800 masks across 4 classes, one participant. Distance-disjoint test split, ImageNet initialisation and mask-preserving augmentation are the mitigations; generalisation to an unseen person is untested and is stated as a limitation rather than claimed |
+| Dataset is small once recorded | Open | 800 masks across 4 classes, one participant. Session-disjoint test split, ImageNet initialisation and mask-preserving augmentation are the mitigations; generalisation to an unseen person is untested and is stated as a limitation rather than claimed |
+| A held-out distance would have measured the camera, not the classifier | Resolved | Scale normalisation maps the same pose at any distance to nearly the same 128×128 mask, so the held-out axis moved to a second sitting, which varies posture, light and framing instead |
 
 ## 5. Next steps
 
-- [ ] Record 800 masks at 3.0 m and 4.5 m, following `docs/pose-guide.md` (about one minute of camera time)
-- [ ] Verify the silhouette is clean and uncropped at 4.5 m before accepting each burst
+- [ ] Record 800 masks across two sittings, following `docs/recording-plan.md` (about one minute of camera time each)
+- [ ] Record the second sitting on another day or in another room, same person and clothes
+- [ ] Verify the silhouette is clean and uncropped before accepting each take
 - [ ] Build the loader and the deterministic split from the manifest
 - [ ] Generate the synthetic training set: 200 bodies × 4 poses with Anny, rendered to 128×128 masks
 - [ ] Train on real only, synthetic only, and both, scoring all three on the same real held-out frames

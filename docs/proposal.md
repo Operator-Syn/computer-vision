@@ -33,7 +33,7 @@ not own.
 - Develop and train a deep computer vision model that classifies four body poses
   from binary silhouettes, and report its accuracy, macro-F1 and confusion matrix.
 - Implement a complete training pipeline: dataset capture, preprocessing,
-  augmentation, a distance-disjoint train, validation and test split, training,
+  augmentation, a session-disjoint train, validation and test split, training,
   validation and evaluation.
 - Implement four hand-crafted silhouette descriptors and evaluate them on the
   same held-out frames, so both approaches are judged by the same protocol.
@@ -69,22 +69,21 @@ fifth class, `legs_apart`, was dropped: ankle separation is the subtlest signal 
 outline at three metres, and a class that is expected to fail would make every
 other measurement harder to interpret.
 
-**Size.** Four classes, one participant, two distances of 3.0 m and 4.5 m, and a
-seven-second take per condition. At the camera's delivered 15 frames per second a
-take holds roughly 105 frames; extraction keeps 100 of them per condition, which
-gives about 800 masks and is the figure the split below assumes. Stored as 128 by
-128 PNG files the set occupies roughly 1 to 2 MB, and capture takes about one
-minute of standing in total. The distances are set by the frame, not by preference:
-a 1280×720 frame is 16:9, so at 1.5 m the vertical coverage is under one metre and
-a standing body is cut off at both ends.
+**Size.** Four classes, one participant, two sittings on different days or in
+different rooms, and a seven-second take per pose. At the camera's delivered 15
+frames per second a take holds roughly 105 frames; extraction keeps 100 of them,
+which gives about 800 masks across the two sittings and is the figure the split
+below assumes. Stored as 128 by 128 PNG files the set occupies roughly 1 to 2 MB,
+and capture takes about one minute of standing per sitting.
 
-**Split.** Distance-disjoint. The 3.0 m frames are divided 80 to 20 into training
-and validation, giving 320 and 80, and the 4.5 m frames are held out entirely for
-testing. With a single participant this is the only split that tests anything:
-the held-out set is the same person at a different apparent size, so the result
-measures generalisation across distance rather than across people. That is a
-weaker claim than a participant-disjoint split, and it is reported as one. No
-claim is made about a user the model has never seen.
+**Split.** Session-disjoint. The first sitting supplies training and validation,
+divided 80 to 20; the second is held out entirely for testing. With a single
+participant this is the only axis that tests something the preprocessing does not
+already remove: a second sitting varies posture, lighting and framing, while
+scale normalisation has already removed apparent size, so a held-out distance
+would have measured the camera rather than the classifier. That is still a weaker
+claim than a participant-disjoint split, and it is reported as one. No claim is
+made about a user the model has never seen.
 
 **Acquisition.** Masks, labels and metadata are written to `captures/`, which is
 excluded from version control, together with a manifest. The loader rebuilds the
@@ -130,13 +129,13 @@ the identical test frames: raw pixel IoU with no normalisation, centroid-aligned
 and scale-normalised IoU, Hu-moment distance through `cv2.matchShapes`, and a
 turning-angle signature compared with dynamic time warping.
 
-**Adaptation cost.** The 4.5 m frames are split into a 200-frame adaptation pool
+**Adaptation cost.** The held-out sitting is split into a 200-frame adaptation pool
 and a 200-frame test half. The classifier is fine-tuned on N frames drawn from the
 pool, for N in 0, 5, 10, 25, 50 and 100, and accuracy is measured on the untouched
 test half after each. This turns the single-participant limitation into a number
-rather than a caveat: how many labelled frames does a new distance cost before
-the model recovers. The test half is used once, at the end; every setting is
-chosen on the 3.0 m validation split.
+rather than a caveat: how many labelled frames from a new sitting does it cost
+before the model recovers. The test half is used once, at the end; every setting is
+chosen on the validation split of the first sitting.
 
 **Synthetic body variety.** Silhouettes are rendered from a parametric body model
 (Anny, Apache 2.0 code over CC0 assets) across sampled phenotypes, so the training
@@ -157,10 +156,10 @@ segmentation currently accounts for 2.6 ms at the median and 8.4 ms at worst.
 ## 6. Expected Challenges & Mitigations
 
 **A single participant.** One person's silhouette can be memorised rather than
-classified, and a held-out distance does not test a held-out body. The split is
-distance-disjoint and the adaptation-cost experiment reports what a new distance
-costs in labelled frames rather than leaving it unmeasured. No claim is made about
-an unseen user, and the report says so.
+classified, and holding out a second sitting does not test a held-out body. The
+split is session-disjoint and the adaptation-cost experiment reports what a new
+sitting costs in labelled frames rather than leaving it unmeasured. No claim is
+made about an unseen user, and the report says so.
 
 **Identity leakage through body shape.** With one participant the silhouette
 carries that person's proportions, so the classifier may recognise them rather

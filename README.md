@@ -65,17 +65,17 @@ Recognition has to work close to the camera and far from it, and plain pixel
 overlap fails at both extremes. Four hand-crafted descriptors are compared against
 a fine-tuned CNN on the same held-out frames.
 
-Because there is one participant, the distance held out doubles as a pool for
+Because there is one participant, the held-out session doubles as a pool for
 measuring what adjustment costs: the model is fine-tuned on N frames from that
-distance and scored on the rest, so the result is a number rather than a gap.
+sitting and scored on the rest, so the result is a number rather than a gap.
 
 ```mermaid
 flowchart LR
-    subgraph near["3.0 m"]
+    subgraph s1["Session 1"]
         tr["80% of frames<br/>training"]
         va["20% of frames<br/>validation"]
     end
-    subgraph far["4.5 m"]
+    subgraph s2["Session 2 — another day or room"]
         pool["half<br/>adaptation pool"]
         te["half<br/>test only"]
     end
@@ -86,11 +86,12 @@ flowchart LR
     te --> e
 ```
 
-The split is by distance, not by frame. The held-out set is the same person
-further from the camera, so the result measures generalisation across apparent
-size rather than across people. With one participant available, generalisation to
-a person the model has never seen is untested, and the report says so instead of
-implying otherwise.
+The split is by sitting, not by frame and not by distance. With one person, a
+second session on another day or in another room is the only held-out axis that
+tests something the preprocessing has not already removed — how your pose, the
+light and the framing drift between occasions. Distance is deliberately not
+controlled, because scale normalisation erases apparent size before the classifier
+sees a mask.
 
 ## Requirements
 
