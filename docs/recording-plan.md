@@ -29,18 +29,23 @@ clip.
 1. Clear a plain wall. No window in or near the frame, ceiling fan off, nothing
    that moves behind you.
 2. Camera on something rigid at 1.1–1.2 m, pointing square at the wall.
-3. Tape a mark on the floor at **3.0 m** and another at **4.5 m**, measured from
-   the lens to your heels.
-4. Pick one set of clothes and keep it for every batch.
-5. Check the framing:
+3. Pick one set of clothes and keep it for every batch.
+4. Fix the two standing positions **by eye, not by tape.** The numbers `3.0` and
+   `4.5` are labels the split uses to separate training frames from test frames;
+   they need to be close to the truth, not exact.
+   - **Near position:** the closest you can stand with your head and feet both
+     inside the frame with a hand's width to spare.
+   - **Far position:** step back until your body fills roughly half the frame
+     height.
+5. Check both with the preview:
 
 ```bash
 uv run python -m totbb.live
 ```
 
-Stand on the 3.0 m mark and confirm your head and feet are both inside the frame
-with a hand's width to spare. Then check the 4.5 m mark. If either end is cut,
-move both marks back by the same amount. Press `q`.
+Stand at each position in turn and confirm nothing is cut off. If the far
+position clips your feet, step forward slightly — a clipped foot at distance
+looks like a different pose. Press `q`.
 
 ## Batch 1 — the pilot take
 
@@ -50,7 +55,7 @@ One pose, one distance, checked before anything else is recorded.
 uv run python -m totbb.clip --participant p1 --poses idle --distances 3.0
 ```
 
-Step out of frame for the calibration, then stand on the 3.0 m mark, press
+Step out of frame for the calibration, then stand at the near position, press
 `space`, wait for the countdown, and hold `idle` for seven seconds. Press `q`.
 
 Now extract it and look:
@@ -67,7 +72,7 @@ Open a few files in `captures/p1/d3/idle/`. What you are checking, in order:
 - The frame is not clipped at the top or bottom.
 
 If any of those fail, delete that session directory and record it again after
-fixing the cause — move the mark, change the threshold with `--threshold`, drop
+fixing the cause — step forward or back slightly, change the threshold with `--threshold`, drop
 the first frames with `--skip 10`. This is the cheap moment to be fussy.
 
 ## Batch 2 — four poses at 3.0 m
