@@ -34,7 +34,7 @@ import cv2
 import numpy as np
 
 from .background import BackgroundModel
-from .capture import DEFAULT_DEVICE, Camera
+from .capture import DEFAULT_DEVICE, Camera, lock_exposure, restore_auto_exposure
 from .normalise import DEFAULT_SIZE, canonical_mask
 from .silhouette import extract
 
@@ -131,6 +131,7 @@ def run(
     device: str,
     settle: int,
     size: int,
+    lock_camera_exposure: bool = True,
 ) -> int:
     """Drive the capture session until the operator quits.
 
@@ -145,6 +146,10 @@ def run(
         device: V4L2 device path.
         settle: empty-scene frames used to build the background reference.
         size: side length of the saved canonical mask.
+        lock_camera_exposure: when True, switch the camera to manual exposure
+            before calibration and restore automatic exposure on exit. Left on
+            automatic, the frame brightens as the player enters and every mask in
+            the burst is segmented against a reference of a different brightness.
 
     Returns:
         Process exit code: 0 when the operator quit normally.
@@ -170,6 +175,13 @@ def run(
     with manifest_path.open("a", newline="") as manifest, Camera(device=device) as camera:
         if manifest_is_new:
             manifest.write(",".join(MANIFEST_COLUMNS) + "\n")
+
+        # 0. Freeze the exposure before anything is learned or recorded. A camera
+        #    left on auto will brighten the frame the moment the operator steps
+        #    in, and every mask in the burst would then be segmented against a
+        #    reference of different brightness.
+        if lock_camera_exposure:
+            print("exposure:", lock_exposure(device))
 
         try:
             # 1. Calibrate on the empty scene before anything is recorded. A
@@ -282,6 +294,13 @@ def run(
             return 0
         finally:
             cv2.destroyAllWindows()
+            # Leave the camera as it was found, so a manual exposure set here
+            # does not carry into whatever runs next.
+            if lock_camera_exposure:
+                try:
+                    print("exposure restored:", restore_auto_exposure(device))
+                except RuntimeError as error:
+                    print(f"could not restore auto exposure: {error}")
             # 4. Report what was actually captured, per condition. A condition
             #    that recorded nothing is the one thing worth noticing before the
             #    operator packs up.
@@ -328,6 +347,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--device", default=DEFAULT_DEVICE, help="V4L2 device path")
     parser.add_argument("--settle", type=int, default=25, help="empty-scene frames for the reference")
     parser.add_argument("--size", type=int, default=DEFAULT_SIZE, help="canonical mask side length")
+    parser.add_argument(
+        "--no-lock-exposure",
+        action="store_true",
+        help="leave the camera on automatic exposure (not recommended: it breaks segmentation mid-burst)",
+    )
     args = parser.parse_args(argv)
 
     return run(
@@ -339,6 +363,7 @@ def main(argv: list[str] | None = None) -> int:
         device=args.device,
         settle=args.settle,
         size=args.size,
+        lock_camera_exposure=not args.no_lock_exposure,
     )
 
 
