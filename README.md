@@ -148,7 +148,7 @@ src/totbb/
 ├── background.py  empty-scene model and foreground segmentation
 ├── silhouette.py  largest-blob extraction: contour, bbox, centroid
 ├── normalise.py   crop, pad and resize to the canonical 128x128 mask
-├── record.py      guided dataset capture, writes masks and a manifest
+├── record.py      direct mask capture, writes masks and a manifest
 ├── clip.py        record raw video takes, keeps the empty-scene reference
 ├── extract.py     derive masks from clips offline, re-runnable
 ├── dataset.py     manifest reading and the deterministic distance split
