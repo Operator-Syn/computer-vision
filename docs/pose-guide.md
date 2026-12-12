@@ -121,8 +121,8 @@ actual recording.
 
 Of the 800, the split is:
 
-- **Session 1** → 320 training, 80 validation
-- **Session 2** → 200 adaptation pool, 200 test
+- **Session 1** → 280 training, 80 validation (20 frames per take discarded as the gap)
+- **Session 2** → 160 adaptation pool, 200 test (40 per take discarded as the gap)
 
 ## 7. Running a sitting
 

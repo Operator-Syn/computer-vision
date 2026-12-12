@@ -17,13 +17,19 @@ and returns paths; decoding is the training script's job.
 from __future__ import annotations
 
 import csv
-import random
 from dataclasses import dataclass
 from pathlib import Path
 
 # The class set, in a fixed order. The label index of a pose is its position
 # here, so a model's output column means the same thing across runs.
 POSES = ("idle", "arms_out", "arms_up", "crouch")
+
+# Frames discarded between the training block and the held-out block of every
+# take. A take is one held pose, so consecutive frames are the same drawing 67 ms
+# apart at 15 fps; without a gap the held-out block sits one tick from the
+# training block and scores memorisation. Ten frames is under a second of
+# discarded video per take.
+GAP_FRAMES = 10
 
 
 @dataclass(frozen=True)
@@ -149,15 +155,6 @@ def read_manifest(path: str | Path, root: str | Path | None = None) -> list[Reco
     return records
 
 
-def _interleave_by_pose(records: list[Record]) -> list[Record]:
-    """Order records pose by pose, frame index within each pose.
-
-    Sorting by pose before splitting keeps every set balanced across classes,
-    which a plain shuffle can fail to do on a small dataset.
-    """
-    return sorted(records, key=lambda r: (POSES.index(r.pose), r.frame_index, str(r.path)))
-
-
 def sessions_in(records: list[Record]) -> list[str]:
     """Return the distinct session identifiers, oldest first.
 
@@ -171,24 +168,81 @@ def sessions_in(records: list[Record]) -> list[str]:
     return sorted({r.session for r in records if r.session})
 
 
+def _carve(records: list[Record], fraction: float, gap: int) -> tuple[list[Record], list[Record]]:
+    """Split each take into an early part and a late part, discarding `gap` frames between.
+
+    Frames within one take are near duplicates: the pose is held still, so at 15
+    frames per second two frames one tick apart are the same drawing 67 ms later.
+    Selecting the late part by striding the whole list therefore puts a validation
+    frame one tick away from a training frame of the same take, and the validation
+    score measures memorisation rather than generalisation. A contiguous block from
+    the end of each take, separated from the training block by `gap` discarded
+    frames, is the smallest change that removes that adjacency.
+
+    Args:
+        records: frames of one or more complete takes.
+        fraction: share of each take that goes to the late part, in 0.0..1.0.
+        gap: frames discarded between the two blocks, per take.
+
+    Returns:
+        (early, late), both ordered by pose then frame index.
+
+    Raises:
+        ValueError: if a take is too short to give both blocks at least one frame.
+    """
+    if gap < 0:
+        raise ValueError(f"gap must not be negative, got {gap}")
+
+    by_take: dict[tuple[str, str], list[Record]] = {}
+    for record in records:
+        by_take.setdefault((record.session, record.pose), []).append(record)
+
+    early: list[Record] = []
+    late: list[Record] = []
+    for key, frames in by_take.items():
+        frames.sort(key=lambda r: r.frame_index)
+        count = len(frames)
+        late_count = max(1, round(count * fraction))
+        if count - late_count < 2:
+            raise ValueError(
+                f"take {key[1]!r} in session {key[0]!r} holds only {count} frames, "
+                f"too few for a held-out block and a training frame beside it"
+            )
+        # Keep as much of the gap as the take can afford, so a short take still
+        # ends up with a real separation rather than an empty training block.
+        effective_gap = min(gap, count - late_count - 1)
+        early_count = count - late_count - effective_gap
+        early.extend(frames[:early_count])
+        late.extend(frames[count - late_count :])
+
+    order = lambda r: (POSES.index(r.pose), r.frame_index, str(r.path))  # noqa: E731
+    return sorted(early, key=order), sorted(late, key=order)
+
+
 def split(
     records: list[Record],
     test_session: str | None = None,
     validation_fraction: float = 0.2,
     pool_fraction: float = 0.5,
     seed: int = 0,
+    gap: int = GAP_FRAMES,
 ) -> Split:
     """Divide records into train, validation, adaptation pool and test.
+
+    Both carves are contiguous in time with a gap, because frames of one take are
+    near duplicates. See `_carve`.
 
     Args:
         records: every record from the manifest.
         test_session: session to hold out. None holds out the newest session,
             which is the natural choice when an earlier sitting trains the model.
-        validation_fraction: share of the training records reserved for
-            validation, in 0.0..1.0.
-        pool_fraction: share of the held-out session reserved for the adaptation
+        validation_fraction: share of each training take reserved for validation,
+            in 0.0..1.0.
+        pool_fraction: share of each held-out take reserved for the adaptation
             pool, in 0.0..1.0.
-        seed: seed for the frame selection, so the split is identical on reruns.
+        seed: accepted for backwards compatibility; the carve is deterministic and
+            does not sample.
+        gap: frames discarded between the two blocks of every take.
 
     Returns:
         A `Split` whose four sets are disjoint.
@@ -214,35 +268,20 @@ def split(
     if held_out not in known:
         raise ValueError(f"test session {held_out!r} not present in the manifest")
 
-    train_records = _interleave_by_pose([r for r in records if r.session != held_out])
-    held_records = _interleave_by_pose([r for r in records if r.session == held_out])
+    train_records = [r for r in records if r.session != held_out]
+    held_records = [r for r in records if r.session == held_out]
 
     if not train_records:
         raise ValueError(f"no records outside the held-out session {held_out!r}")
     if not held_records:
         raise ValueError(f"no records in the held-out session {held_out!r}")
 
-    rng = random.Random(seed)
+    train, validation = _carve(train_records, validation_fraction, gap)
+    pool, test = _carve(held_records, pool_fraction, gap)
 
-    # Validation is drawn from the training records by striding the ordered list.
-    # Striding rather than shuffling keeps the class balance intact on small sets.
-    validation_count = max(1, round(len(train_records) * validation_fraction))
-    stride = len(train_records) / validation_count
-    validation_indices = {min(len(train_records) - 1, int(i * stride)) for i in range(validation_count)}
-    # A tied stride can select the same index twice; top up deterministically.
-    candidates = [i for i in range(len(train_records)) if i not in validation_indices]
-    rng.shuffle(candidates)
-    while len(validation_indices) < validation_count and candidates:
-        validation_indices.add(candidates.pop())
-
-    validation = tuple(train_records[i] for i in sorted(validation_indices))
-    train = tuple(train_records[i] for i in range(len(train_records)) if i not in validation_indices)
-
-    # The held-out session is divided into the adaptation pool and the test half.
-    # Alternating assignment keeps both balanced across poses.
-    pool_count = max(1, round(len(held_records) * pool_fraction))
-    pool_indices = sorted(set(range(0, len(held_records), 2)))[:pool_count]
-    pool = tuple(held_records[i] for i in pool_indices)
-    test = tuple(held_records[i] for i in range(len(held_records)) if i not in set(pool_indices))
-
-    return Split(train=train, validation=validation, adaptation_pool=pool, test=test)
+    return Split(
+        train=tuple(train),
+        validation=tuple(validation),
+        adaptation_pool=tuple(pool),
+        test=tuple(test),
+    )

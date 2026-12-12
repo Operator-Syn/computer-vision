@@ -23,7 +23,7 @@ from totbb.audit import (
 from totbb.dataset import POSES, Record, split
 
 
-def make_records(sessions=("s1", "s2"), per_class=10, poses=POSES) -> list[Record]:
+def make_records(sessions=("s1", "s2"), per_class=50, poses=POSES) -> list[Record]:
     """Build records with one take per pose per session."""
     return [
         Record(Path(f"{session}-{pose}-{index}.png"), "p1", session, pose, index)
@@ -100,18 +100,20 @@ def test_baseline_is_the_largest_class_share():
 
 def test_audit_passes_a_balanced_two_session_split():
     """The planned split, on synthetic records, has no support problem."""
-    result = audit_split(split(make_records(per_class=10)))
+    result = audit_split(split(make_records()))
 
     assert result.ok, result.problems
-    assert result.sets["train"].frames == 32
-    assert result.sets["test"].frames == 20
+    # 50 frames per take: 10 go to validation, 10 are the gap, 30 train.
+    assert result.sets["train"].frames == 120
+    assert result.sets["validation"].frames == 40
+    assert result.sets["test"].frames == 100
     assert result.baseline == pytest.approx(0.25)
     assert 0.0 < result.min_difference < 0.5
 
 
 def test_audit_flags_a_class_missing_from_the_test_set():
     """A class absent from test cannot be scored, whatever the total says."""
-    records = [r for r in make_records(per_class=10) if not (r.session == "s2" and r.pose == "crouch")]
+    records = [r for r in make_records() if not (r.session == "s2" and r.pose == "crouch")]
 
     result = audit_split(split(records))
 
@@ -121,7 +123,7 @@ def test_audit_flags_a_class_missing_from_the_test_set():
 
 def test_audit_flags_an_empty_set():
     """An empty test set is a hard failure, not a zero score."""
-    records = make_records(per_class=4)
+    records = make_records(per_class=12)
     result = split(records)
 
     from dataclasses import replace
@@ -136,7 +138,7 @@ def test_audit_flags_an_empty_set():
 
 def test_format_reports_takes_alongside_frames():
     """The rendered audit must show the redundancy, not hide it behind frame counts."""
-    text = format_audit(audit_split(split(make_records(per_class=10))))
+    text = format_audit(audit_split(split(make_records())))
 
     assert "takes" in text
     assert "frames/take" in text

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from totbb.dataset import POSES, Record, read_manifest, sessions_in, split
+from totbb.dataset import GAP_FRAMES, POSES, Record, read_manifest, sessions_in, split
 
 HEADER = [
     "participant",
@@ -131,12 +131,12 @@ def test_split_holds_out_a_whole_session(tmp_path):
 
 
 def test_split_proportions(tmp_path):
-    """800 records across two sittings must yield 320 / 80 / 200 / 200."""
+    """800 records across two sittings yield 280 / 80 / 160 / 200, 80 discarded as gaps."""
     records = read_manifest(write_manifest(tmp_path))
 
     result = split(records)
 
-    assert result.summary() == {"train": 320, "validation": 80, "adaptation_pool": 200, "test": 200}
+    assert result.summary() == {"train": 280, "validation": 80, "adaptation_pool": 160, "test": 200}
 
 
 def test_split_requires_two_sessions(tmp_path):
@@ -182,7 +182,8 @@ def test_split_sets_are_disjoint():
         "test": {r.path for r in result.test},
     }
 
-    assert sum(len(s) for s in sets.values()) == len(records)
+    # Eight takes of ten discarded frames each sit between the blocks.
+    assert sum(len(s) for s in sets.values()) == len(records) - 8 * GAP_FRAMES
     for name, paths in sets.items():
         others = [p for other, s in sets.items() if other != name for p in s]
         assert not (paths & set(others)), f"{name} overlaps another set"
@@ -219,3 +220,40 @@ def test_split_rejects_bad_fraction(tmp_path):
 
     with pytest.raises(ValueError, match="validation_fraction"):
         split(records, validation_fraction=0.0)
+
+
+def _min_gap(left, right) -> int:
+    """Smallest frame-index distance between records of the same take."""
+    gaps = []
+    for record in left:
+        siblings = [r for r in right if r.session == record.session and r.pose == record.pose]
+        if siblings:
+            gaps.append(min(abs(r.frame_index - record.frame_index) for r in siblings))
+    return min(gaps) if gaps else 10**9
+
+
+def test_validation_is_never_adjacent_to_training(tmp_path):
+    """A validation frame one tick from a training frame scores memorisation.
+
+    This is the regression that matters: striding the ordered list put a held-out
+    frame 67 ms away from a training frame of the same held pose.
+    """
+    result = split(read_manifest(write_manifest(tmp_path)))
+
+    assert _min_gap(result.validation, result.train) >= GAP_FRAMES
+
+
+def test_test_half_is_never_adjacent_to_the_pool(tmp_path):
+    """The pool frames must not neighbour the frames the adaptation curve scores."""
+    result = split(read_manifest(write_manifest(tmp_path)))
+
+    assert _min_gap(result.adaptation_pool, result.test) >= GAP_FRAMES
+
+
+def test_gap_is_respected_per_take(tmp_path):
+    """Every take loses exactly the gap, not the session as a whole."""
+    records = read_manifest(write_manifest(tmp_path, frames=40))
+    result = split(records)
+
+    per_take_train = len(result.train) // len(POSES)
+    assert per_take_train == 40 - round(40 * 0.2) - GAP_FRAMES

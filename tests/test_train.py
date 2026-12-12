@@ -108,7 +108,7 @@ def test_synthetic_records_are_two_sessions_of_four_classes():
 
 def test_fine_tune_warns_when_the_set_is_too_small(tmp_path):
     """A run this small must say so in its own record, not just in the docs."""
-    records = synthetic_records(per_class=6)
+    records = synthetic_records(per_class=10)
     result = split(records)
 
     record = fine_tune(
