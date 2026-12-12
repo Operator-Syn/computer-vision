@@ -142,64 +142,86 @@ def extract_session(
 
     manifest_path = out_root / "manifest.csv"
     out_root.mkdir(parents=True, exist_ok=True)
-    write_header = not manifest_path.exists()
     counts: dict[str, int] = {}
+    new_rows: list[list[object]] = []
 
-    with manifest_path.open("a", newline="") as manifest:
+    # Extraction is expected to be re-run with different settings, so it must be
+    # idempotent: the rows it writes replace any earlier rows for the same
+    # participant, distance and pose, and the mask directory for a take is cleared
+    # first. Appending blindly would double every row on the second run and leave
+    # stale masks behind when a stricter setting produces fewer of them.
+    replaced = {(str(payload["participant"]), float(t["distance_m"]), str(t["pose"])) for t in payload["takes"]}
+
+    for take in payload["takes"]:
+        clip_path = root / take["clip"]
+        if not clip_path.exists():
+            print(f"  missing clip, skipped: {clip_path.name}")
+            continue
+
+        capture = cv2.VideoCapture(str(clip_path))
+        if not capture.isOpened():
+            print(f"  unreadable clip, skipped: {clip_path.name}")
+            continue
+
+        directory = out_root / participant / f"d{take['distance_m']:g}" / take["pose"]
+        directory.mkdir(parents=True, exist_ok=True)
+        for stale in directory.glob("*.png"):
+            stale.unlink()
+
+        total = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        wanted = set(select_frames(total, skip=skip, every=every, limit=limit))
+        kept = 0
+        index = 0
+        try:
+            while True:
+                ok, frame = capture.read()
+                if not ok:
+                    break
+                if index in wanted:
+                    mask = model.foreground(frame)
+                    silhouette = extract(mask, min_area_ratio=min_area_ratio)
+                    if silhouette is not None:
+                        canonical = canonical_mask(silhouette, size=size)
+                        path = directory / f"{kept:04d}.png"
+                        cv2.imwrite(str(path), canonical)
+                        new_rows.append(
+                            [
+                                participant,
+                                take["distance_m"],
+                                take["pose"],
+                                kept,
+                                str(path),
+                                dt.datetime.fromtimestamp(clip_path.stat().st_mtime).isoformat(timespec="seconds"),
+                                frame.shape[1],
+                                frame.shape[0],
+                                size,
+                            ]
+                        )
+                        kept += 1
+                index += 1
+        finally:
+            capture.release()
+
+        counts[take["clip"]] = kept
+        print(f"  {take['clip']}: {kept} masks from {index} frames")
+
+    kept_rows: list[list[str]] = []
+    if manifest_path.exists():
+        with manifest_path.open(newline="") as handle:
+            reader = csv.reader(handle)
+            header = next(reader, None)
+            for row in reader:
+                if not row or len(row) < 3:
+                    continue
+                if (row[0], float(row[1]), row[2]) in replaced:
+                    continue
+                kept_rows.append(row)
+
+    with manifest_path.open("w", newline="") as manifest:
         writer = csv.writer(manifest)
-        if write_header:
-            writer.writerow(MANIFEST_COLUMNS)
-
-        for take in payload["takes"]:
-            clip_path = root / take["clip"]
-            if not clip_path.exists():
-                print(f"  missing clip, skipped: {clip_path.name}")
-                continue
-
-            capture = cv2.VideoCapture(str(clip_path))
-            if not capture.isOpened():
-                print(f"  unreadable clip, skipped: {clip_path.name}")
-                continue
-
-            directory = out_root / participant / f"d{take['distance_m']:g}" / take["pose"]
-            directory.mkdir(parents=True, exist_ok=True)
-
-            total = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-            wanted = set(select_frames(total, skip=skip, every=every, limit=limit))
-            kept = 0
-            index = 0
-            try:
-                while True:
-                    ok, frame = capture.read()
-                    if not ok:
-                        break
-                    if index in wanted:
-                        mask = model.foreground(frame)
-                        silhouette = extract(mask, min_area_ratio=min_area_ratio)
-                        if silhouette is not None:
-                            canonical = canonical_mask(silhouette, size=size)
-                            path = directory / f"{kept:04d}.png"
-                            cv2.imwrite(str(path), canonical)
-                            writer.writerow(
-                                [
-                                    participant,
-                                    take["distance_m"],
-                                    take["pose"],
-                                    kept,
-                                    str(path),
-                                    dt.datetime.fromtimestamp(clip_path.stat().st_mtime).isoformat(timespec="seconds"),
-                                    frame.shape[1],
-                                    frame.shape[0],
-                                    size,
-                                ]
-                            )
-                            kept += 1
-                    index += 1
-            finally:
-                capture.release()
-
-            counts[take["clip"]] = kept
-            print(f"  {take['clip']}: {kept} masks from {index} frames")
+        writer.writerow(MANIFEST_COLUMNS)
+        writer.writerows(kept_rows)
+        writer.writerows(new_rows)
 
     return counts
 
