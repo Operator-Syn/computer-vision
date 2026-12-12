@@ -341,7 +341,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Record a labelled silhouette dataset.")
     parser.add_argument("--participant", required=True, help="short identifier, e.g. p1")
     parser.add_argument("--poses", default="idle,arms_out,arms_up,crouch", help="comma-separated class labels")
-    parser.add_argument("--distances", default="1.5,3.0", help="comma-separated distances in metres")
+    parser.add_argument(
+        "--distances",
+        default="3.0,4.5",
+        help="comma-separated distances in metres (default 3.0,4.5: a 16:9 frame is too short to hold a standing body any closer)",
+    )
     parser.add_argument("--frames", type=int, default=100, help="frames per condition (default 100)")
     parser.add_argument("--out", default="captures", help="output directory (default captures)")
     parser.add_argument("--device", default=DEFAULT_DEVICE, help="V4L2 device path")
