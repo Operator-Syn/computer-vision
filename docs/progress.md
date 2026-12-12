@@ -9,21 +9,36 @@
 |-----------|--------|-------|
 | Pipeline (capture, segmentation, normalisation) | Complete | 30 passing tests |
 | Dataset capture tool | Complete | Guided recorder writes masks and a manifest |
-| Dataset recorded | Not started | 0 of 1,600 masks |
-| Training | Not started | Blocked on the dataset |
-| Descriptor evaluation | Not started | Depends on the same frames |
+| Dataset Preparation | In progress | 0 of 1,600 masks recorded |
+| Initial Training | Not started | Blocked on the dataset |
+| Baseline Evaluation | Not started | Depends on the same frames |
+| Model Fine-tuning | Not started | After the first complete run |
 | Toy integration | Not started | Week 4 |
 
 ## 1. Dataset progress
 
 - **Total images:** 0 of 1,600 planned (4 classes × 2 participants × 2 distances × 100 frames).
-- **Split:** participant-disjoint. Participant 1 provides training (85%) and validation (15%); participant 2 is held out entirely for test.
+- **Train/Val/Test split:** 680 / 120 / 800. Participant 1 supplies 800 masks, split 85 to 15 into training and validation. Participant 2 supplies the remaining 800 and is used only for test.
 - **Classes implemented:** `idle`, `arms_out`, `arms_up`, `crouch`. A fifth class, `legs_apart`, was dropped before recording because ankle separation is the weakest signal in a silhouette at three metres.
 - **Preprocessing applied:** crop to the silhouette bounding box, pad the shorter side to a square, resize to 128×128, re-binarise. Padding rather than stretching preserves the aspect ratio, which matters because a stretched silhouette makes a crouch resemble a stand.
 
-The recorder is `python -m totbb.record --participant p1` and writes `captures/<participant>/d<distance>/<pose>/<index>.png` plus a per-frame manifest. There are no sample images to show yet, because no session has been run.
+**Sample data preview:** none yet. No capture session has been run, so there are no masks to show. The recorder is `python -m totbb.record --participant p1` and writes `captures/<participant>/d<distance>/<pose>/<index>.png` with a per-frame manifest.
 
-## 2. Pipeline progress
+## 2. Training progress
+
+**Training curves:** none yet. The first run has not happened, so there is no loss or accuracy curve to plot. Publishing a curve before the first epoch would be a fabrication, and the working notes record no numbers from a model that has not been trained.
+
+**Current metrics:**
+
+| Metric | Train | Val |
+|--------|-------|-----|
+| Loss | not yet measured | not yet measured |
+| Accuracy | not yet measured | not yet measured |
+| Macro-F1 | not yet measured | not yet measured |
+
+The reported metrics for this task are accuracy, macro-F1 and per-class recall, with a confusion matrix. Mean average precision does not apply: the model performs single-label classification on one silhouette, not object detection. When the first run completes, the curves will be written to `docs/images/` and linked here.
+
+## 3. Pipeline and environment measurements
 
 Measured on the development machine, 2026-12-05:
 
@@ -34,24 +49,26 @@ Measured on the development machine, 2026-12-05:
 | Segmentation and extraction | 2.6 ms median, 8.4 ms worst |
 | Share of the frame budget used | 3.9% |
 
-Full pipeline, measured end to end: 15.4 frames per second delivered.
+Full pipeline, measured end to end: 15.4 frames per second delivered. The camera, not the code, sets the ceiling.
 
-## 3. Challenges encountered and solutions
+## 4. Challenges encountered and solutions
 
 | Issue | Status | Resolution |
 |-------|--------|------------|
 | Camera advertises 30 fps at 640×480 and 1280×720 but delivers 15.07 at both | Resolved | Measured all four modes with `v4l2-ctl`; chose 1280×720 MJPEG, which costs no frame rate and gives four times the pixels |
 | OpenCV ships no wheels for the system Python 3.14 | Resolved | Pinned CPython 3.12.16 in `.python-version`; dependencies locked in `uv.lock` |
-| No public dataset labels the four target poses | Resolved | Surveyed silhouette, action and gait corpora; every one labels by gait, action or subject. Recording a custom set was the only route that kept the labels |
+| No public dataset labels the four target poses | Resolved | Surveyed silhouette, action and gait corpora; every one labels by gait, action or subject, so recording a custom set was the only route that kept the labels |
 | `legs_apart` expected to be unreliable at 3 m | Resolved by removal | Dropped the class before capture rather than reporting a predictable failure later |
 | Auto-exposure shifts when a person enters frame and breaks segmentation | Mitigated | Reference is a per-pixel median of 25 empty-scene frames, frozen afterwards, with an explicit recalibrate key |
+| Dataset is small once recorded | Open | 1,600 masks across 4 classes. Participant-disjoint test split, ImageNet initialisation and mask-preserving augmentation are the planned mitigations; the validation-to-test gap is reported as a result rather than a caveat |
 
-## 4. Next steps
+## 5. Next steps
 
 - [ ] Record participant 1 and participant 2 (1,600 masks, about three minutes of camera time each)
-- [ ] Verify the silhouette is clean at 3.0 m before accepting the burst
+- [ ] Verify the silhouette is clean at 3.0 m before accepting each burst
 - [ ] Build the loader and the deterministic split from the manifest
 - [ ] Train MobileNetV3-Small, with ResNet18 as a capacity ablation
 - [ ] Evaluate the four hand-crafted descriptors on the identical test frames
+- [ ] Write the training curves and the confusion matrix to `docs/images/` and link them above
 - [ ] Integrate the better arm into the toy
-- [ ] Record the demo video
+- [ ] Record the 5-minute demo video
