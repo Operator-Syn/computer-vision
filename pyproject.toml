@@ -15,6 +15,24 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = ["pytest>=8"]
+train = [
+    "anny>=0.6.2",
+    "torch>=2.15.0",
+    "torchvision>=0.29.2",
+]
+
+# PyTorch is pinned to the CPU-only wheels. The workload is 128x128 masks and a
+# MobileNetV3-Small over a few thousand images, where a full CUDA build adds
+# several gigabytes of NVIDIA libraries to every install and changes no result.
+# A GPU build can still be used by dropping this override.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
