@@ -18,7 +18,7 @@
 ## 1. Dataset progress
 
 - **Total images:** 0 of 800 planned (4 classes × 1 participant × 2 distances × 100 frames).
-- **Train/Val/Test split:** 320 / 80 / 200, with a further 200 frames held back as an adaptation pool. The 1.5 m frames split 80 to 20 into training and validation. The 3.0 m frames split evenly into the adaptation pool and the test half. The split is by distance, not by person, because only one participant is available.
+- **Train/Val/Test split:** 320 / 80 / 200, with a further 200 frames held back as an adaptation pool. The 3.0 m frames split 80 to 20 into training and validation. The 4.5 m frames split evenly into the adaptation pool and the test half. The split is by distance, not by person, because only one participant is available.
 - **Classes implemented:** `idle`, `arms_out`, `arms_up`, `crouch`. A fifth class, `legs_apart`, was dropped before recording because ankle separation is the weakest signal in a silhouette at three metres.
 - **Preprocessing applied:** crop to the silhouette bounding box, pad the shorter side to a square, resize to 128×128, re-binarise. Padding rather than stretching preserves the aspect ratio, which matters because a stretched silhouette makes a crouch resemble a stand.
 
@@ -64,8 +64,8 @@ Full pipeline, measured end to end: 15.4 frames per second delivered. The camera
 
 ## 5. Next steps
 
-- [ ] Record 800 masks at 1.5 m and 3.0 m (about ninety seconds of camera time)
-- [ ] Verify the silhouette is clean at 3.0 m before accepting each burst
+- [ ] Record 800 masks at 3.0 m and 4.5 m, following `docs/pose-guide.md` (about one minute of camera time)
+- [ ] Verify the silhouette is clean and uncropped at 4.5 m before accepting each burst
 - [ ] Build the loader and the deterministic split from the manifest
 - [ ] Train MobileNetV3-Small, with ResNet18 as a capacity ablation
 - [ ] Run the adaptation sweep (N = 0, 5, 10, 25, 50, 100) and plot accuracy against N
