@@ -114,11 +114,20 @@ primary classifier, with ResNet18 as an ablation for capacity against cost. The
 output is a four-way softmax. The input is a single 128 by 128 binary mask,
 replicated to three channels for the pretrained stem.
 
-**Augmentation.** Horizontal flip, rotation within 10 degrees, scale within 10
-percent, translation, Gaussian blur, and dilation and erosion of the mask.
-Dilation and erosion matter most here because they are the operations that
-produce plausible variations of a binary outline. Brightness and colour
-augmentation are excluded, since the input carries no colour.
+**Augmentation.** Horizontal flip, rotation within 8 degrees, zoom within 8 percent,
+translation within 4 percent, and an occasional one-pixel dilation or erosion. Every
+warp resamples the mask with nearest-neighbour and re-binarises at the same midpoint
+the normaliser uses, because a bilinear rotation turns a hard outline into a grey
+ramp and the artefact then travels into both arms of the comparison. Rotation is kept
+small on purpose: these poses are partly defined by orientation, and the 36 degrees a
+natural-photo pipeline can afford would turn `arms_out` toward `idle`. Blur is
+excluded: a mask edge carries no texture, and blur followed by re-binarisation either
+does nothing or thickens the outline. Brightness and colour are excluded for the same
+reason the segmentation ignores them.
+
+Augmentation does not make a run non-reproducible. Two runs of this pipeline with
+the same seed produced identical epoch histories, identical confusion matrices and
+identical loss, with augmentation enabled throughout.
 
 **Training.** Two stages, cross-entropy loss, no early stopping. Stage 1 trains
 only a new head with the backbone frozen, at 1e-3 for 5 epochs. Stage 2 restores

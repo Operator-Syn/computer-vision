@@ -153,6 +153,7 @@ src/totbb/
 ├── clip.py        record raw video takes, keeps the empty-scene reference
 ├── extract.py     derive masks from clips offline, re-runnable
 ├── dataset.py     manifest reading and the session split
+├── augment.py     mask-safe augmentation: nearest-neighbour warp, rebinarise
 ├── audit.py       effective sample size, chance baseline, the noise floor
 ├── train.py       two-stage fine-tuning, one-shot test, run record
 ├── live.py        interactive preview

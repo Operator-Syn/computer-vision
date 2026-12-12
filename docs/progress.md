@@ -7,9 +7,9 @@
 
 | Milestone | Status | Notes |
 |-----------|--------|-------|
-| Pipeline (capture, segmentation, normalisation) | Complete | 75 passing tests |
+| Pipeline (capture, segmentation, normalisation) | Complete | 86 passing tests |
 | Capture and extraction tools | Complete | Records video takes, derives masks offline, re-runnable |
-| Training tooling | Complete | Two-stage trainer, split audit and run record; 75 passing tests |
+| Training tooling | Complete | Two-stage trainer, split audit, mask-safe augmentation and run record; 86 passing tests |
 | Dataset Preparation | In progress | 0 of 800 masks recorded |
 | Initial Training | Not started | Blocked on the dataset |
 | Baseline Evaluation | Not started | Depends on the same frames |
@@ -118,7 +118,7 @@ Reproducing the state:
 git clone https://github.com/Operator-Syn/computer-vision && cd computer-vision
 uv sync                    # runtime: camera, segmentation, normalisation
 uv sync --group train      # training and synthetic rendering
-uv run pytest              # 51 tests
+uv run pytest              # 86 tests
 uv run python -m totbb.probe --frames 90
 ```
 

@@ -89,13 +89,23 @@ class MaskDataset(Dataset[tuple[torch.Tensor, int]]):
     Attributes:
         records: the frames this dataset serves.
         size: side length the mask is resampled to.
-        augment: whether to apply the training-time flips.
+        augment: whether to apply the mask-safe augmentation on load.
+        rng: generator the augmentation draws from. Seeded by the caller so a run
+            reproduces its own augmentations; shared across the dataset, so the
+            generator is advanced once per sample.
     """
 
-    def __init__(self, records: tuple[Record, ...] | list[Record], size: int = INPUT_SIZE, augment: bool = False):
+    def __init__(
+        self,
+        records: tuple[Record, ...] | list[Record],
+        size: int = INPUT_SIZE,
+        augment: bool = False,
+        seed: int = 0,
+    ):
         self.records = list(records)
         self.size = size
         self.augment = augment
+        self.rng = np.random.default_rng(seed)
 
     def __len__(self) -> int:
         return len(self.records)
@@ -104,17 +114,21 @@ class MaskDataset(Dataset[tuple[torch.Tensor, int]]):
         record = self.records[index]
         import cv2
 
+        from .augment import augment_mask
+
         mask = cv2.imread(str(record.path), cv2.IMREAD_GRAYSCALE)
         if mask is None:
             raise FileNotFoundError(f"unreadable mask: {record.path}")
         if mask.shape[:2] != (self.size, self.size):
-            mask = cv2.resize(mask, (self.size, self.size), interpolation=cv2.INTER_AREA)
+            mask = cv2.resize(mask, (self.size, self.size), interpolation=cv2.INTER_NEAREST)
 
         image = mask.astype(np.float32) / 255.0
-        if self.augment and random.random() < 0.5:
-            # Horizontal flip only: every pose is bilaterally symmetric by design,
-            # so this is a free sample and cannot change the class.
-            image = np.ascontiguousarray(image[:, ::-1])
+        if self.augment:
+            # A generator drawn from per sample, not per epoch, so the model sees a
+            # different variant of each mask on every pass. The augmentation keeps
+            # the mask binary and the class unchanged.
+            raw = (image * 255.0).astype(np.uint8)
+            image = augment_mask(raw, self.rng).astype(np.float32) / 255.0
 
         tensor = torch.from_numpy(image).unsqueeze(0).repeat(3, 1, 1)
         mean = torch.tensor(IMAGENET_MEAN).view(3, 1, 1)
@@ -298,7 +312,7 @@ def fine_tune(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    train_dataset = MaskDataset(train_records, augment=True)
+    train_dataset = MaskDataset(train_records, augment=True, seed=seed)
     val_dataset = MaskDataset(val_records)
     test_dataset = MaskDataset(test_records)
 
