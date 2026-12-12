@@ -9,7 +9,7 @@
 |-----------|--------|-------|
 | Pipeline (capture, segmentation, normalisation) | Complete | 30 passing tests |
 | Dataset capture tool | Complete | Guided recorder writes masks and a manifest |
-| Dataset Preparation | In progress | 0 of 1,600 masks recorded |
+| Dataset Preparation | In progress | 0 of 800 masks recorded |
 | Initial Training | Not started | Blocked on the dataset |
 | Baseline Evaluation | Not started | Depends on the same frames |
 | Model Fine-tuning | Not started | After the first complete run |
@@ -17,8 +17,8 @@
 
 ## 1. Dataset progress
 
-- **Total images:** 0 of 1,600 planned (4 classes × 2 participants × 2 distances × 100 frames).
-- **Train/Val/Test split:** 680 / 120 / 800. Participant 1 supplies 800 masks, split 85 to 15 into training and validation. Participant 2 supplies the remaining 800 and is used only for test.
+- **Total images:** 0 of 800 planned (4 classes × 1 participant × 2 distances × 100 frames).
+- **Train/Val/Test split:** 320 / 80 / 400. The 1.5 m frames split 80 to 20 into training and validation. The 3.0 m frames are held out entirely for test. The split is by distance, not by person, because only one participant is available.
 - **Classes implemented:** `idle`, `arms_out`, `arms_up`, `crouch`. A fifth class, `legs_apart`, was dropped before recording because ankle separation is the weakest signal in a silhouette at three metres.
 - **Preprocessing applied:** crop to the silhouette bounding box, pad the shorter side to a square, resize to 128×128, re-binarise. Padding rather than stretching preserves the aspect ratio, which matters because a stretched silhouette makes a crouch resemble a stand.
 
@@ -60,11 +60,11 @@ Full pipeline, measured end to end: 15.4 frames per second delivered. The camera
 | No public dataset labels the four target poses | Resolved | Surveyed silhouette, action and gait corpora; every one labels by gait, action or subject, so recording a custom set was the only route that kept the labels |
 | `legs_apart` expected to be unreliable at 3 m | Resolved by removal | Dropped the class before capture rather than reporting a predictable failure later |
 | Auto-exposure shifts when a person enters frame and breaks segmentation | Mitigated | Reference is a per-pixel median of 25 empty-scene frames, frozen afterwards, with an explicit recalibrate key |
-| Dataset is small once recorded | Open | 1,600 masks across 4 classes. Participant-disjoint test split, ImageNet initialisation and mask-preserving augmentation are the planned mitigations; the validation-to-test gap is reported as a result rather than a caveat |
+| Dataset is small once recorded | Open | 800 masks across 4 classes, one participant. Distance-disjoint test split, ImageNet initialisation and mask-preserving augmentation are the mitigations; generalisation to an unseen person is untested and is stated as a limitation rather than claimed |
 
 ## 5. Next steps
 
-- [ ] Record participant 1 and participant 2 (1,600 masks, about three minutes of camera time each)
+- [ ] Record 800 masks at 1.5 m and 3.0 m (about ninety seconds of camera time)
 - [ ] Verify the silhouette is clean at 3.0 m before accepting each burst
 - [ ] Build the loader and the deterministic split from the manifest
 - [ ] Train MobileNetV3-Small, with ResNet18 as a capacity ablation
