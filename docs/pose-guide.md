@@ -117,9 +117,9 @@ Reference: https://en.wikipedia.org/wiki/Squat_(exercise)
 | 4 poses × 4.5 m | 400 |
 | **Total** | **800** |
 
-100 frames per pose per distance, which at 15 frames per second is about seven
-seconds of holding still. A session is under a minute of actual recording plus
-repositioning.
+A seven-second take per pose per distance, which at the camera's 15 frames per
+second holds about 105 frames; extraction keeps 100 of them. A session is under a
+minute of actual recording plus repositioning.
 
 Of the 800, the split is:
 
