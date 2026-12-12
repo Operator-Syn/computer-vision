@@ -18,7 +18,7 @@
 ## 1. Dataset progress
 
 - **Total images:** 0 of 800 planned (4 classes × 1 participant × 2 distances × 100 frames).
-- **Train/Val/Test split:** 320 / 80 / 400. The 1.5 m frames split 80 to 20 into training and validation. The 3.0 m frames are held out entirely for test. The split is by distance, not by person, because only one participant is available.
+- **Train/Val/Test split:** 320 / 80 / 200, with a further 200 frames held back as an adaptation pool. The 1.5 m frames split 80 to 20 into training and validation. The 3.0 m frames split evenly into the adaptation pool and the test half. The split is by distance, not by person, because only one participant is available.
 - **Classes implemented:** `idle`, `arms_out`, `arms_up`, `crouch`. A fifth class, `legs_apart`, was dropped before recording because ankle separation is the weakest signal in a silhouette at three metres.
 - **Preprocessing applied:** crop to the silhouette bounding box, pad the shorter side to a square, resize to 128×128, re-binarise. Padding rather than stretching preserves the aspect ratio, which matters because a stretched silhouette makes a crouch resemble a stand.
 
@@ -68,6 +68,8 @@ Full pipeline, measured end to end: 15.4 frames per second delivered. The camera
 - [ ] Verify the silhouette is clean at 3.0 m before accepting each burst
 - [ ] Build the loader and the deterministic split from the manifest
 - [ ] Train MobileNetV3-Small, with ResNet18 as a capacity ablation
+- [ ] Run the adaptation sweep (N = 0, 5, 10, 25, 50, 100) and plot accuracy against N
+- [ ] Run the shape-perturbation ablation, training with and without body-proportion warping and comparing both on the test half
 - [ ] Evaluate the four hand-crafted descriptors on the identical test frames
 - [ ] Write the training curves and the confusion matrix to `docs/images/` and link them above
 - [ ] Integrate the better arm into the toy
