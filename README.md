@@ -108,9 +108,10 @@ uv run python -m totbb.live
 `live` shows the camera next to the extracted silhouette. Press `c` to
 recalibrate the background, with nobody in frame. Press `q` to quit.
 
-To build the dataset, read [`docs/pose-guide.md`](docs/pose-guide.md) first: it
-covers the room, the camera height, the two distances, and exactly how to hold
-each of the four poses.
+To build the dataset, read [`docs/recording-plan.md`](docs/recording-plan.md) first:
+it splits the work into batches with a check after each, so a bad take is reshot
+alone. [`docs/pose-guide.md`](docs/pose-guide.md) covers the room, the camera
+height, the distances and how to hold each pose.
 
 Capture and labelling are separate steps, so a mistake is cheap. Recording writes
 raw video takes; extraction derives the masks from those files and can be re-run
@@ -156,9 +157,10 @@ src/totbb/
 └── probe.py       headless rate and segmentation measurement
 
 docs/
-├── proposal.md    CSC173 project proposal
-├── progress.md    CSC173 progress report
-└── pose-guide.md  what to stand in front of, which poses, how many frames
+├── proposal.md       CSC173 project proposal
+├── progress.md       CSC173 progress report
+├── pose-guide.md     what to stand in front of, which poses, how many frames
+└── recording-plan.md the batched schedule for actually recording
 ```
 
 ## The development camera
