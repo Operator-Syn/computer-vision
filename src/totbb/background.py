@@ -80,9 +80,7 @@ class BackgroundModel:
 
         self.difference_threshold = difference_threshold
         self.settle_frames = settle_frames
-        self._open_kernel = (
-            cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (open_size, open_size)) if open_size else None
-        )
+        self._open_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (open_size, open_size)) if open_size else None
         self._close_kernel = (
             cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (close_size, close_size)) if close_size else None
         )
@@ -218,9 +216,7 @@ class BackgroundModel:
 
         grey = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         if grey.shape != self._reference.shape:
-            raise ValueError(
-                f"frame size {grey.shape} does not match the calibrated reference {self._reference.shape}"
-            )
+            raise ValueError(f"frame size {grey.shape} does not match the calibrated reference {self._reference.shape}")
 
         # 1. Absolute difference, so a pixel counts whether it went lighter or
         #    darker than the empty scene.

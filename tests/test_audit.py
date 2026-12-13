@@ -149,6 +149,7 @@ def test_format_reports_takes_alongside_frames():
 def test_the_interval_is_centred_on_the_baseline_not_on_one_half():
     """Four-class chance is about 0.25. An interval around 0.5 is not chance."""
     result = audit_split(split(make_records()))
+    assert result.interval is not None
     low, high = result.interval
 
     assert low < result.baseline < high

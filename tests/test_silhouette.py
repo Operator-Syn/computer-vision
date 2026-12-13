@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 import pytest
 
-from totbb.silhouette import Silhouette, extract
+from totbb.silhouette import extract
 
 
 def blank(height: int = 480, width: int = 640) -> np.ndarray:

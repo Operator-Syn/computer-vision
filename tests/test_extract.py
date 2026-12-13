@@ -70,9 +70,7 @@ def _write_session(tmp_path, frames=12, height=240, width=320):
     reference = np.full((height, width), 110, dtype=np.uint8)
     cv2.imwrite(str(session / "reference.png"), reference)
 
-    writer = cv2.VideoWriter(
-        str(session / "d3_idle.avi"), cv2.VideoWriter.fourcc(*"MJPG"), 15.0, (width, height)
-    )
+    writer = cv2.VideoWriter(str(session / "d3_idle.avi"), cv2.VideoWriter.fourcc(*"MJPG"), 15.0, (width, height))
     assert writer.isOpened(), "synthetic clip could not be created"
     for i in range(frames):
         frame = cv2.cvtColor(reference, cv2.COLOR_GRAY2BGR)
@@ -116,7 +114,7 @@ def test_extract_session_rejects_missing_reference(tmp_path):
     session = _write_session(tmp_path)
     (session / "reference.png").unlink()
 
-    with pytest.raises(FileNotFoundError, match="reference.png"):
+    with pytest.raises(FileNotFoundError, match=r"reference.png"):
         extract_session(session, tmp_path / "out")
 
 
@@ -149,4 +147,3 @@ def test_extraction_clears_masks_when_fewer_are_kept(tmp_path):
     extract_session(session, out, every=3)
 
     assert len(list((out / "p1" / POSES[0]).glob("*.png"))) == 4
-

@@ -161,7 +161,7 @@ def group_frames(frames: list[Grouped], threshold: float = DEFAULT_GROUP_IOU) ->
             match = len(representatives) - 1
         group_of.append(match)
 
-    for frame, group in zip(frames, group_of):
+    for frame, group in zip(frames, group_of, strict=True):
         frame.group = group
 
     return len(representatives)

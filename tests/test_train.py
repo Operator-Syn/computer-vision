@@ -8,6 +8,7 @@ record behind.
 
 from __future__ import annotations
 
+import itertools
 import json
 
 import pytest
@@ -239,7 +240,7 @@ def test_adamw_is_used_only_when_weight_decay_is_positive(tmp_path, monkeypatch)
     monkeypatch.setattr(torch.optim, "AdamW", Spy)
     record = _run(tmp_path, weight_decay=0.05)
 
-    assert [o.param_groups[0]["lr"] for o in built][0] == STAGE1_LR
+    assert next(o.param_groups[0]["lr"] for o in built) == STAGE1_LR
     assert len(built) == 2, "one optimizer per stage"
     assert all(o.param_groups[0]["weight_decay"] == 0.05 for o in built)
     assert record["recipe"]["weight_decay"] == 0.05
@@ -298,12 +299,24 @@ def test_augmentation_strength_reaches_the_dataset(tmp_path):
     """
     result = split(synthetic_records(per_class=12, root=tmp_path / "masks"))
     weak = MaskDataset(
-        result.train, augment=True, seed=0, raw=True, packed=True,
-        aug_rotation_deg=0.0, aug_zoom=0.0, aug_shift=0.0,
+        result.train,
+        augment=True,
+        seed=0,
+        raw=True,
+        packed=True,
+        aug_rotation_deg=0.0,
+        aug_zoom=0.0,
+        aug_shift=0.0,
     )
     strong = MaskDataset(
-        result.train, augment=True, seed=0, raw=True, packed=True,
-        aug_rotation_deg=45.0, aug_zoom=0.5, aug_shift=0.3,
+        result.train,
+        augment=True,
+        seed=0,
+        raw=True,
+        packed=True,
+        aug_rotation_deg=45.0,
+        aug_zoom=0.5,
+        aug_shift=0.3,
     )
 
     pairs = [(weak[i][0], strong[i][0]) for i in range(len(weak))]
@@ -368,7 +381,7 @@ def test_cosine_decays_stage_two_rate_and_constant_does_not():
     constant = rates("constant")
 
     assert cosine[0] == STAGE2_LR
-    assert all(later < earlier for earlier, later in zip(cosine, cosine[1:]))
+    assert all(later < earlier for earlier, later in itertools.pairwise(cosine))
     assert cosine[-1] == pytest.approx(0.0, abs=1e-12)
     assert constant == [STAGE2_LR] * 5
 

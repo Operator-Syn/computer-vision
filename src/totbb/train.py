@@ -48,7 +48,7 @@ import threading
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import torch
@@ -59,6 +59,9 @@ from .audit import audit_split, format_audit
 from .augment import MAX_ROTATION_DEG, MAX_SHIFT, MAX_ZOOM, MORPH_CHANCE, augment_mask
 from .dataset import POSES, Record, read_manifest, split, split_groups
 from .layout import LayoutError, require_experiment_folder
+
+if TYPE_CHECKING:
+    from torchvision.models import MobileNetV3
 
 # Input side length. Masks are stored at 128; the pretrained backbone was trained
 # on 224, so the mask is upsampled rather than the network being starved of
@@ -320,7 +323,7 @@ class MaskDataset(Dataset[tuple[torch.Tensor, int]]):
         return (tensor - mean) / std, record.label
 
 
-def build_model(unfreeze_blocks: int, num_classes: int = len(POSES), pretrained: bool = True) -> nn.Module:
+def build_model(unfreeze_blocks: int, num_classes: int = len(POSES), pretrained: bool = True) -> MobileNetV3:
     """Build MobileNetV3-Small with a fresh head and a partly unfrozen backbone.
 
     Args:
@@ -363,7 +366,7 @@ def build_model(unfreeze_blocks: int, num_classes: int = len(POSES), pretrained:
     return model
 
 
-def set_head_dropout(model: nn.Module, p: float) -> None:
+def set_head_dropout(model: MobileNetV3, p: float) -> None:
     """Set the dropout probability of the classifier's existing Dropout layer.
 
     Args:
@@ -385,9 +388,7 @@ def set_head_dropout(model: nn.Module, p: float) -> None:
 OPTIMIZERS = ("adam", "adamw", "sgd", "rmsprop", "nadam", "radam", "adafactor")
 
 
-def _make_optimizer(
-    parameters, lr: float, weight_decay: float, name: str = "adam"
-) -> torch.optim.Optimizer:
+def _make_optimizer(parameters, lr: float, weight_decay: float, name: str = "adam") -> torch.optim.Optimizer:
     """Return the optimiser named, at the learning rate given.
 
     ``adam`` is the default and returns exactly what this module always returned, so
@@ -415,9 +416,7 @@ def _make_optimizer(
     if name == "rmsprop":
         return torch.optim.RMSprop(parameters, lr=lr, weight_decay=weight_decay)
     if name == "nadam":
-        return torch.optim.NAdam(
-            parameters, lr=lr, weight_decay=weight_decay, decoupled_weight_decay=True
-        )
+        return torch.optim.NAdam(parameters, lr=lr, weight_decay=weight_decay, decoupled_weight_decay=True)
     if name == "radam":
         return torch.optim.RAdam(parameters, lr=lr, weight_decay=weight_decay)
     if name == "adafactor":
@@ -463,9 +462,7 @@ def _regularisation_diagnostics(gap_points: float, stage2_val_losses: list[float
             f"(threshold {OVERFIT_GAP_POINTS:.0f}). Consider label smoothing, weight decay or head dropout."
         )
     if len(stage2_val_losses) >= 2 and stage2_val_losses[-1] <= min(stage2_val_losses):
-        notes.append(
-            "still improving: validation loss was lowest at the final stage-2 epoch; consider more epochs."
-        )
+        notes.append("still improving: validation loss was lowest at the final stage-2 epoch; consider more epochs.")
     return notes
 
 
@@ -477,7 +474,7 @@ def trainable_parameters(model: nn.Module) -> int:
 def confusion_matrix(predictions: list[int], targets: list[int], num_classes: int = len(POSES)) -> list[list[int]]:
     """Return counts indexed as [true][predicted]."""
     matrix = [[0] * num_classes for _ in range(num_classes)]
-    for target, prediction in zip(targets, predictions):
+    for target, prediction in zip(targets, predictions, strict=True):
         matrix[target][prediction] += 1
     return matrix
 
@@ -886,9 +883,7 @@ def fine_tune(
             "below a few hundred the two-stage recipe has nothing to generalise from."
         )
 
-    diagnostics.extend(
-        _regularisation_diagnostics(gap_points, [e.val_loss for e in history if e.stage == 2])
-    )
+    diagnostics.extend(_regularisation_diagnostics(gap_points, [e.val_loss for e in history if e.stage == 2]))
 
     torch.save(model.state_dict(), out_dir / "model.pt")
 
@@ -963,8 +958,9 @@ def synthetic_records(per_class: int = 20, seed: int = 0, root: Path | None = No
     Returns:
         Records pointing at the written masks.
     """
-    import cv2
     import tempfile
+
+    import cv2
 
     rng = np.random.default_rng(seed)
     base = Path(root) if root else Path(tempfile.mkdtemp(prefix="totbb-smoke-"))
@@ -1065,10 +1061,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Smoke records are two synthetic sessions, not near-duplicate groups, so the
     # group split would refuse them. Smoke mode therefore always uses the session split.
-    if args.split == "group" and not args.smoke:
-        result = split_groups(records)
-    else:
-        result = split(records, seed=args.seed)
+    result = split_groups(records) if args.split == "group" and not args.smoke else split(records, seed=args.seed)
     purge_report = None
     if args.purge > 0:
         from .purge import purge_split

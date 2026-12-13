@@ -151,9 +151,7 @@ def run(device: str, settle: int, mirror: bool) -> int:
                 #    not an inference-only figure.
                 status = [
                     f"delivered {rate:5.1f} fps",
-                    f"process   {np.median(processing_ms[-30:]):5.1f} ms"
-                    if processing_ms
-                    else "process    --.- ms",
+                    f"process   {np.median(processing_ms[-30:]):5.1f} ms" if processing_ms else "process    --.- ms",
                     "player found" if silhouette is not None else "no player",
                     "c recalibrate   q quit",
                 ]

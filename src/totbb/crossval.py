@@ -23,14 +23,14 @@ as a callable, and the command line imports it lazily.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import functools
+import hashlib
 import inspect
-import typing
 import json
 import os
 import statistics
 import tempfile
+import typing
 from collections import Counter
 from collections.abc import Callable, Sequence
 from contextlib import nullcontext
@@ -163,7 +163,9 @@ def group_folds(records: Sequence[Record], k: int = 5, validation_fraction: floa
         raise ValueError(f"validation_fraction must be in (0, 1), got {validation_fraction}")
 
     class_groups = _groups_by_class(records)
-    smallest_pose, smallest = min(((pose, len(groups)) for pose, groups in class_groups.items()), key=lambda item: item[1])
+    smallest_pose, smallest = min(
+        ((pose, len(groups)) for pose, groups in class_groups.items()), key=lambda item: item[1]
+    )
     if k > smallest:
         raise ValueError(f"k={k} exceeds the smallest class's group count ({smallest}, for {smallest_pose!r})")
 
@@ -203,10 +205,7 @@ def group_folds(records: Sequence[Record], k: int = 5, validation_fraction: floa
         for name in ("train", "validation", "test"):
             missing = [pose for pose in class_groups if pose not in {r.pose for r in getattr(fold, name)}]
             if missing:
-                raise ValueError(
-                    f"fold {index} {name} set would lack {', '.join(missing)}; "
-                    "lower k or add groups"
-                )
+                raise ValueError(f"fold {index} {name} set would lack {', '.join(missing)}; lower k or add groups")
         folds.append(fold)
     return folds
 
@@ -408,6 +407,7 @@ def _run_fingerprint(
     the ordered path, label and group of every record in the purged fold's train,
     validation and test sets.
     """
+
     def rows(records: Sequence[Record]) -> list[list[Any]]:
         return [[str(r.path), r.label, r.session] for r in records]
 
@@ -454,11 +454,13 @@ def _reusable_record(run_dir: Path, fingerprint: dict[str, Any], fold_index: int
         raise ValueError(f"{where} has an unreadable {FINGERPRINT_FILE} ({error!r}); {advice}") from None
     if not matches:
         differs = [
-            name for name, value in fingerprint["parts"].items()
+            name
+            for name, value in fingerprint["parts"].items()
             if not isinstance(stored_parts, dict) or stored_parts.get(name) != value
         ]
         raise ValueError(
-            f"{where} was made from different inputs; what differs: {', '.join(differs) or 'the fingerprint itself'}; {advice}"
+            f"{where} was made from different inputs; what differs: "
+            f"{', '.join(differs) or 'the fingerprint itself'}; {advice}"
         )
     try:
         record = json.loads(run_file.read_text())
@@ -657,7 +659,9 @@ def cross_validate(
         for seed in seeds:
             run_dir = Path(out_dir) / f"fold{fold.index}" / f"seed{seed}" if out_dir is not None else None
             fingerprint = _run_fingerprint(effective, seed, purge_settings, scored, fold.index)
-            record = _reusable_record(run_dir, fingerprint, fold.index, seed) if resume else None
+            record = (
+                _reusable_record(run_dir, fingerprint, fold.index, seed) if resume and run_dir is not None else None
+            )
             if record is not None:
                 reused.append([fold.index, seed])
             else:
@@ -667,7 +671,9 @@ def cross_validate(
                     (run_dir / FINGERPRINT_FILE).unlink(missing_ok=True)
                 # A temporary directory keeps fit's checkpoint writes off the repository
                 # when the caller wants no output.
-                holder = nullcontext(run_dir) if run_dir is not None else tempfile.TemporaryDirectory(prefix="totbb-cv-")
+                holder = (
+                    nullcontext(run_dir) if run_dir is not None else tempfile.TemporaryDirectory(prefix="totbb-cv-")
+                )
                 with holder as target:
                     record = fit(scored.train, scored.validation, scored.test, Path(target), seed=seed, **recipe)
 
@@ -681,7 +687,9 @@ def cross_validate(
             if side is None:
                 side = len(matrix)
             elif len(matrix) != side:
-                raise ValueError(f"fold {fold.index} seed {seed}: the matrix side {len(matrix)} differs from the first run's {side}")
+                raise ValueError(
+                    f"fold {fold.index} seed {seed}: the matrix side {len(matrix)} differs from the first run's {side}"
+                )
             if sum(sum(row) for row in matrix) != len(scored.test):
                 raise ValueError(
                     f"fold {fold.index} seed {seed}: the confusion matrix covers "
@@ -697,7 +705,10 @@ def cross_validate(
             # above; the fit's own report may only agree with them.
             accuracy_value = sum(matrix[i][i] for i in range(len(matrix))) / len(scored.test)
             f1_value = macro_f1(matrix)
-            for label, key, recomputed in (("accuracy", "accuracy", accuracy_value), ("macro-F1", "macro_f1", f1_value)):
+            for label, key, recomputed in (
+                ("accuracy", "accuracy", accuracy_value),
+                ("macro-F1", "macro_f1", f1_value),
+            ):
                 reported = result.get(key)
                 if reported is not None and abs(reported - recomputed) > REPORT_ROUNDING:
                     raise ValueError(
@@ -795,7 +806,8 @@ def format_folds(folds: Sequence[Fold], records: Sequence[Record]) -> str:
     groups = len({r.session for r in records})
     lines = [
         f"dataset: {len(records)} frames, {groups} groups, {len(folds)} folds",
-        "dataset class shares: " + "  ".join(f"{pose}={dataset[pose] / len(records):.3f}" for pose in POSES if pose in dataset),
+        "dataset class shares: "
+        + "  ".join(f"{pose}={dataset[pose] / len(records):.3f}" for pose in POSES if pose in dataset),
         "",
     ]
     for fold in folds:
@@ -931,7 +943,7 @@ def main(argv: list[str] | None = None) -> int:
             verify_purged_fold(fold, scored)
             purged.append(scored)
         print(f"\nafter purge at IoU >= {args.purge} (drop={args.purge_drop}) - informational, not gated:")
-        for original, scored in zip(folds, purged):
+        for original, scored in zip(folds, purged, strict=True):
             balance = "  ".join(f"{pose}={sum(1 for r in scored.test if r.pose == pose)}" for pose in POSES)
             print(
                 f"fold {original.index}: train {len(scored.train):5d}  validation {len(scored.validation):4d}  "
@@ -944,6 +956,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     if args.dry_run:
         return 0
+    assert args.out is not None  # parser.error above refuses a missing --out unless --dry-run
 
     # Imported here and nowhere else, so the rest of the module needs no torch.
     from .train import MaskCache, fine_tune

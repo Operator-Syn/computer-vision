@@ -90,7 +90,7 @@ def check_capabilities(trainer) -> None:
 
 def check_augmentation_is_a_parameter(repo: Path) -> None:
     """A dose frozen in module constants cannot be swept."""
-    sources = [p for p in repo.glob("src/*/augment.py")]
+    sources = list(repo.glob("src/*/augment.py"))
     if not sources:
         record("UNKNOWN", "augmentation module", "no src/*/augment.py found")
         return
@@ -98,8 +98,7 @@ def check_augmentation_is_a_parameter(repo: Path) -> None:
     # Constants are fine; what matters is that the function takes them as arguments.
     functions = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef,))]
     takes_ranges = [
-        f for f in functions
-        if any(a.arg.startswith(("max_", "aug_")) for a in f.args.args + f.args.kwonlyargs)
+        f for f in functions if any(a.arg.startswith(("max_", "aug_")) for a in f.args.args + f.args.kwonlyargs)
     ]
     if takes_ranges:
         record("PASS", "augmentation dose", f"passed as arguments by {takes_ranges[0].name}()")
@@ -134,9 +133,7 @@ def check_repeats(repo: Path) -> None:
     for candidate in sorted(repo.glob("src/*/crossval.py")):
         tree = ast.parse(candidate.read_text())
         for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef) and "seed" in {
-                a.arg for a in node.args.args + node.args.kwonlyargs
-            }:
+            if isinstance(node, ast.FunctionDef) and "seed" in {a.arg for a in node.args.args + node.args.kwonlyargs}:
                 annotation = ast.unparse(node.args.args[0].annotation or ast.Constant(None)) if node.args.args else ""
                 record("PASS", "repeats", f"{candidate.name}: {node.name}({annotation}...) takes seeds")
                 return
@@ -163,9 +160,9 @@ def check_test_scored_once(repo: Path) -> None:
     for path in repo.glob("src/*/train.py"):
         tree = ast.parse(path.read_text())
         uses = [
-            node for node in ast.walk(tree)
-            if isinstance(node, ast.Call)
-            and any(isinstance(a, ast.Name) and a.id == "test_loader" for a in node.args)
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and any(isinstance(a, ast.Name) and a.id == "test_loader" for a in node.args)
         ]
         text = path.read_text()
         counter = any(m in text for m in ("test_scored", "test_runs", "TEST_RUNS", "scored_once"))
@@ -222,7 +219,8 @@ def check_layout_is_enforced(repo: Path) -> None:
         record("MISSING", "layout enforced in code", "no src/<package>/layout.py defining LayoutError")
         return
     callers = [
-        p.name for p in repo.glob("src/*/*.py")
+        p.name
+        for p in repo.glob("src/*/*.py")
         if p.name != "layout.py" and "require_experiment_folder(" in p.read_text()
     ]
     if len(callers) >= 2:
@@ -247,8 +245,14 @@ def check_determinism(repo: Path) -> None:
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef) and node.name in ("fine_tune", "train", "fit"):
                 args = node.args.args + node.args.kwonlyargs
-                defaults = [None] * (len(node.args.args) - len(node.args.defaults)) + node.args.defaults + node.args.kw_defaults
-                for arg, default in zip(args, defaults):
+                defaults = (
+                    [None] * (len(node.args.args) - len(node.args.defaults))
+                    + node.args.defaults
+                    + node.args.kw_defaults
+                )
+                # Positional-only parameters make `defaults` longer than `args`, so the pairing is
+                # approximate there; nothing under src/ uses `/`. Truncate rather than raise.
+                for arg, default in zip(args, defaults, strict=False):
                     if arg.arg == "deterministic":
                         found = True
                         default_off = isinstance(default, ast.Constant) and default.value is False
@@ -258,12 +262,15 @@ def check_determinism(repo: Path) -> None:
     elif found and not default_off:
         record("MISSING", "kernels free by default", "the `deterministic` switch defaults to on")
     else:
-        record("PASS", "kernels free by default",
-               "`deterministic` is an opt-in switch, off by default" if found else "no deterministic kernels requested")
+        record(
+            "PASS",
+            "kernels free by default",
+            "`deterministic` is an opt-in switch, off by default" if found else "no deterministic kernels requested",
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("repo", type=Path, help="repository root to check")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)

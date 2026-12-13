@@ -19,6 +19,7 @@ import tarfile
 import threading
 import time
 import traceback
+from collections.abc import Generator
 from pathlib import Path
 
 import numpy as np
@@ -101,7 +102,7 @@ def test_augmented_shuffled_loader_is_bit_identical_with_prefetch_over_two_epoch
     threaded, threaded_rng = _epochs(lambda ld: prefetch(ld, depth=2), loader, dataset)
 
     assert len(plain) == len(threaded) == 2 * 4  # 20 frames, batch 6: four batches an epoch
-    for (a_in, a_lab), (b_in, b_lab) in zip(plain, threaded):
+    for (a_in, a_lab), (b_in, b_lab) in zip(plain, threaded, strict=True):
         assert torch.equal(a_in, b_in)
         assert torch.equal(a_lab, b_lab)
     # The global generator must end in the same state, so later draws also match.
@@ -114,6 +115,7 @@ def test_dataloader_creation_draws_the_base_seed_in_the_calling_thread(tmp_path)
     loader = DataLoader(dataset, batch_size=4, shuffle=True)
     torch.manual_seed(0)
     gen = prefetch(loader, depth=2)
+    assert isinstance(gen, Generator)  # depth > 0 returns the generator, not the source
     before = torch.get_rng_state()
     next(gen)  # the source iterator is created here, on this thread
     gen.close()
@@ -135,17 +137,25 @@ def _canonical(record):
     for epoch in record["history"]:
         epoch.pop("seconds", None)
     record["recipe"].pop("torch", None)
-    record["recipe"].pop("optimizer", None)   # added after the baseline commit
-    record["recipe"].pop("augment", None)     # added after the baseline commit
-    record["recipe"].pop("deterministic", None)   # added after the baseline commit
+    record["recipe"].pop("optimizer", None)  # added after the baseline commit
+    record["recipe"].pop("augment", None)  # added after the baseline commit
+    record["recipe"].pop("deterministic", None)  # added after the baseline commit
     return json.dumps(record, sort_keys=True)
 
 
 def _fine_tune_run(tmp_path, name, **kwargs):
     train_records, val, test = _split_records(tmp_path / name / "masks")
     record = fine_tune(
-        train_records, val, test, tmp_path / name / "out", seed=0, stage1_epochs=2, stage2_epochs=1,
-        pretrained=False, device="cpu", **{"deterministic": True, **kwargs},
+        train_records,
+        val,
+        test,
+        tmp_path / name / "out",
+        seed=0,
+        stage1_epochs=2,
+        stage2_epochs=1,
+        pretrained=False,
+        device="cpu",
+        **{"deterministic": True, **kwargs},
     )
     state = torch.load(tmp_path / name / "out" / "model.pt", weights_only=True)
     return record, state
@@ -155,7 +165,9 @@ def _baseline_src(dest: Path) -> Path:
     """Extract the pre-change totbb package from git into `dest`, without touching the work tree."""
     archive = subprocess.run(
         ["git", "archive", "--format=tar", BASELINE_COMMIT, "src/totbb"],
-        cwd=REPO, capture_output=True, check=True,
+        cwd=REPO,
+        capture_output=True,
+        check=True,
     ).stdout
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         tar.extractall(dest, filter="data")
@@ -188,7 +200,10 @@ def test_fine_tune_prefetch_on_equals_off_equals_pre_change_train_py(tmp_path):
     base = tmp_path / "baseline_run"
     env = {**os.environ, "PYTHONPATH": str(scratch)}
     done = subprocess.run(
-        [sys.executable, str(runner), str(base), str(result_file)], env=env, capture_output=True, text=True,
+        [sys.executable, str(runner), str(base), str(result_file)],
+        env=env,
+        capture_output=True,
+        text=True,
     )
     assert done.returncode == 0, done.stderr[-2000:]
     baseline = json.loads(result_file.read_text())
@@ -261,6 +276,7 @@ def test_source_exception_on_first_item_is_raised_not_swallowed():
 def test_explicit_close_joins_the_producer_within_two_seconds():
     before = set(threading.enumerate())
     gen = prefetch(itertools.count(), depth=2)  # infinite source: the producer fills and blocks
+    assert isinstance(gen, Generator)  # depth > 0 returns the generator, not the source
     assert next(gen) == 0
     assert next(gen) == 1
     started = time.perf_counter()
@@ -310,6 +326,7 @@ def test_source_iterator_is_created_on_the_consuming_thread():
 def test_early_stop_on_a_full_queue_does_not_deadlock():
     before = set(threading.enumerate())
     gen = prefetch(itertools.count(), depth=1)
+    assert isinstance(gen, Generator)  # depth > 0 returns the generator, not the source
     next(gen)
     time.sleep(0.2)  # let the producer fill the queue and block on put
     gen.close()

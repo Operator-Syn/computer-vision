@@ -278,7 +278,9 @@ def split_groups(
         raise ValueError("the split produced an empty set; raise holdout_fraction or add groups")
 
     def take(groups: set[str]) -> tuple[Record, ...]:
-        return tuple(sorted((r for r in records if r.session in groups), key=lambda r: (POSES.index(r.pose), str(r.path))))
+        return tuple(
+            sorted((r for r in records if r.session in groups), key=lambda r: (POSES.index(r.pose), str(r.path)))
+        )
 
     return Split(
         train=take(train_groups),

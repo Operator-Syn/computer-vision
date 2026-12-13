@@ -1,3 +1,8 @@
+# pyright: reportFunctionMemberAccess=false
+# The fake trainers and hooks below record their calls as attributes on plain functions
+# (`fit.calls`, `hook.settings`), which pyright cannot type. The list identity and the
+# clear and empty checks on those attributes are part of what the tests assert, so the
+# fakes are left as they are and the rule is switched off for this file only.
 """Tests for group k-fold cross-validation.
 
 Everything here runs on synthetic records and a fake `fit`: no torch, no GPU, no
@@ -15,7 +20,7 @@ import statistics
 import subprocess
 import sys
 from collections import Counter
-from dataclasses import replace
+from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
 
 import pytest
@@ -31,7 +36,7 @@ def make_records(groups_per_class: int | dict[str, int] = 10, frames_per_group: 
     Ids are numbered per class in scan order, as the public dataset numbers them.
     A dict gives each pose its own group count.
     """
-    counts = groups_per_class if isinstance(groups_per_class, dict) else {pose: groups_per_class for pose in POSES}
+    counts = groups_per_class if isinstance(groups_per_class, dict) else dict.fromkeys(POSES, groups_per_class)
     records: list[Record] = []
     group = 0
     for pose, count in counts.items():
@@ -80,10 +85,18 @@ def scripted_fit(wrong_by_call: list[int]):
 
     def fit(train, validation, test, out_dir, seed=0, **recipe):
         call = len(calls)
-        calls.append({"train": train, "validation": validation, "test": test, "out_dir": out_dir, "seed": seed, "recipe": recipe})
+        calls.append(
+            {"train": train, "validation": validation, "test": test, "out_dir": out_dir, "seed": seed, "recipe": recipe}
+        )
         matrix = scripted_matrix(test, wrong_by_call[call])
         correct = sum(matrix[i][i] for i in range(len(POSES)))
-        return {"test": {"accuracy": correct / len(test), "macro_f1": reference_macro_f1(matrix), "confusion_matrix": matrix}}
+        return {
+            "test": {
+                "accuracy": correct / len(test),
+                "macro_f1": reference_macro_f1(matrix),
+                "confusion_matrix": matrix,
+            }
+        }
 
     fit.calls = calls
     return fit
@@ -121,9 +134,9 @@ def test_every_class_contributes_a_fifth_of_its_groups_to_each_test_fold():
     folds = group_folds(records, k=5)
 
     for fold in folds:
-        assert Counter(r.pose for r in fold.test) == {pose: 2 for pose in POSES}
+        assert Counter(r.pose for r in fold.test) == dict.fromkeys(POSES, 2)
         for subset in (fold.train, fold.validation):
-            assert set(r.pose for r in subset) == set(POSES)
+            assert {r.pose for r in subset} == set(POSES)
 
 
 def test_validation_is_the_requested_share_of_the_remaining_groups():
@@ -133,7 +146,7 @@ def test_validation_is_the_requested_share_of_the_remaining_groups():
 
     # 25 groups per class, 5 held out for test, 20 remain, 20% of 20 is 4.
     for fold in folds:
-        assert Counter(r.pose for r in fold.validation) == {pose: 4 for pose in POSES}
+        assert Counter(r.pose for r in fold.validation) == dict.fromkeys(POSES, 4)
 
 
 def test_uneven_classes_stay_proportional():
@@ -166,13 +179,13 @@ def test_fold_index_and_summary():
     assert summary["validation"] == len(fold.validation)
     assert summary["test"] == len(fold.test)
     assert summary["test_groups"] == len(groups_of(fold.test))
-    assert summary["test_per_class"] == {pose: 2 for pose in POSES}
+    assert summary["test_per_class"] == dict.fromkeys(POSES, 2)
 
 
 def test_fold_is_frozen():
     fold = group_folds(make_records(), k=5)[0]
 
-    with pytest.raises(Exception):
+    with pytest.raises(FrozenInstanceError):
         fold.index = 9  # type: ignore[misc]
 
 
@@ -234,7 +247,7 @@ def test_verify_folds_reports_a_clean_partition():
 def test_verify_folds_rejects_a_record_tested_twice():
     records = make_records(groups_per_class=10)
     folds = group_folds(records, k=5)
-    bad = [replace(folds[0], test=folds[0].test + folds[1].test[:1])] + folds[1:]
+    bad = [replace(folds[0], test=(*folds[0].test, *folds[1].test[:1])), *folds[1:]]
 
     with pytest.raises(AssertionError, match="exactly one"):
         verify_folds(bad, records)
@@ -243,7 +256,7 @@ def test_verify_folds_rejects_a_record_tested_twice():
 def test_verify_folds_rejects_a_record_never_tested():
     records = make_records(groups_per_class=10)
     folds = group_folds(records, k=5)
-    bad = [replace(folds[0], test=folds[0].test[1:])] + folds[1:]
+    bad = [replace(folds[0], test=folds[0].test[1:]), *folds[1:]]
 
     with pytest.raises(AssertionError, match="exactly one"):
         verify_folds(bad, records)
@@ -252,8 +265,8 @@ def test_verify_folds_rejects_a_record_never_tested():
 def test_verify_folds_rejects_a_group_in_two_sets_of_one_fold():
     records = make_records(groups_per_class=10)
     folds = group_folds(records, k=5)
-    leaked = folds[0].train + folds[0].test[:1]
-    bad = [replace(folds[0], train=leaked)] + folds[1:]
+    leaked = (*folds[0].train, *folds[0].test[:1])
+    bad = [replace(folds[0], train=leaked), *folds[1:]]
 
     with pytest.raises(AssertionError, match="appears in two sets"):
         verify_folds(bad, records)
@@ -286,7 +299,10 @@ def test_aggregation_matches_a_hand_computed_example():
     records = make_records(groups_per_class=10)
     fit = scripted_fit([0, 1, 2, 1, 0])
     folds = group_folds(records, 5)
-    f1 = [reference_macro_f1(scripted_matrix(fold.test, wrong)) for fold, wrong in zip(folds, [0, 1, 2, 1, 0])]
+    f1 = [
+        reference_macro_f1(scripted_matrix(fold.test, wrong))
+        for fold, wrong in zip(folds, [0, 1, 2, 1, 0], strict=True)
+    ]
 
     result = cross_validate(records, fit, k=5)
 
@@ -311,7 +327,7 @@ def test_seeds_are_averaged_within_a_fold_before_the_spread_is_taken():
 
     result = cross_validate(records, fit, k=5, seeds=(0, 1))
 
-    fold_means = [1.0 - (0 + 2) / 16, 1.0 - (4 + 2) / 16] + [1.0, 1.0, 1.0]
+    fold_means = [1.0 - (0 + 2) / 16, 1.0 - (4 + 2) / 16, 1.0, 1.0, 1.0]
     mean = sum(fold_means) / 5
     expected_std = math.sqrt(sum((m - mean) ** 2 for m in fold_means) / 4)
     assert result.accuracy_mean == pytest.approx(mean)
@@ -463,7 +479,11 @@ def test_folds_are_balanced_by_frame_count_not_group_count():
     for pose in POSES:
         for number, size in enumerate(sizes):
             for frame in range(size):
-                records.append(Record(Path(f"{pose}-{number}-{frame}.png"), "public", f"g{POSES.index(pose)}{number:03d}", pose, frame))
+                records.append(
+                    Record(
+                        Path(f"{pose}-{number}-{frame}.png"), "public", f"g{POSES.index(pose)}{number:03d}", pose, frame
+                    )
+                )
 
     folds = group_folds(records, k=5)
 
@@ -508,7 +528,9 @@ def test_recipe_parser_gives_an_optional_parameter_a_flag():
     """
     from totbb.crossval import _recipe_parser
 
-    def fake_fit(train_records, val_records, test_records, out_dir, *, head_dropout: float | None = None, epochs: int = 3):
+    def fake_fit(
+        train_records, val_records, test_records, out_dir, *, head_dropout: float | None = None, epochs: int = 3
+    ):
         return {}
 
     parser = _recipe_parser(fake_fit, {"train_records", "val_records", "test_records", "out_dir"})
@@ -523,9 +545,7 @@ def test_recipe_parser_exposes_the_optimizer_axis():
     from totbb.crossval import _recipe_parser
     from totbb.train import fine_tune
 
-    parser = _recipe_parser(
-        fine_tune, {"train_records", "val_records", "test_records", "out_dir"}
-    )
+    parser = _recipe_parser(fine_tune, {"train_records", "val_records", "test_records", "out_dir"})
     assert vars(parser.parse_args(["--optimizer", "sgd"])) == {"optimizer": "sgd"}
     assert "--optimizer" in parser.format_help()
     assert vars(parser.parse_args([])) == {}, "every recipe flag stays optional"
@@ -540,9 +560,7 @@ def test_recipe_parser_turns_a_bool_into_a_no_flag():
     from totbb.crossval import _recipe_parser
     from totbb.train import fine_tune
 
-    parser = _recipe_parser(
-        fine_tune, {"train_records", "val_records", "test_records", "out_dir"}
-    )
+    parser = _recipe_parser(fine_tune, {"train_records", "val_records", "test_records", "out_dir"})
     assert vars(parser.parse_args(["--no-augment"])) == {"augment": False}
     assert vars(parser.parse_args(["--augment"])) == {"augment": True}
 
@@ -564,14 +582,21 @@ def _alien() -> Record:
 @pytest.mark.parametrize(
     "tamper",
     [
-        pytest.param(lambda f: replace(f, test=f.test + (f.train[0],)), id="moves-a-train-frame-into-test"),
-        pytest.param(lambda f: replace(f, test=f.test + (_alien(),)), id="adds-an-unknown-frame"),
-        pytest.param(lambda f: replace(f, test=f.test + (f.test[0],)), id="duplicates-a-frame"),
-        pytest.param(lambda f: replace(f, validation=f.validation + (f.test[0],)), id="moves-a-test-frame-into-validation"),
-        pytest.param(lambda f: replace(f, test=tuple(r for r in f.test if r.pose != POSES[1])), id="empties-a-class-of-test"),
-        pytest.param(lambda f: replace(f, train=tuple(r for r in f.train if r.pose != POSES[2])), id="empties-a-class-of-train"),
+        pytest.param(lambda f: replace(f, test=(*f.test, f.train[0])), id="moves-a-train-frame-into-test"),
+        pytest.param(lambda f: replace(f, test=(*f.test, _alien())), id="adds-an-unknown-frame"),
+        pytest.param(lambda f: replace(f, test=(*f.test, f.test[0])), id="duplicates-a-frame"),
         pytest.param(
-            lambda f: replace(f, validation=tuple(r for r in f.validation if r.pose != POSES[3])), id="empties-a-class-of-validation"
+            lambda f: replace(f, validation=(*f.validation, f.test[0])), id="moves-a-test-frame-into-validation"
+        ),
+        pytest.param(
+            lambda f: replace(f, test=tuple(r for r in f.test if r.pose != POSES[1])), id="empties-a-class-of-test"
+        ),
+        pytest.param(
+            lambda f: replace(f, train=tuple(r for r in f.train if r.pose != POSES[2])), id="empties-a-class-of-train"
+        ),
+        pytest.param(
+            lambda f: replace(f, validation=tuple(r for r in f.validation if r.pose != POSES[3])),
+            id="empties-a-class-of-validation",
         ),
     ],
 )
@@ -605,7 +630,7 @@ def test_a_hook_that_only_removes_frames_is_accepted_and_the_scored_counts_are_s
 
     result = cross_validate(records, scripted_fit([0] * 5), k=5, purge=purge)
 
-    for info, fold in zip(result.folds, group_folds(records, 5)):
+    for info, fold in zip(result.folds, group_folds(records, 5), strict=True):
         scored = info["scored_per_class"]
         assert set(scored) == {"train", "validation", "test"}
         assert sum(scored["test"].values()) == len(fold.test) - 1 == info["test"]
@@ -638,7 +663,7 @@ def test_dry_run_with_purge_prints_post_purge_sizes_and_deviation_as_information
         rows.append(f"public,{record.session},0.0,{record.pose},{record.frame_index},{record.path}")
     manifest.write_text("\n".join(rows) + "\n")
     # 4 test frames per class per fold; each fold loses its first, so one class falls to 3 of 15.
-    monkeypatch.setattr(crossval, "purge_fold", lambda threshold, drop: (lambda fold: replace(fold, test=fold.test[1:])))
+    monkeypatch.setattr(crossval, "purge_fold", lambda threshold, drop: lambda fold: replace(fold, test=fold.test[1:]))
 
     status = crossval.main(["--manifest", str(manifest), "--k", "5", "--dry-run", "--purge", "0.85"])
 
@@ -717,7 +742,7 @@ def test_a_matrix_that_is_not_square_with_one_side_per_class_is_refused(matrix_o
 def test_duplicate_seeds_are_refused_before_any_run():
     fit = scripted_fit([0] * 10)
 
-    with pytest.raises(ValueError, match="duplicate.*seed|seed.*duplicate"):
+    with pytest.raises(ValueError, match=r"duplicate.*seed|seed.*duplicate"):
         cross_validate(make_records(), fit, k=5, seeds=(0, 1, 0))
 
     assert fit.calls == []
@@ -730,7 +755,7 @@ def test_a_frame_scored_in_two_folds_is_refused(monkeypatch):
     records = make_records(groups_per_class=10)
     folds = group_folds(records, 5)
     bad = list(folds)
-    bad[1] = replace(folds[1], test=folds[1].test + (folds[0].test[0],))
+    bad[1] = replace(folds[1], test=(*folds[1].test, folds[0].test[0]))
     monkeypatch.setattr(crossval, "group_folds", lambda records, k: bad)
     monkeypatch.setattr(crossval, "verify_folds", lambda folds, records: {})
 
@@ -765,6 +790,7 @@ def test_the_wilson_numerator_is_the_expected_count_correct_over_the_distinct_fr
     assert result.pooled_interval == accuracy_interval(38, 40)
     assert result.pooled_interval != accuracy_interval(76, 80)
     for text in (cross_validate.__doc__, CVResult.__doc__):
+        assert text is not None
         assert "expected count" in text and "seed-averaged" in text and "correlated" in text
 
 
@@ -775,15 +801,32 @@ def test_purge_fold_hook_carries_its_settings():
     assert purge_fold().settings == {"threshold": 0.85, "drop": "heldout"}
 
 
+# A default that is not JSON-serialisable: the effective recipe must leave it out.
+NON_JSON_DEFAULT = object()
+
+
 def test_cv_json_records_the_purge_setting_and_the_effective_recipe(tmp_path):
     from totbb.crossval import purge_fold
 
-    def fit(train, validation, test, out_dir, seed=0, label_smoothing=0.0, head_dropout=None, schedule="constant",
-            device=object(), *, flag=True, **extra):
+    def fit(
+        train,
+        validation,
+        test,
+        out_dir,
+        seed=0,
+        label_smoothing=0.0,
+        head_dropout=None,
+        schedule="constant",
+        device=NON_JSON_DEFAULT,
+        *,
+        flag=True,
+        **extra,
+    ):
         return perfect_fit(train, validation, test, out_dir)
 
     records = make_records(groups_per_class=10)
     hook = purge_fold(0.9, "train")
+
     # The hook is applied to real masks elsewhere; here it only has to be recorded, so wrap it.
     def wrapped(fold):
         return fold
@@ -862,7 +905,9 @@ def test_missing_fingerprint_is_refused_naming_the_fold_and_a_missing_directory_
     fit.calls.clear()
 
     (tmp_path / "fold2" / "seed0" / "fingerprint.json").unlink()
-    with pytest.raises(ValueError, match=r"fold 2 seed 0.*no fingerprint\.json.*delete that directory, or run without --resume"):
+    with pytest.raises(
+        ValueError, match=r"fold 2 seed 0.*no fingerprint\.json.*delete that directory, or run without --resume"
+    ):
         cross_validate(records, fit, k=5, out_dir=tmp_path, resume=True)
     assert fit.calls == []  # never re-run over it
 
@@ -890,12 +935,15 @@ def test_a_changed_purge_setting_is_refused(tmp_path):
     def hook(settings):
         def purge(fold):
             return fold
+
         purge.settings = settings
         return purge
 
     cross_validate(records, fit, k=5, out_dir=tmp_path, resume=True, purge=hook({"threshold": 0.85, "drop": "heldout"}))
     with pytest.raises(ValueError, match=r"fold 0 seed 0.*differs: purge"):
-        cross_validate(records, fit, k=5, out_dir=tmp_path, resume=True, purge=hook({"threshold": 0.9, "drop": "heldout"}))
+        cross_validate(
+            records, fit, k=5, out_dir=tmp_path, resume=True, purge=hook({"threshold": 0.9, "drop": "heldout"})
+        )
     with pytest.raises(ValueError, match=r"differs: purge"):
         cross_validate(records, fit, k=5, out_dir=tmp_path, resume=True)
 

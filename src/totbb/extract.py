@@ -23,7 +23,6 @@ from pathlib import Path
 from typing import Any
 
 import cv2
-import numpy as np
 
 from .background import DEFAULT_DIFFERENCE_THRESHOLD, BackgroundModel
 from .normalise import DEFAULT_SIZE, canonical_mask
@@ -212,7 +211,7 @@ def extract_session(
     if manifest_path.exists():
         with manifest_path.open(newline="") as handle:
             reader = csv.reader(handle)
-            header = next(reader, None)
+            next(reader, None)  # skip the manifest's header row
             for row in reader:
                 if not row or len(row) < 3:
                     continue
@@ -234,8 +233,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Extract labelled masks from recorded clips.")
     parser.add_argument("--session", required=True, help="session directory containing session.json")
     parser.add_argument("--out", default="captures", help="output root (default captures)")
-    parser.add_argument("--threshold", type=int, default=DEFAULT_DIFFERENCE_THRESHOLD, help="foreground threshold 0-255")
-    parser.add_argument("--min-area", type=float, default=DEFAULT_MIN_AREA_RATIO, help="minimum blob area as a frame fraction")
+    parser.add_argument(
+        "--threshold", type=int, default=DEFAULT_DIFFERENCE_THRESHOLD, help="foreground threshold 0-255"
+    )
+    parser.add_argument(
+        "--min-area", type=float, default=DEFAULT_MIN_AREA_RATIO, help="minimum blob area as a frame fraction"
+    )
     parser.add_argument("--skip", type=int, default=0, help="frames to discard at the start of each clip")
     parser.add_argument("--every", type=int, default=1, help="keep one frame in this many (default 1)")
     parser.add_argument("--limit", type=int, default=0, help="maximum frames per take (default all)")

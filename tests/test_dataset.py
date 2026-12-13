@@ -167,12 +167,7 @@ def test_split_rejects_unknown_test_session(tmp_path):
 
 def test_split_sets_are_disjoint():
     """No frame may appear in two sets; a leak inflates the test score."""
-    records = [
-        Record(Path(f"{s}-{p}-{i}.png"), "p1", s, p, i)
-        for s in ("s1", "s2")
-        for p in POSES
-        for i in range(100)
-    ]
+    records = [Record(Path(f"{s}-{p}-{i}.png"), "p1", s, p, i) for s in ("s1", "s2") for p in POSES for i in range(100)]
 
     result = split(records)
     sets = {
@@ -191,12 +186,7 @@ def test_split_sets_are_disjoint():
 
 def test_split_is_deterministic():
     """Two runs with the same seed must produce identical sets."""
-    records = [
-        Record(Path(f"{s}-{p}-{i}.png"), "p1", s, p, i)
-        for s in ("s1", "s2")
-        for p in POSES
-        for i in range(50)
-    ]
+    records = [Record(Path(f"{s}-{p}-{i}.png"), "p1", s, p, i) for s in ("s1", "s2") for p in POSES for i in range(50)]
 
     first = split(records, seed=7)
     second = split(records, seed=7)

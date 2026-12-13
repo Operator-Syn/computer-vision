@@ -88,7 +88,7 @@ def test_new_path_is_bit_identical_to_legacy_over_a_full_epoch(tmp_path, augment
     rng = np.random.default_rng(7)
     new = MaskDataset(records, augment=augment, seed=7, raw=True, cache=MaskCache())
     old = MaskDataset(records, augment=augment, seed=7, raw=False, cache=None)
-    for i in list(range(len(records))) + [5, 0, 17, 5]:  # in order, then revisits
+    for i in [*range(len(records)), 5, 0, 17, 5]:  # in order, then revisits
         expected, expected_label = _legacy_item(records[i], 224, augment, rng)
         got_new, label_new = _new_item(new, i)
         got_old, label_old = old[i]
@@ -102,7 +102,7 @@ def test_raw_item_is_single_channel_unit_range(tmp_path):
     tensor, _ = MaskDataset(records, raw=True)[0]
     assert tensor.shape == (1, 224, 224)
     assert tensor.dtype == torch.float32
-    assert 0.0 <= float(tensor.min()) and float(tensor.max()) <= 1.0
+    assert float(tensor.min()) >= 0.0 and float(tensor.max()) <= 1.0
 
 
 def test_default_dataset_still_returns_normalised_three_channels(tmp_path):
@@ -123,7 +123,7 @@ def test_warm_cache_gives_same_tensors_as_cold_cache_with_augmentation(tmp_path)
     dataset.rng = np.random.default_rng(11)
     warm = [dataset[i][0].clone() for i in range(len(records))]
     assert cache.hits == len(records)
-    assert all(torch.equal(a, b) for a, b in zip(cold, warm))
+    assert all(torch.equal(a, b) for a, b in zip(cold, warm, strict=True))
 
 
 # (c) -----------------------------------------------------------------------
@@ -230,16 +230,24 @@ def _canonical(record):
         epoch.pop("seconds", None)
     record["recipe"].pop("torch", None)
     record["recipe"].pop("optimizer", None)
-    record["recipe"].pop("augment", None)   # added after the baseline commit
-    record["recipe"].pop("deterministic", None)   # added after the baseline commit
+    record["recipe"].pop("augment", None)  # added after the baseline commit
+    record["recipe"].pop("deterministic", None)  # added after the baseline commit
     return json.dumps(record, sort_keys=True)
 
 
 def _run(tmp_path, name, **kwargs):
     train, val, test = _split_records(tmp_path / name / "masks")
     return fine_tune(
-        train, val, test, tmp_path / name / "out", seed=0, stage1_epochs=1, stage2_epochs=1,
-        pretrained=False, device="cpu", **{"deterministic": True, **kwargs},
+        train,
+        val,
+        test,
+        tmp_path / name / "out",
+        seed=0,
+        stage1_epochs=1,
+        stage2_epochs=1,
+        pretrained=False,
+        device="cpu",
+        **{"deterministic": True, **kwargs},
     )
 
 
@@ -288,7 +296,9 @@ def test_fine_tune_matches_pre_change_train_py(tmp_path):
     # No -I here: the scratch copy must be importable through PYTHONPATH.
     done = subprocess.run(
         [sys.executable, str(runner), str(tmp_path / "baseline_run"), str(result_file)],
-        env=env, capture_output=True, text=True,
+        env=env,
+        capture_output=True,
+        text=True,
     )
     assert done.returncode == 0, done.stderr[-2000:]
     baseline = json.loads(result_file.read_text())
@@ -314,7 +324,7 @@ def test_packed_path_is_bit_identical_to_legacy_over_a_full_epoch(tmp_path):
     for augment in (False, True):
         rng = np.random.default_rng(7)
         packed = MaskDataset(records, augment=augment, seed=7, raw=True, packed=True, cache=MaskCache())
-        for i in list(range(len(records))) + [5, 0, 17, 5]:
+        for i in [*range(len(records)), 5, 0, 17, 5]:
             expected, expected_label = _legacy_item(records[i], 224, augment, rng)
             item, label = packed[i]
             assert item.dtype == torch.uint8 and tuple(item.shape) == (1, 224, 224)

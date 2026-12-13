@@ -98,7 +98,7 @@ def record_take(
     deadline = time.perf_counter() + countdown
     while time.perf_counter() < deadline:
         frame = camera.read()
-        remaining = max(0, int(round(deadline - time.perf_counter())))
+        remaining = max(0, round(deadline - time.perf_counter()))
         preview = frame.copy()
         _annotate(preview, [pose, f"recording in {remaining}s", "hold the pose"], PROMPT_COLOUR)
         cv2.imshow(WINDOW, preview)
@@ -174,7 +174,11 @@ def run(
                 frame = camera.read()
                 model.learn(frame)
                 preview = frame.copy()
-                _annotate(preview, [f"calibrating {model.progress * 100:.0f}%", "step out of frame", "q to quit"], RECORD_COLOUR)
+                _annotate(
+                    preview,
+                    [f"calibrating {model.progress * 100:.0f}%", "step out of frame", "q to quit"],
+                    RECORD_COLOUR,
+                )
                 cv2.imshow(WINDOW, preview)
                 if (cv2.waitKey(1) & 0xFF) in (ord("q"), 27):
                     return 0
@@ -224,9 +228,7 @@ def run(
                         name = f"{pose}.avi"
                         written = record_take(camera, session / name, seconds, fps, pose)
                         if written:
-                            takes.append(
-                                Take(pose=pose, clip=name, seconds=seconds, frames=written, fps=fps)
-                            )
+                            takes.append(Take(pose=pose, clip=name, seconds=seconds, frames=written, fps=fps))
                             print(f"  recorded {name}: {written} frames")
                         break
 

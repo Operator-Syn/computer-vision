@@ -271,7 +271,7 @@ class Camera:
             self._capture.release()
             self._capture = None
 
-    def __enter__(self) -> "Camera":
+    def __enter__(self) -> Camera:
         """Open on entry so `with Camera() as camera:` is the only setup needed."""
         self.open()
         return self
