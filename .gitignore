@@ -13,3 +13,6 @@ runs/
 *.jpg
 !docs/**/*.png
 !docs/**/*.jpg
+
+# GPU training environment, separate from the locked CPU one.
+.venv-gpu/

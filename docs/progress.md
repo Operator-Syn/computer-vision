@@ -64,17 +64,31 @@ stopping come from a worked example on a comparable task, where the frozen warmu
 got most of the accuracy, unfreezing nearly everything scored worse and took longer,
 and early stopping cost accuracy in every trial where it fired.
 
-**Training curves:** none yet. The first run has not happened, so there is no loss or accuracy curve to plot. Publishing a curve before the first epoch would be a fabrication, and the working notes record no numbers from a model that has not been trained.
+**Training curves:** not plotted yet. The first run completed on 2026-12-13 and its
+per-epoch history is saved in `runs/real-gpu/run.json`; a figure has not been drawn
+from it, so nothing is linked here yet.
 
-**Current metrics:**
+**Current metrics** (one run, seed 0, `--device cuda`, torch 2.14.1+cu126):
 
-| Metric | Train | Val |
-|--------|-------|-----|
-| Loss | not yet measured | not yet measured |
-| Accuracy | not yet measured | not yet measured |
-| Macro-F1 | not yet measured | not yet measured |
+| Metric | Train | Val | Test |
+|--------|-------|-----|------|
+| Loss | 0.252 at epoch 15 | 0.252 | see run record |
+| Accuracy | 0.943 | 0.910 | **0.924** |
+| Macro-F1 | not recorded | not recorded | **0.924** |
 
-The reported metrics for this task are accuracy, macro-F1 and per-class recall, with a confusion matrix. Mean average precision does not apply: the model performs single-label classification on one silhouette, not object detection. When the first run completes, the curves will be written to `docs/images/` and linked here.
+The reference points are the ones the report must quote beside this number: the
+always-the-largest-class baseline is 0.273, and on 447 test frames two runs must
+differ by 6.6 points before the difference means anything. Stage 1 (frozen
+backbone, 5 epochs) reached 0.720 validation; stage 2 (last four blocks unfrozen,
+10 epochs) reached 0.910. The test set was scored once, after all settings were
+fixed, and the whole run took 1 minute 52 seconds on the GPU against more than
+half an hour unfinished on CPU.
+
+This is a single run. It is not a repeated measurement, and the spread across
+seeds has not been measured, so it should be read as one draw rather than as a
+stable figure.
+
+The reported metrics for this task are accuracy, macro-F1 and per-class recall, with a confusion matrix. Mean average precision does not apply: the model performs single-label classification on one silhouette, not object detection.
 
 ## 3. Pipeline and environment measurements
 
