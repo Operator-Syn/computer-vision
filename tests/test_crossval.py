@@ -80,10 +80,18 @@ def scripted_fit(wrong_by_call: list[int]):
 
     def fit(train, validation, test, out_dir, seed=0, **recipe):
         call = len(calls)
-        calls.append({"train": train, "validation": validation, "test": test, "out_dir": out_dir, "seed": seed, "recipe": recipe})
+        calls.append(
+            {"train": train, "validation": validation, "test": test, "out_dir": out_dir, "seed": seed, "recipe": recipe}
+        )
         matrix = scripted_matrix(test, wrong_by_call[call])
         correct = sum(matrix[i][i] for i in range(len(POSES)))
-        return {"test": {"accuracy": correct / len(test), "macro_f1": reference_macro_f1(matrix), "confusion_matrix": matrix}}
+        return {
+            "test": {
+                "accuracy": correct / len(test),
+                "macro_f1": reference_macro_f1(matrix),
+                "confusion_matrix": matrix,
+            }
+        }
 
     fit.calls = calls
     return fit
@@ -463,7 +471,11 @@ def test_folds_are_balanced_by_frame_count_not_group_count():
     for pose in POSES:
         for number, size in enumerate(sizes):
             for frame in range(size):
-                records.append(Record(Path(f"{pose}-{number}-{frame}.png"), "public", f"g{POSES.index(pose)}{number:03d}", pose, frame))
+                records.append(
+                    Record(
+                        Path(f"{pose}-{number}-{frame}.png"), "public", f"g{POSES.index(pose)}{number:03d}", pose, frame
+                    )
+                )
 
     folds = group_folds(records, k=5)
 
@@ -508,7 +520,9 @@ def test_recipe_parser_gives_an_optional_parameter_a_flag():
     """
     from totbb.crossval import _recipe_parser
 
-    def fake_fit(train_records, val_records, test_records, out_dir, *, head_dropout: float | None = None, epochs: int = 3):
+    def fake_fit(
+        train_records, val_records, test_records, out_dir, *, head_dropout: float | None = None, epochs: int = 3
+    ):
         return {}
 
     parser = _recipe_parser(fake_fit, {"train_records", "val_records", "test_records", "out_dir"})
@@ -523,9 +537,7 @@ def test_recipe_parser_exposes_the_optimizer_axis():
     from totbb.crossval import _recipe_parser
     from totbb.train import fine_tune
 
-    parser = _recipe_parser(
-        fine_tune, {"train_records", "val_records", "test_records", "out_dir"}
-    )
+    parser = _recipe_parser(fine_tune, {"train_records", "val_records", "test_records", "out_dir"})
     assert vars(parser.parse_args(["--optimizer", "sgd"])) == {"optimizer": "sgd"}
     assert "--optimizer" in parser.format_help()
     assert vars(parser.parse_args([])) == {}, "every recipe flag stays optional"
@@ -540,9 +552,7 @@ def test_recipe_parser_turns_a_bool_into_a_no_flag():
     from totbb.crossval import _recipe_parser
     from totbb.train import fine_tune
 
-    parser = _recipe_parser(
-        fine_tune, {"train_records", "val_records", "test_records", "out_dir"}
-    )
+    parser = _recipe_parser(fine_tune, {"train_records", "val_records", "test_records", "out_dir"})
     assert vars(parser.parse_args(["--no-augment"])) == {"augment": False}
     assert vars(parser.parse_args(["--augment"])) == {"augment": True}
 
@@ -567,11 +577,18 @@ def _alien() -> Record:
         pytest.param(lambda f: replace(f, test=f.test + (f.train[0],)), id="moves-a-train-frame-into-test"),
         pytest.param(lambda f: replace(f, test=f.test + (_alien(),)), id="adds-an-unknown-frame"),
         pytest.param(lambda f: replace(f, test=f.test + (f.test[0],)), id="duplicates-a-frame"),
-        pytest.param(lambda f: replace(f, validation=f.validation + (f.test[0],)), id="moves-a-test-frame-into-validation"),
-        pytest.param(lambda f: replace(f, test=tuple(r for r in f.test if r.pose != POSES[1])), id="empties-a-class-of-test"),
-        pytest.param(lambda f: replace(f, train=tuple(r for r in f.train if r.pose != POSES[2])), id="empties-a-class-of-train"),
         pytest.param(
-            lambda f: replace(f, validation=tuple(r for r in f.validation if r.pose != POSES[3])), id="empties-a-class-of-validation"
+            lambda f: replace(f, validation=f.validation + (f.test[0],)), id="moves-a-test-frame-into-validation"
+        ),
+        pytest.param(
+            lambda f: replace(f, test=tuple(r for r in f.test if r.pose != POSES[1])), id="empties-a-class-of-test"
+        ),
+        pytest.param(
+            lambda f: replace(f, train=tuple(r for r in f.train if r.pose != POSES[2])), id="empties-a-class-of-train"
+        ),
+        pytest.param(
+            lambda f: replace(f, validation=tuple(r for r in f.validation if r.pose != POSES[3])),
+            id="empties-a-class-of-validation",
         ),
     ],
 )
@@ -638,7 +655,7 @@ def test_dry_run_with_purge_prints_post_purge_sizes_and_deviation_as_information
         rows.append(f"public,{record.session},0.0,{record.pose},{record.frame_index},{record.path}")
     manifest.write_text("\n".join(rows) + "\n")
     # 4 test frames per class per fold; each fold loses its first, so one class falls to 3 of 15.
-    monkeypatch.setattr(crossval, "purge_fold", lambda threshold, drop: (lambda fold: replace(fold, test=fold.test[1:])))
+    monkeypatch.setattr(crossval, "purge_fold", lambda threshold, drop: lambda fold: replace(fold, test=fold.test[1:]))
 
     status = crossval.main(["--manifest", str(manifest), "--k", "5", "--dry-run", "--purge", "0.85"])
 
@@ -778,12 +795,25 @@ def test_purge_fold_hook_carries_its_settings():
 def test_cv_json_records_the_purge_setting_and_the_effective_recipe(tmp_path):
     from totbb.crossval import purge_fold
 
-    def fit(train, validation, test, out_dir, seed=0, label_smoothing=0.0, head_dropout=None, schedule="constant",
-            device=object(), *, flag=True, **extra):
+    def fit(
+        train,
+        validation,
+        test,
+        out_dir,
+        seed=0,
+        label_smoothing=0.0,
+        head_dropout=None,
+        schedule="constant",
+        device=object(),
+        *,
+        flag=True,
+        **extra,
+    ):
         return perfect_fit(train, validation, test, out_dir)
 
     records = make_records(groups_per_class=10)
     hook = purge_fold(0.9, "train")
+
     # The hook is applied to real masks elsewhere; here it only has to be recorded, so wrap it.
     def wrapped(fold):
         return fold
@@ -862,7 +892,9 @@ def test_missing_fingerprint_is_refused_naming_the_fold_and_a_missing_directory_
     fit.calls.clear()
 
     (tmp_path / "fold2" / "seed0" / "fingerprint.json").unlink()
-    with pytest.raises(ValueError, match=r"fold 2 seed 0.*no fingerprint\.json.*delete that directory, or run without --resume"):
+    with pytest.raises(
+        ValueError, match=r"fold 2 seed 0.*no fingerprint\.json.*delete that directory, or run without --resume"
+    ):
         cross_validate(records, fit, k=5, out_dir=tmp_path, resume=True)
     assert fit.calls == []  # never re-run over it
 
@@ -890,12 +922,15 @@ def test_a_changed_purge_setting_is_refused(tmp_path):
     def hook(settings):
         def purge(fold):
             return fold
+
         purge.settings = settings
         return purge
 
     cross_validate(records, fit, k=5, out_dir=tmp_path, resume=True, purge=hook({"threshold": 0.85, "drop": "heldout"}))
     with pytest.raises(ValueError, match=r"fold 0 seed 0.*differs: purge"):
-        cross_validate(records, fit, k=5, out_dir=tmp_path, resume=True, purge=hook({"threshold": 0.9, "drop": "heldout"}))
+        cross_validate(
+            records, fit, k=5, out_dir=tmp_path, resume=True, purge=hook({"threshold": 0.9, "drop": "heldout"})
+        )
     with pytest.raises(ValueError, match=r"differs: purge"):
         cross_validate(records, fit, k=5, out_dir=tmp_path, resume=True)
 
