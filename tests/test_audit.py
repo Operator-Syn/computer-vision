@@ -144,3 +144,19 @@ def test_format_reports_takes_alongside_frames():
     assert "frames/take" in text
     assert "always-the-largest-class baseline" in text
     assert "smallest distinguishable gap" in text
+
+
+def test_the_interval_is_centred_on_the_baseline_not_on_one_half():
+    """Four-class chance is about 0.25. An interval around 0.5 is not chance."""
+    result = audit_split(split(make_records()))
+    low, high = result.interval
+
+    assert low < result.baseline < high
+    assert high < 0.5, "an interval that reaches 0.5 is centred on the wrong value"
+
+
+def test_smoke_mode_runs_with_the_default_split():
+    """The documented smoke command must not trip over the group split."""
+    from totbb.audit import main
+
+    assert main(["--smoke"]) == 0
