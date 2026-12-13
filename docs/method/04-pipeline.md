@@ -1,7 +1,7 @@
 # Pipeline
 
 This is the whole path from download to run record, with the exact command for each stage.
-In: the public corpus as JPEGs (see [data-acquisition.md](data-acquisition.md)).
+In: the public corpus as JPEGs (see [data-acquisition.md](02-data-acquisition.md)).
 Out: `runs/<name>/model.pt` and `runs/<name>/run.json`, one per training run.
 
 ```text
@@ -16,7 +16,7 @@ Run everything from the repository root.
 
 | Stage | Module | Command |
 | --- | --- | --- |
-| Download | none (see data-acquisition.md) | one Hypertext Transfer Protocol (HTTP) GET, then unzip into `data/silhouettes/` |
+| Download | none (see 02-data-acquisition.md) | one Hypertext Transfer Protocol (HTTP) GET, then unzip into `data/silhouettes/` |
 | Ingest and clean | `public.py` | `python -m totbb.public --root data/silhouettes --out captures/public --manifest captures/manifest.csv` |
 | Audit | `audit.py` | `uv run python -m totbb.audit --manifest captures/manifest.csv` |
 | Train, central processing unit (CPU) | `train.py` | `uv run --group train python -m totbb.train --manifest captures/manifest.csv --split group --out runs/<name>` |
@@ -57,7 +57,7 @@ The `train` dependency group is `anny`, `torch` and `torchvision`. `anny` is unu
 
 Group mode raises `ValueError` if fewer than 10 groups exist, or if any fraction is outside (0, 1). The two fractions are function arguments and have no command-line flag.
 
-On the real manifest, group mode gives train 3,059, validation 767, adaptation pool 527 and test 447 frames (2,211, 553, 346 and 345 groups), as recorded in `docs/course/progress.md`.
+On the real manifest, group mode gives train 3,059, validation 767, adaptation pool 527 and test 447 frames (2,211, 553, 346 and 345 groups), as recorded in `docs/course/02-progress.md`.
 
 Two flags do not do what a reader might expect. In session mode, `train` has no `--test-session`, so it always holds out the newest session; `audit` does have `--test-session`. The `--seed` flag does not change the split in either mode, which is deterministic; it seeds training.
 
@@ -82,7 +82,7 @@ Two things to read carefully:
 
 ## Training
 
-Full recipe and its sources are in [training-process.md](training-process.md). What matters for the pipeline:
+Full recipe and its sources are in [training-process.md](05-training-process.md). What matters for the pipeline:
 
 - **Input.** The 128x128 mask is read as grayscale, upsampled to 224x224 with nearest-neighbour, scaled to 0 to 1, replicated to 3 channels and normalised with the ImageNet mean and standard deviation.
 - **Augmentation** (`augment.py`) runs on the training set only, after the upsample, so it works on the 224x224 image. Horizontal flip (probability 0.5), rotation within 8 degrees, zoom within 8%, shift within 4%, and a one-pixel dilation or erosion with probability 0.25. Warps use nearest-neighbour and the result is re-binarised to 0 and 255. The generator is seeded from `--seed`.
@@ -112,8 +112,8 @@ Full recipe and its sources are in [training-process.md](training-process.md). W
 
 ## Seeding and reproducibility
 
-`seed_everything` seeds Python, NumPy and Torch and requests deterministic algorithms with `warn_only=True`, so a nondeterministic operation warns and does not stop the run. A seeded rerun matches exactly: seed 1 was run twice on the GPU on the real data and gave the same test accuracy, the same confusion matrix and the same per-epoch losses. Different seeds do not match: four seeds of the same recipe scored 0.899 to 0.924 (mean 0.909, standard deviation 0.011), so a single run is one draw and the result is quoted as the mean. See `docs/course/progress.md`.
+`seed_everything` seeds Python, NumPy and Torch and requests deterministic algorithms with `warn_only=True`, so a nondeterministic operation warns and does not stop the run. A seeded rerun matches exactly: seed 1 was run twice on the GPU on the real data and gave the same test accuracy, the same confusion matrix and the same per-epoch losses. Different seeds do not match: four seeds of the same recipe scored 0.899 to 0.924 (mean 0.909, standard deviation 0.011), so a single run is one draw and the result is quoted as the mean. See `docs/course/02-progress.md`.
 
 ## The live camera code
 
-`capture`, `background`, `silhouette`, `normalise`, `live`, `probe`, `clip` and `extract` form a separate webcam pipeline: empty-scene model, foreground segmentation, largest region, the same crop-pad-resize normaliser. It was built for the abandoned self-recording plan. It is not the data source and no stage above reads its output. By its docstring, `extract` writes a manifest in the same schema, so `dataset.read_manifest` could read camera data, and `--split session` exists for that case. The only live module the public path shares in spirit is `normalise` (see the duplicate note in [data-cleaning.md](data-cleaning.md)). No result in this project is a webcam accuracy.
+`capture`, `background`, `silhouette`, `normalise`, `live`, `probe`, `clip` and `extract` form a separate webcam pipeline: empty-scene model, foreground segmentation, largest region, the same crop-pad-resize normaliser. It was built for the abandoned self-recording plan. It is not the data source and no stage above reads its output. By its docstring, `extract` writes a manifest in the same schema, so `dataset.read_manifest` could read camera data, and `--split session` exists for that case. The only live module the public path shares in spirit is `normalise` (see the duplicate note in [data-cleaning.md](03-data-cleaning.md)). No result in this project is a webcam accuracy.
