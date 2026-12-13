@@ -7,11 +7,11 @@
 
 | Milestone | Status | Notes |
 |-----------|--------|-------|
-| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit, mask-safe augmentation, near-twin purge, group 5-fold, resumable sweeps and a cached input pipeline; 249 passing tests |
+| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit, mask-safe augmentation, near-twin purge, group 5-fold, resumable sweeps and a cached input pipeline; 264 passing tests |
 | Dataset Preparation | Complete | 4,800 public frames ingested, grouped and split |
 | Initial Training | Complete | Four GPU seeds and one CPU run on the single split: 0.909 mean, sd 0.011 |
 | Baseline Evaluation | Not started | The four hand-crafted descriptors have no numbers yet; the comparison the project is named for is still to do |
-| Model Fine-tuning | Complete | Eight recipes compared on five folds and the best one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own |
+| Model Fine-tuning | In progress | Eight recipes compared on five folds and the best one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own. A second, wider grid is running: the previous sweep held the unfreeze depth, the optimiser and the stage-2 rate fixed, so those three were tested for the first time only now, together with four augmentation doses. No result from that grid is in yet |
 
 ## 1. Dataset progress
 
@@ -214,7 +214,12 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 | "No group spans two classes" was quoted as a label check | Resolved | Grouping runs inside each class, so it cannot fail; the real check finds 1, 4 and 128 cross-class pairs above 0.95, 0.90 and 0.85 IoU |
 | The fold check certified folds the purge then changed | Resolved | It printed 960 frames and 0.0 class skew while 788 to 855 were scored with up to 4.8 points of skew; verification now runs after the purge |
 | A cross-check rejected correct runs | Resolved | It compared accuracy at 1e-9 but the trainer rounds to 4 decimals; found on the first real fold, fixed with a test |
-| The GPU was idle most of each epoch | Resolved | 70% of an epoch was CPU data preparation, mostly redundant float conversion; a mask cache, uint8 transfer, device-side normalisation and a prefetch thread, all bit-identical, take an epoch from about 3.1 s to about 1.2 s (3.01 s to 0.90 s in an earlier GPU state) |
+| Three of the recipe's own axes were never varied | Resolved, results pending | The eight-recipe sweep varied regularisation only and held the unfreeze depth, optimiser and stage-2 rate at inherited values, so the trainer's line "the optimiser is not tuned, Adam is fixed" was an untested inheritance written as a conclusion. Those three axes are now in a grid on the same folds |
+| The optimiser list had expired | Resolved, results pending | Adam, RMSprop and SGD were offered; the library also ships NAdam, RAdam, Adafactor and Muon. Seven options are now reachable, and Muon and Lion are excluded with a written reason rather than silently |
+| The augmentation dose was a module constant | Resolved, results pending | Every operation was present, so coverage was read as compliance, but no argument reached the ranges and the trainer could not switch augmentation off. Rotation, zoom, shift and on/off are parameters now, recorded per run, with four doses queued |
+| A procedure written as prose was not applied | Resolved | A compliance checker now inspects the trainer and recorded runs and exits non-zero on a missing capability, record field, seed list, baseline, single test-scoring site or determinism condition; 18 of 18 against this repository |
+| A notebook edit reformatted 6,247 lines | Resolved | Re-serialising 7 MB of notebook JSON reformatted the whole file for a three-cell change; reverted, then redone on the JSON text after proving which serialiser settings reproduce the file byte for byte |
+| | The GPU was idle most of each epoch | Resolved | 70% of an epoch was CPU data preparation, mostly redundant float conversion; a mask cache, uint8 transfer, device-side normalisation and a prefetch thread, all bit-identical, take an epoch from about 3.1 s to about 1.2 s (3.01 s to 0.90 s in an earlier GPU state) |
 | A running sweep script was edited by a bulk rename | Resolved | Restored in place with no damage; an in-use check now runs before bulk edits and long jobs run from a frozen checkout |
 | Recipes were compared on the test folds | Mitigated | The winner's number was selected on test; fresh seeds 1 and 2 kept the direction (+1.06 points) but not a significant interval, so the baseline stays the headline |
 | The four hand-crafted descriptors have no numbers | Open | Only the network is scored, so the comparison the project is named for is not done |
@@ -231,6 +236,7 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 - [x] Remove near-twin leakage and compare recipes on five group folds
 - [x] Confirm the best recipe on seeds 1 and 2 (direction held; interval still includes zero)
 - [x] Remove the CPU bottleneck (epoch about 3.1 s to about 1.2 s, bit-identical; parallel augmentation measured and did not help)
+- [ ] Finish and analyse the unfreeze / optimiser / augmentation-dose grids (running; nothing concluded)
 - [ ] Evaluate the four hand-crafted descriptors on the identical test frames and folds
 - [ ] Run the adaptation sweep and plot accuracy against N (values of N not yet fixed)
 - [ ] Write the training curves and the confusion matrix to `docs/images/` and link them above
