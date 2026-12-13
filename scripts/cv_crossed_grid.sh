@@ -3,7 +3,7 @@
 #
 # The earlier grids moved one setting away from the inherited recipe and compared each to it. That
 # says which single change helped, and nothing about whether two changes stack or interfere. This
-# script crosses four axes (24 configurations on the same five group folds, seed 0):
+# script crosses four axes (24 configurations on the same five group folds, seeds 0, 1 and 2):
 #
 #     stage-2 epochs   10 (inherited), 20
 #     unfreeze depth   4 (inherited), 8
@@ -11,15 +11,19 @@
 #     augmentation     default dose, half dose (4 degrees, 4% zoom, 2% shift)
 #
 # The anchor is x-e10-u4-adam-7e5-full, the inherited recipe. Every configuration is compared to it
-# by the per-fold paired difference. The winner of a grid chosen on its own test folds is biased
-# upward, so the next step is to repeat the leaders and the anchor on seeds 1 and 2 before believing
-# any of it. That step is cv_confirm_crossed.sh, written after these results exist.
+# by the per-fold paired difference.
+#
+# The GPU kernels are left free, so each run is one draw and two runs of one seed differ slightly.
+# That is why every configuration is repeated on three seeds and quoted as a mean with its spread.
+# The winner of a grid chosen on its own test folds is still biased upward, so the leaders and the
+# anchor are repeated again on fresh seeds before anything is believed.
 #
 #     mkdir -p runs/crossed-grid/logs && JOBS=2 nohup scripts/cv_crossed_grid.sh > runs/crossed-grid/logs/run.log 2>&1 &
 #
 # Resumable: run it again after a kill and finished runs are reused.
 
 EXPERIMENT=crossed-grid
+SEEDS="0 1 2"
 source "$(dirname "$0")/lib/grid.sh"
 
 PURGE="--purge 0.85"
