@@ -1,0 +1,272 @@
+"""Tests for the replay viewer and the held-out check in front of it.
+
+The demo's value is that it refuses a model whose frames it cannot vouch for, so
+the tests build one honest save and one saved on a different partition, and pin
+the difference: the honest one plays, the other exits non-zero and writes nothing.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import shutil
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+torch = pytest.importorskip("torch", reason="demo tests need the train dependency group")
+
+from totbb.dataset import POSES, Record, split_groups  # noqa: E402
+from totbb.demo import (  # noqa: E402
+    CORRECT_COLOR,
+    FRAME_HEIGHT,
+    FRAME_WIDTH,
+    WRONG_COLOR,
+    draw_frame,
+    main,
+    order_frames,
+    rebuild_test_frames,
+)
+from totbb.predict import Prediction  # noqa: E402
+from totbb.train import fine_tune, synthetic_records  # noqa: E402
+
+GROUPS_PER_POSE = 10
+FRAMES_PER_GROUP = 4
+
+
+@dataclass(frozen=True)
+class DemoSet:
+    """The manifest, the two saved runs and the split under the tests."""
+
+    manifest: Path
+    honest_run: Path
+    other_split_run: Path
+    records: tuple[Record, ...]
+    test_frames: tuple[Record, ...]
+
+
+def _group_records(root: Path) -> list[Record]:
+    """Give every frame a group id, ten groups per pose, four frames in a group."""
+    records: list[Record] = []
+    for record in synthetic_records(per_class=GROUPS_PER_POSE * FRAMES_PER_GROUP, root=root):
+        pose_index = POSES.index(record.pose)
+        group = pose_index * GROUPS_PER_POSE + record.frame_index // FRAMES_PER_GROUP
+        records.append(replace(record, session=f"g{group:02d}", frame_index=record.frame_index % FRAMES_PER_GROUP))
+    return records
+
+
+def _write_manifest(path: Path, records: list[Record]) -> None:
+    with path.open("w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["path", "participant", "session", "pose", "frame_index", "distance_m"])
+        for record in records:
+            writer.writerow(
+                [str(record.path), record.participant, record.session, record.pose, record.frame_index, 0.0]
+            )
+
+
+@pytest.fixture(scope="module")
+def demo_set(tmp_path_factory: pytest.TempPathFactory) -> DemoSet:
+    """One saved run scored on its own group split, and one scored on another partition."""
+    torch.set_num_threads(2)
+    root = tmp_path_factory.mktemp("demo-masks")
+    records = _group_records(root)
+    manifest = root / "manifest.csv"
+    _write_manifest(manifest, records)
+    result = split_groups(records)
+
+    honest = root / "honest"
+    fine_tune(
+        result.train,
+        result.validation,
+        result.test,
+        honest,
+        seed=0,
+        unfreeze_blocks=1,
+        stage1_epochs=1,
+        stage2_epochs=1,
+        device="cpu",
+        pretrained=False,
+    )
+
+    # Deliberately trained and scored on a different partition: its own test set is
+    # eight frames drawn from the honest run's training frames, so replay must not
+    # accept its record as a description of the split rebuilt from this manifest.
+    other_split = root / "other-split"
+    fine_tune(
+        result.test,
+        result.validation,
+        result.train[:8],
+        other_split,
+        seed=0,
+        unfreeze_blocks=1,
+        stage1_epochs=1,
+        stage2_epochs=1,
+        device="cpu",
+        pretrained=False,
+    )
+
+    return DemoSet(
+        manifest=manifest,
+        honest_run=honest,
+        other_split_run=other_split,
+        records=tuple(records),
+        test_frames=result.test,
+    )
+
+
+def _mask() -> np.ndarray:
+    mask = np.zeros((128, 128), dtype=np.uint8)
+    mask[20:108, 58:70] = 255
+    return mask
+
+
+def _has_colour(frame: np.ndarray, colour: tuple[int, int, int]) -> bool:
+    return bool(np.all(frame == np.array(colour, dtype=np.uint8), axis=2).any())
+
+
+def test_rebuild_finds_exactly_the_frames_the_record_scored(demo_set):
+    """The reconstructed test set is the one the saved confusion matrix counted."""
+    rebuilt = rebuild_test_frames(demo_set.manifest)
+    record = json.loads((demo_set.honest_run / "run.json").read_text())
+    scored = sum(sum(row) for row in record["test"]["confusion_matrix"])
+
+    assert len(rebuilt) == scored
+    assert [frame.path for frame in rebuilt] == [frame.path for frame in demo_set.test_frames]
+
+
+def test_a_matching_model_replays_and_writes_a_readable_video(demo_set, tmp_path):
+    """A short silent run writes one frame per held-out frame, at the stated size."""
+    video = tmp_path / "replay.mp4"
+
+    code = main(
+        [
+            "replay",
+            "--run-dir",
+            str(demo_set.honest_run),
+            "--manifest",
+            str(demo_set.manifest),
+            "--count",
+            "6",
+            "--fps",
+            "5",
+            "--no-window",
+            "--record",
+            str(video),
+        ]
+    )
+
+    assert code == 0
+    assert video.is_file()
+    capture = cv2.VideoCapture(str(video))
+    assert capture.isOpened()
+    assert int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) == 6
+    assert int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)) == FRAME_WIDTH
+    assert int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT)) == FRAME_HEIGHT
+    ok, frame = capture.read()
+    capture.release()
+    assert ok
+    assert frame.shape == (FRAME_HEIGHT, FRAME_WIDTH, 3)
+
+
+def test_a_model_scored_on_a_different_split_is_refused_and_shows_nothing(demo_set, tmp_path, capsys):
+    """The honesty check exits non-zero before any frame is drawn or recorded."""
+    video = tmp_path / "should-not-exist.mp4"
+
+    code = main(
+        [
+            "replay",
+            "--run-dir",
+            str(demo_set.other_split_run),
+            "--manifest",
+            str(demo_set.manifest),
+            "--count",
+            "4",
+            "--no-window",
+            "--record",
+            str(video),
+        ]
+    )
+
+    assert code != 0
+    assert not video.exists()
+    error = capsys.readouterr().err
+    assert "do not belong together" in error
+
+
+def test_a_record_whose_accuracy_disagrees_with_the_rescore_is_refused_even_when_the_counts_match(
+    demo_set, tmp_path, capsys
+):
+    """The second guard: right number of frames, wrong accuracy, so nothing is shown.
+
+    The frame-count guard cannot catch a model scored on a different partition of the same size. Only
+    the accuracy comparison can, so it needs a test of its own: copy the honest run and forge just the
+    recorded accuracy, leaving the confusion matrix, and so the frame count, untouched.
+    """
+    forged = tmp_path / "forged"
+    shutil.copytree(demo_set.honest_run, forged)
+    record = json.loads((forged / "run.json").read_text())
+    honest_accuracy = record["test"]["accuracy"]
+    record["test"]["accuracy"] = 0.0 if honest_accuracy > 0.5 else 1.0
+    (forged / "run.json").write_text(json.dumps(record))
+    video = tmp_path / "should-not-exist.mp4"
+
+    code = main(
+        [
+            "replay",
+            "--run-dir",
+            str(forged),
+            "--manifest",
+            str(demo_set.manifest),
+            "--count",
+            "4",
+            "--no-window",
+            "--record",
+            str(video),
+        ]
+    )
+
+    assert code != 0
+    assert not video.exists()
+    error = capsys.readouterr().err
+    assert "do not belong together" in error
+    assert "re-scoring" in error
+
+
+def test_every_pose_appears_in_the_first_four_frames(demo_set):
+    """A short demo must show the four classes before it runs out of time."""
+    ordered = order_frames(list(demo_set.test_frames))
+
+    assert len(ordered) == len(demo_set.test_frames)
+    assert {record.pose for record in ordered[:4]} == set(POSES)
+    assert order_frames(list(demo_set.test_frames)) == ordered
+
+
+def test_draw_frame_marks_right_green_and_wrong_red():
+    """The frame carries the silhouette and a solid mark in the expected colour."""
+    mask = _mask()
+    right = Prediction("standing", 0.9, (0.9, 0.05, 0.03, 0.02))
+    wrong = Prediction("lying", 0.7, (0.1, 0.1, 0.1, 0.7))
+
+    good = draw_frame(mask, "standing", right, True, 0.75, right)
+    bad = draw_frame(mask, "standing", wrong, False, 0.25, wrong)
+
+    assert good.shape == (FRAME_HEIGHT, FRAME_WIDTH, 3)
+    assert bad.shape == (FRAME_HEIGHT, FRAME_WIDTH, 3)
+    assert _has_colour(good, CORRECT_COLOR)
+    assert _has_colour(bad, WRONG_COLOR)
+    assert not _has_colour(good, WRONG_COLOR)
+    assert not _has_colour(bad, CORRECT_COLOR)
+    drawn = good[90:474, 20:404].max(axis=2)
+    assert np.count_nonzero(drawn == 255) > 1000, "the silhouette is not drawn large"
+
+
+def test_the_drawn_accuracy_is_visible(demo_set):
+    """Two running accuracies must produce different images, or the number is not drawn."""
+    low = draw_frame(_mask(), "standing", Prediction("standing", 0.9, (0.9, 0.05, 0.03, 0.02)), True, 0.25)
+    high = draw_frame(_mask(), "standing", Prediction("standing", 0.9, (0.9, 0.05, 0.03, 0.02)), True, 0.75)
+
+    assert not np.array_equal(low, high)

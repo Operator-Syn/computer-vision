@@ -1,0 +1,76 @@
+# The replay demo
+
+The demo plays held-out frames through a saved model and shows what it predicts. Its
+purpose is to make a result visible, not to produce one: every number it displays comes
+from frames the model never trained on, and the demo refuses to start when it cannot
+prove that.
+
+## Running it
+
+```bash
+PYTHONPATH=src .venv/bin/python -m totbb.demo replay \
+  --run-dir runs/single-split/<name> \
+  --manifest captures/manifest.csv
+```
+
+The run directory must hold the `model.pt` and `run.json` that one training run wrote.
+The manifest must be the one those frames came from. With a window open, the keys are:
+
+- `q` quits.
+- space pauses and resumes.
+- `n` moves to the next frame, which is how I step through a frame while paused.
+
+The other options:
+
+- `--count 24` plays at most that many frames. The default is 24, because a demo should
+  be short.
+- `--fps 3` sets the playback rate.
+- `--record out.mp4` writes the same frames to a video file.
+- `--no-window` draws and records without opening a window. I use it when no display is
+  available, and it is how the tests run the demo.
+
+For each frame the window shows the silhouette large, the true pose, the raw predicted
+pose with its confidence, the label after smoothing over the last five frames, a green
+circle and the word RIGHT or a red circle and the word WRONG, and the running accuracy.
+The running accuracy counts raw predictions only. Smoothing exists to stop the label
+flickering; if the accuracy counted the smoothed label it would hide the single-frame
+mistakes the demo is meant to show.
+
+## What the honesty check protects against
+
+A demo replayed over training frames would look excellent and mean nothing. The model
+has already seen those frames, so every correct answer would be evidence of memory, not
+of recognition.
+
+Before the first frame is drawn, `replay` rebuilds the test half of the single group
+split from the manifest: whole near-duplicate groups are held out, the same way the
+training command holds them out. It then scores the loaded model on every rebuilt frame
+and compares two numbers with the run record:
+
+1. The number of frames must equal the sum of the confusion matrix in `run.json`.
+2. The number correct must agree with the recorded test accuracy to within two frames.
+
+Two frames of slack is deliberate. Inference on a different device can flip one call
+whose scores are nearly tied, and that is not evidence that the frames are wrong. A
+model scored on a different partition misses by very much more than two frames.
+
+When either comparison fails, the command prints that the model and the frames do not
+belong together and exits non-zero without drawing or writing anything. A cross-
+validation fold fails this check by construction: its held-out frames are one fold's
+groups, not the single split's test groups, so its record cannot describe the frames
+that replay rebuilds.
+
+The run record holds the recipe and the scores, but it does not name the split mode or
+the purge setting. Replay therefore rebuilds the documented single group split with its
+default fractions and no purge, and treats the record's own count and accuracy as the
+test of that assumption. A run made with the session split, or with a purge, does not
+match those frames and is refused instead of silently replayed over the wrong
+partition.
+
+## What the displayed confidence is not
+
+The confidence is the softmax value of the winning class. It has not been calibrated, so
+it orders the classes for one frame but it is not a measured probability that the label
+is right. The demo shows it because a label without its confidence hides how close a
+call was. The accuracy line is the only number in the window that can be compared with a
+reported result.
