@@ -6,7 +6,7 @@ Out: the order to read them in, and the command behind each step.
 
 | Document | Covers |
 | --- | --- |
-| [data-acquisition.md](02-data-acquisition.md) | why a public corpus, where it came from, what was rejected |
+| [data-acquisition.md](02-data-acquisition.md) | why a public dataset, where it came from, what was rejected |
 | [data-cleaning.md](03-data-cleaning.md) | threshold, crop, pad, resize, near-duplicate groups, the manifest, the known grouping leak |
 | [pipeline.md](04-pipeline.md) | every stage end to end, commands, environments, the audit gate, the live camera code |
 | [training-process.md](05-training-process.md) | the two-stage recipe, the split arithmetic, results, where each choice came from |
@@ -17,7 +17,7 @@ Out: the order to read them in, and the command behind each step.
 
 ```mermaid
 flowchart LR
-    SRC["Public corpus, 4800 images"]
+    SRC["Public dataset, 4800 images"]
     ACQ["Data acquisition"]
     REJ["Rejected: own recording, bounding box sets, surveillance sequences"]
     CAM["Live camera code, reference only"]
