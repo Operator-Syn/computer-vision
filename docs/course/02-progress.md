@@ -77,7 +77,7 @@ dip and cut the only training that happens. The unfreeze depth is a judgement an
 swept; the reasoning for each choice is in section 6 of the training-process document.
 
 **Training curves:** not plotted yet. The first run completed on 2026-12-13 and its
-per-epoch history is saved in `runs/gpu-seed-0/run.json`; a figure has not been drawn
+per-epoch history is saved in `runs/single-split/gpu-seed-0/run.json`; a figure has not been drawn
 from it, so nothing is linked here yet.
 
 **Current metrics.** Four GPU runs on the same split and recipe, differing only in
@@ -85,11 +85,11 @@ the seed, plus one CPU run:
 
 | Run | Seed | Torch | Train time | Best val | Test accuracy | Test macro-F1 |
 |-----|------|-------|-----------|----------|---------------|---------------|
-| `runs/gpu-seed-0` | 0 | 2.14.1+cu126 | 102 s | 0.9100 | 0.9239 | 0.9243 |
-| `runs/gpu-seed-1` | 1 | 2.14.1+cu126 | 77 s | 0.9126 | 0.9083 | 0.9078 |
-| `runs/gpu-seed-2` | 2 | 2.14.1+cu126 | 76 s | 0.9179 | 0.9038 | 0.9038 |
-| `runs/gpu-seed-3` | 3 | 2.14.1+cu126 | 83 s | 0.9087 | 0.8993 | 0.8995 |
-| `runs/cpu-seed-0` | 0 | 2.15.0+cpu | 538 s | 0.9153 | 0.9150 | 0.9147 |
+| `runs/single-split/gpu-seed-0` | 0 | 2.14.1+cu126 | 102 s | 0.9100 | 0.9239 | 0.9243 |
+| `runs/single-split/gpu-seed-1` | 1 | 2.14.1+cu126 | 77 s | 0.9126 | 0.9083 | 0.9078 |
+| `runs/single-split/gpu-seed-2` | 2 | 2.14.1+cu126 | 76 s | 0.9179 | 0.9038 | 0.9038 |
+| `runs/single-split/gpu-seed-3` | 3 | 2.14.1+cu126 | 83 s | 0.9087 | 0.8993 | 0.8995 |
+| `runs/single-split/cpu-seed-0` | 0 | 2.15.0+cpu | 538 s | 0.9153 | 0.9150 | 0.9147 |
 
 **Result: 0.909 test accuracy, standard deviation 0.011, over four seeds** (range
 0.899 to 0.924). Macro-F1 is 0.909 with the same spread. The best single run, 0.924,
@@ -305,7 +305,7 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 - [x] Analyse the unfreeze and optimiser grid (one distinguishable result: stage 2 at 1e-4)
 - [x] Confirm the stage-2 rate, the optimiser and the half dose on seeds never used for selection (direction held, none cleared zero)
 - [x] Analyse the current-optimiser and augmentation-dose grids
-- [ ] Buy resolution for the recipe question: more held-out frames or more seeds per recipe, since another sweep on the same 447 frames adds only another biased estimate
+- [ ] Buy resolution for the recipe question: more held-out frames or more seeds per recipe, since another sweep on the same frames adds only another biased estimate
 - [ ] Evaluate the four hand-crafted descriptors on the identical test frames and folds
 - [ ] Run the adaptation sweep and plot accuracy against N (values of N not yet fixed)
 - [ ] Write the training curves and the confusion matrix to `docs/images/` and link them above
