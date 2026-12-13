@@ -84,12 +84,12 @@ def scaling() -> None:
     from totbb.train import INPUT_SIZE
 
     records = train_records()
-    masks = [
-        cv2.resize(
-            cv2.imread(str(r.path), cv2.IMREAD_GRAYSCALE), (INPUT_SIZE, INPUT_SIZE), interpolation=cv2.INTER_NEAREST
-        )
-        for r in records
-    ]
+    masks = []
+    for r in records:
+        mask = cv2.imread(str(r.path), cv2.IMREAD_GRAYSCALE)
+        if mask is None:
+            raise FileNotFoundError(f"cannot read mask {r.path}")
+        masks.append(cv2.resize(mask, (INPUT_SIZE, INPUT_SIZE), interpolation=cv2.INTER_NEAREST))
     batches = [list(range(i, min(i + BATCH, len(masks)))) for i in range(0, len(masks), BATCH)]
     _MASKS[:] = masks  # forked workers inherit these; nothing large is sent through the pool
     _BATCHES[:] = batches
@@ -181,11 +181,11 @@ def components() -> None:
     )
     for name in variants:
         dataset = variants[name]()
-        getitem = best_of(lambda: [dataset[i] for i in range(len(dataset))])
-        loader = best_of(lambda: list(DataLoader(variants[name](), batch_size=BATCH, shuffle=True)))
+        getitem = best_of(lambda dataset=dataset: [dataset[i] for i in range(len(dataset))])
+        loader = best_of(lambda name=name: list(DataLoader(variants[name](), batch_size=BATCH, shuffle=True)))
         batches = list(DataLoader(variants[name](), batch_size=BATCH, shuffle=True))
 
-        def copy_and_convert():
+        def copy_and_convert(batches=batches, name=name):
             for inputs, labels in batches:
                 normalise_batch(inputs, device) if raw_inputs[name] else inputs.to(device)
                 labels.to(device)
@@ -322,7 +322,7 @@ def levers() -> None:
         )
         model_, optimiser_ = make()
 
-        def one_epoch():
+        def one_epoch(loader=loader, model_=model_, optimiser_=optimiser_):
             for inputs, labels in loader:
                 step(model_, optimiser_, normalise_batch(inputs.to(device), device), labels.to(device))
 
@@ -333,7 +333,7 @@ def levers() -> None:
             f"  persistent workers {workers}                                      "
             f"{min(timed() for _ in range(6)):.3f} s"
         )
-        del loader
+        del loader, one_epoch, timed  # the defaults of one_epoch hold the loader: free it here as `del loader` did
 
 
 def _fold(out_dir: str) -> None:
