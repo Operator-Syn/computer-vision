@@ -16,16 +16,16 @@
 #
 # Run with JOBS=2 after the optimiser grid finishes:
 #
-#     JOBS=2 nohup scripts/cv_aug_doses.sh > runs/cv-aug.log 2>&1 &
+#     mkdir -p runs/augmentation-dose/logs && JOBS=2 nohup scripts/cv_aug_doses.sh > runs/augmentation-dose/logs/run.log 2>&1 &
 
 set -u
 cd "$(dirname "$0")/.."
 
 JOBS=${JOBS:-1}
-RUNS=${RUNS:-runs}
+RUNS=${RUNS:-runs/augmentation-dose}
 CV_EXTRA=${CV_EXTRA:-}
 MIN_FREE_MB=${MIN_FREE_MB:-2500}
-mkdir -p "$RUNS"
+mkdir -p "$RUNS/logs"
 
 free_mb() { awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo; }
 
@@ -41,7 +41,7 @@ run() {
     echo "=== $name: $*"
     PYTHONPATH=src .venv-gpu/bin/python -m totbb.crossval \
         --manifest captures/manifest.csv --k 5 --seeds 0 --device cuda \
-        --out "$RUNS/cv-$name" --resume $CV_EXTRA "$@" >> "$RUNS/cv-$name.log" 2>&1
+        --out "$RUNS/cv-$name" --resume $CV_EXTRA "$@" >> "$RUNS/logs/cv-$name.log" 2>&1
     echo "    exit $? ($name)"
 }
 
@@ -59,10 +59,17 @@ launch aug-strong       $PURGE --aug-rotation-deg 16 --aug-zoom 0.16 --aug-shift
 
 wait
 
-PYTHONPATH=src RUNS="$RUNS" .venv-gpu/bin/python - <<'PY' | tee "$RUNS/cv-aug-summary.txt"
+PYTHONPATH=src RUNS="$RUNS" .venv-gpu/bin/python - <<'PY' | tee "$RUNS/summary.txt"
 import json
 import os
+import math
 from pathlib import Path
+
+
+def _floor(data):
+    """Smallest gap the scored frames can separate, from how many were actually scored."""
+    n = data.get("frames_tested")
+    return 1.96 * math.sqrt(2 * 0.25 / n) if n else None
 
 rows = {}
 for path in sorted(Path(os.environ["RUNS"]).glob("cv-aug-*/cv.json")):
@@ -81,7 +88,7 @@ for path in sorted(Path(os.environ["RUNS"]).glob("cv-aug-*/cv.json")):
         "mean": sum(accs) / len(accs),
         "per_fold": accs,
         "pooled": data.get("pooled_accuracy"),
-        "floor": data.get("minimum_detectable_difference"),
+        "floor": _floor(data),
     }
 
 anchor = rows.get("aug-default")
@@ -89,8 +96,11 @@ print(f"{'dose':<14}{'rotation':>9}{'zoom':>7}{'shift':>7}{'mean acc':>10}{'vs d
 for name, row in rows.items():
     aug = row["aug"]
     delta = "" if not anchor or name == "aug-default" else f"{row['mean'] - anchor['mean']:+.4f}"
-    print(f"{name:<14}{str(aug.get('rotation_deg')):>9}{str(aug.get('zoom')):>7}{str(aug.get('shift')):>7}"
-          f"{row['mean']:>10.4f}{delta:>12}")
+    if aug.get("on") is False:
+        dose = f"{'off':>9}{'-':>7}{'-':>7}"
+    else:
+        dose = f"{str(aug.get('rotation_deg')):>9}{str(aug.get('zoom')):>7}{str(aug.get('shift')):>7}"
+    print(f"{name:<14}{dose}{row['mean']:>10.4f}{delta:>12}")
 
 if anchor:
     deltas = [abs(r["mean"] - anchor["mean"]) for n, r in rows.items() if n != "aug-default"]
@@ -98,6 +108,6 @@ if anchor:
     print(f"\nlargest absolute change against the default dose: {max(deltas):.4f}")
     print(f"minimum detectable difference on this test set: {'n/a' if floor is None else f'{floor:.3f}'}")
     if floor is not None and max(deltas) < floor:
-        print("VERDICT: every dose sits inside the noise floor. Report that this test set cannot")
-        print("rank augmentation doses, and name more held-out frames as what would decide it.")
+        print("Every dose is within the pooled floor of the default. That floor ignores that all doses score")
+        print("the same frames, so it is conservative: quote scripts/paired_cv_diff.py, not this line.")
 PY
