@@ -163,7 +163,12 @@ def test_fine_tune_writes_a_record(tmp_path):
 
 
 def _run(out_dir, **options):
-    """Run the abbreviated recipe the regression tests share."""
+    """Run the abbreviated recipe the regression tests share.
+
+    These tests compare two runs for exact equality, so they ask for deterministic kernels.
+    A run left at the default is free to vary, and one test below says so.
+    """
+    options.setdefault("deterministic", True)
     result = split(synthetic_records(per_class=12))
     return fine_tune(
         result.train,
@@ -186,8 +191,8 @@ def _comparable(record):
     return history, record["test"], record["selection"]
 
 
-def test_default_run_is_deterministic(tmp_path):
-    """Two default runs with one seed must agree on everything but the clock."""
+def test_a_deterministic_run_repeats_exactly(tmp_path):
+    """Two runs with one seed and deterministic kernels agree on everything but the clock."""
     first = _run(tmp_path / "a")
     second = _run(tmp_path / "b")
 
@@ -419,3 +424,43 @@ def test_a_purge_outside_zero_to_one_is_refused_before_any_work(value, tmp_path)
 
     assert raised.value.code == 2
     assert not (tmp_path / "run").exists()
+
+
+def test_a_default_run_does_not_pin_the_kernels_and_says_so_in_its_record(tmp_path):
+    """Runs vary slightly by default, so the record must show the kernels were left free.
+
+    This does not claim two default runs differ: on a CPU with this tiny model they may
+    agree. It pins the switch, so a rerun on a GPU is allowed to differ and the record
+    says which mode produced a number.
+    """
+    import torch
+
+    free = _run(tmp_path / "free", deterministic=False)
+    assert free["recipe"]["deterministic"] is False
+    assert torch.are_deterministic_algorithms_enabled() is False
+
+    pinned = _run(tmp_path / "pinned", deterministic=True)
+    assert pinned["recipe"]["deterministic"] is True
+    assert torch.are_deterministic_algorithms_enabled() is True
+
+    # the switch is process-wide, so the next run in the same process must set it again
+    again = _run(tmp_path / "again", deterministic=False)
+    assert again["recipe"]["deterministic"] is False
+    assert torch.are_deterministic_algorithms_enabled() is False
+
+
+def test_the_single_run_command_exposes_the_switch_and_defaults_it_off(monkeypatch, tmp_path):
+    import totbb.train as train
+
+    seen = {}
+
+    def fake_fine_tune(*args, **kwargs):
+        seen.update(kwargs)
+        return {"test": {"accuracy": 0.0, "macro_f1": 0.0}, "selection": {}, "history": [], "recipe": {}}
+
+    monkeypatch.setattr(train, "fine_tune", fake_fine_tune)
+    train.main(["--smoke", "--out", str(tmp_path / "x" / "a")])
+    assert seen["deterministic"] is False
+
+    train.main(["--smoke", "--deterministic", "--out", str(tmp_path / "x" / "b")])
+    assert seen["deterministic"] is True
