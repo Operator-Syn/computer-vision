@@ -955,8 +955,9 @@ def synthetic_records(per_class: int = 20, seed: int = 0, root: Path | None = No
     Returns:
         Records pointing at the written masks.
     """
-    import cv2
     import tempfile
+
+    import cv2
 
     rng = np.random.default_rng(seed)
     base = Path(root) if root else Path(tempfile.mkdtemp(prefix="totbb-smoke-"))
@@ -1057,10 +1058,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Smoke records are two synthetic sessions, not near-duplicate groups, so the
     # group split would refuse them. Smoke mode therefore always uses the session split.
-    if args.split == "group" and not args.smoke:
-        result = split_groups(records)
-    else:
-        result = split(records, seed=args.seed)
+    result = split_groups(records) if args.split == "group" and not args.smoke else split(records, seed=args.seed)
     purge_report = None
     if args.purge > 0:
         from .purge import purge_split
