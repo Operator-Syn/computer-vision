@@ -15,12 +15,19 @@ few are specific to the task. With a few thousand training frames, opening more 
 trainable parameters, and so room to memorise, without adding information, and it costs
 time. The depth of 4 of 13 blocks is a judgement: it has not been swept here.
 
-**The optimiser is an axis, not a decision to skip.** Adam is the default. The choice is
-available as `--optimizer` (`adam`, `adamw`, `sgd`, `rmsprop`) and belongs in a trial grid
-with the unfreeze depth and the learning rate, because a fine-tuning procedure that never
-varies the optimiser has not checked the axis it inherited. One caveat on reading it: a test
-set of a few hundred frames can only resolve a difference of several points (447 frames
-resolve 6.6), so a small optimiser gap will sit inside the noise and cannot be ranked.
+**The optimiser is an axis, not a decision to skip — and the options in it expire.** Adam is the
+default. The choice is available as `--optimizer` (`adam`, `adamw`, `sgd`, `rmsprop`, `nadam`,
+`radam`, `adafactor`) and belongs in a trial grid with the unfreeze depth and the learning rate,
+because a fine-tuning procedure that never varies the optimiser has not checked the axis it
+inherited. The list is the current PyTorch set, not the 2014 one: `nadam` is NAdam with decoupled
+weight decay (the NAdamW that 2026 benchmark suites use as their baseline), `radam` rectifies the
+first steps, `adafactor` trades a little accuracy for row/column statistics instead of two full
+buffers. Two rivals are deliberately absent: Muon orthogonalises 2-D matrices only, so it needs a
+hybrid with AdamW for the rest of the parameters, and published fine-tuning comparisons put AdamW
+ahead of it once the pretrained model has seen a lot of data; Lion wants a learning rate 3-10
+times smaller and degrades at small batch. One caveat on reading any of it: a test set of a few
+hundred frames can only resolve a difference of several points (447 frames resolve 6.6), so an
+optimiser gap will usually sit inside the noise and cannot be ranked.
 
 Two traps. Early stopping on a small fixed epoch budget can fire on an ordinary dip and cut
 the only training that will happen, so the full budget runs and the best checkpoint is kept.
@@ -347,7 +354,7 @@ def set_head_dropout(model: nn.Module, p: float) -> None:
         layer.p = p
 
 
-OPTIMIZERS = ("adam", "adamw", "sgd", "rmsprop")
+OPTIMIZERS = ("adam", "adamw", "sgd", "rmsprop", "nadam", "radam", "adafactor")
 
 
 def _make_optimizer(
@@ -356,11 +363,18 @@ def _make_optimizer(
     """Return the optimiser named, at the learning rate given.
 
     ``adam`` is the default and returns exactly what this module always returned, so
-    existing runs reproduce. ``adamw`` is used instead when a weight decay is
-    requested, because Adam folds the decay into the gradient where the adaptive
-    scaling distorts it; AdamW applies it to the weights directly. ``sgd`` carries
-    momentum 0.9 and ``rmsprop`` the PyTorch defaults, since those are the two the
-    fine-tuning trial grid compares against Adam.
+    existing runs reproduce. ``adamw`` is used instead when a weight decay is requested,
+    because Adam folds the decay into the gradient where the adaptive scaling distorts it;
+    AdamW applies it to the weights directly. ``sgd`` carries momentum 0.9 and ``rmsprop``
+    the PyTorch defaults.
+
+    The rest exist because an inherited option set goes stale. ``nadam`` is NAdam with
+    *decoupled* weight decay, which is the NAdamW that current benchmark suites use as
+    their baseline family; ``radam`` rectifies the first steps; ``adafactor`` keeps only
+    row and column statistics instead of two full buffers. Muon (2-D matrices only, needs a
+    hybrid with AdamW for the rest of the parameters) and Lion (needs a learning rate 3-10
+    times smaller and is noisy at small batch) are deliberately left out of this list; the
+    skill records why.
     """
     if name == "adam":
         if weight_decay > 0:
@@ -372,6 +386,14 @@ def _make_optimizer(
         return torch.optim.SGD(parameters, lr=lr, momentum=0.9, weight_decay=weight_decay)
     if name == "rmsprop":
         return torch.optim.RMSprop(parameters, lr=lr, weight_decay=weight_decay)
+    if name == "nadam":
+        return torch.optim.NAdam(
+            parameters, lr=lr, weight_decay=weight_decay, decoupled_weight_decay=True
+        )
+    if name == "radam":
+        return torch.optim.RAdam(parameters, lr=lr, weight_decay=weight_decay)
+    if name == "adafactor":
+        return torch.optim.Adafactor(parameters, lr=lr, weight_decay=weight_decay)
     raise ValueError(f"optimizer must be one of {OPTIMIZERS}, got {name!r}")
 
 
@@ -642,7 +664,8 @@ def fine_tune(
         stage2_epochs: fine-tuning epochs.
         stage2_lr: learning rate for stage 2.
         optimizer: torch optimiser for both stages: adam (the default), adamw, sgd
-            with momentum 0.9, or rmsprop. Varying it is part of a trial grid.
+            with momentum 0.9, rmsprop, nadam (decoupled weight decay), radam, or
+            adafactor. Varying it is part of a trial grid.
         batch_size: samples per step.
         device: torch device string.
         pretrained: whether to start from ImageNet weights.
