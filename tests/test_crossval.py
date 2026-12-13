@@ -31,7 +31,7 @@ def make_records(groups_per_class: int | dict[str, int] = 10, frames_per_group: 
     Ids are numbered per class in scan order, as the public dataset numbers them.
     A dict gives each pose its own group count.
     """
-    counts = groups_per_class if isinstance(groups_per_class, dict) else {pose: groups_per_class for pose in POSES}
+    counts = groups_per_class if isinstance(groups_per_class, dict) else dict.fromkeys(POSES, groups_per_class)
     records: list[Record] = []
     group = 0
     for pose, count in counts.items():
@@ -129,9 +129,9 @@ def test_every_class_contributes_a_fifth_of_its_groups_to_each_test_fold():
     folds = group_folds(records, k=5)
 
     for fold in folds:
-        assert Counter(r.pose for r in fold.test) == {pose: 2 for pose in POSES}
+        assert Counter(r.pose for r in fold.test) == dict.fromkeys(POSES, 2)
         for subset in (fold.train, fold.validation):
-            assert set(r.pose for r in subset) == set(POSES)
+            assert {r.pose for r in subset} == set(POSES)
 
 
 def test_validation_is_the_requested_share_of_the_remaining_groups():
@@ -141,7 +141,7 @@ def test_validation_is_the_requested_share_of_the_remaining_groups():
 
     # 25 groups per class, 5 held out for test, 20 remain, 20% of 20 is 4.
     for fold in folds:
-        assert Counter(r.pose for r in fold.validation) == {pose: 4 for pose in POSES}
+        assert Counter(r.pose for r in fold.validation) == dict.fromkeys(POSES, 4)
 
 
 def test_uneven_classes_stay_proportional():
@@ -174,7 +174,7 @@ def test_fold_index_and_summary():
     assert summary["validation"] == len(fold.validation)
     assert summary["test"] == len(fold.test)
     assert summary["test_groups"] == len(groups_of(fold.test))
-    assert summary["test_per_class"] == {pose: 2 for pose in POSES}
+    assert summary["test_per_class"] == dict.fromkeys(POSES, 2)
 
 
 def test_fold_is_frozen():
@@ -242,7 +242,7 @@ def test_verify_folds_reports_a_clean_partition():
 def test_verify_folds_rejects_a_record_tested_twice():
     records = make_records(groups_per_class=10)
     folds = group_folds(records, k=5)
-    bad = [replace(folds[0], test=folds[0].test + folds[1].test[:1])] + folds[1:]
+    bad = [replace(folds[0], test=(*folds[0].test, *folds[1].test[:1])), *folds[1:]]
 
     with pytest.raises(AssertionError, match="exactly one"):
         verify_folds(bad, records)
@@ -251,7 +251,7 @@ def test_verify_folds_rejects_a_record_tested_twice():
 def test_verify_folds_rejects_a_record_never_tested():
     records = make_records(groups_per_class=10)
     folds = group_folds(records, k=5)
-    bad = [replace(folds[0], test=folds[0].test[1:])] + folds[1:]
+    bad = [replace(folds[0], test=folds[0].test[1:]), *folds[1:]]
 
     with pytest.raises(AssertionError, match="exactly one"):
         verify_folds(bad, records)
@@ -260,8 +260,8 @@ def test_verify_folds_rejects_a_record_never_tested():
 def test_verify_folds_rejects_a_group_in_two_sets_of_one_fold():
     records = make_records(groups_per_class=10)
     folds = group_folds(records, k=5)
-    leaked = folds[0].train + folds[0].test[:1]
-    bad = [replace(folds[0], train=leaked)] + folds[1:]
+    leaked = (*folds[0].train, *folds[0].test[:1])
+    bad = [replace(folds[0], train=leaked), *folds[1:]]
 
     with pytest.raises(AssertionError, match="appears in two sets"):
         verify_folds(bad, records)
@@ -319,7 +319,7 @@ def test_seeds_are_averaged_within_a_fold_before_the_spread_is_taken():
 
     result = cross_validate(records, fit, k=5, seeds=(0, 1))
 
-    fold_means = [1.0 - (0 + 2) / 16, 1.0 - (4 + 2) / 16] + [1.0, 1.0, 1.0]
+    fold_means = [1.0 - (0 + 2) / 16, 1.0 - (4 + 2) / 16, 1.0, 1.0, 1.0]
     mean = sum(fold_means) / 5
     expected_std = math.sqrt(sum((m - mean) ** 2 for m in fold_means) / 4)
     assert result.accuracy_mean == pytest.approx(mean)
@@ -574,11 +574,11 @@ def _alien() -> Record:
 @pytest.mark.parametrize(
     "tamper",
     [
-        pytest.param(lambda f: replace(f, test=f.test + (f.train[0],)), id="moves-a-train-frame-into-test"),
-        pytest.param(lambda f: replace(f, test=f.test + (_alien(),)), id="adds-an-unknown-frame"),
-        pytest.param(lambda f: replace(f, test=f.test + (f.test[0],)), id="duplicates-a-frame"),
+        pytest.param(lambda f: replace(f, test=(*f.test, f.train[0])), id="moves-a-train-frame-into-test"),
+        pytest.param(lambda f: replace(f, test=(*f.test, _alien())), id="adds-an-unknown-frame"),
+        pytest.param(lambda f: replace(f, test=(*f.test, f.test[0])), id="duplicates-a-frame"),
         pytest.param(
-            lambda f: replace(f, validation=f.validation + (f.test[0],)), id="moves-a-test-frame-into-validation"
+            lambda f: replace(f, validation=(*f.validation, f.test[0])), id="moves-a-test-frame-into-validation"
         ),
         pytest.param(
             lambda f: replace(f, test=tuple(r for r in f.test if r.pose != POSES[1])), id="empties-a-class-of-test"
@@ -734,7 +734,7 @@ def test_a_matrix_that_is_not_square_with_one_side_per_class_is_refused(matrix_o
 def test_duplicate_seeds_are_refused_before_any_run():
     fit = scripted_fit([0] * 10)
 
-    with pytest.raises(ValueError, match="duplicate.*seed|seed.*duplicate"):
+    with pytest.raises(ValueError, match=r"duplicate.*seed|seed.*duplicate"):
         cross_validate(make_records(), fit, k=5, seeds=(0, 1, 0))
 
     assert fit.calls == []
@@ -747,7 +747,7 @@ def test_a_frame_scored_in_two_folds_is_refused(monkeypatch):
     records = make_records(groups_per_class=10)
     folds = group_folds(records, 5)
     bad = list(folds)
-    bad[1] = replace(folds[1], test=folds[1].test + (folds[0].test[0],))
+    bad[1] = replace(folds[1], test=(*folds[1].test, folds[0].test[0]))
     monkeypatch.setattr(crossval, "group_folds", lambda records, k: bad)
     monkeypatch.setattr(crossval, "verify_folds", lambda folds, records: {})
 
