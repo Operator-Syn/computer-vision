@@ -11,7 +11,7 @@
 | Dataset Preparation | Complete | 4,800 public frames ingested, grouped and split |
 | Initial Training | Complete | Four GPU seeds and one CPU run on the single split: 0.909 mean, sd 0.011 |
 | Baseline Evaluation | Not started | The four hand-crafted descriptors have no numbers yet; the comparison the project is named for is still to do |
-| Model Fine-tuning | In progress | Eight recipes compared on five folds, one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own. Later grids varied the unfreeze depth, the optimiser and the stage-2 rate for the first time. Both grids point at one cause: the inherited stage-2 rate of 7e-5 is too low. Adam at 1e-4 gains 0.68 points and Adafactor at 1e-2 gains 1.11, each on all five folds, while the recipes left at 7e-5 do not move. All were selected on test folds, so a three-arm fresh-seed confirmation is running. On augmentation, halving the dose gains 0.49 points on all five folds while switching it off is not distinguishable from leaving it on, so its benefit on this data is unestablished rather than assumed |
+| Model Fine-tuning | In progress | Eight recipes compared on five folds, one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own. Later grids varied the unfreeze depth, the optimiser and the stage-2 rate for the first time. Both grids point at one cause: the inherited stage-2 rate of 7e-5 is too low. Adam at 1e-4 gains 0.68 points and Adafactor at 1e-2 gains 1.11, each on all five folds, while the recipes left at 7e-5 do not move. All three were selected on test folds. On fresh seeds neither recipe candidate survives: Adafactor falls from +1.11 to +0.80 points and Adam from +0.68 to +0.87, and both intervals include zero, so the direction holds but the size is unestablished. On augmentation, halving the dose gains 0.49 points on all five folds while switching it off is not distinguishable from leaving it on, so its benefit on this data is unestablished rather than assumed |
 
 ## 1. Dataset progress
 
@@ -177,8 +177,19 @@ A second grid then tried the optimisers that the inherited list did not include:
 
 Both winners raise the stage-2 learning rate and both recipes left at the inherited 7e-5 stay put, so
 the two grids agree on one cause: the inherited rate is too low, and the optimiser is secondary to it.
-Adafactor at 1e-2 is the leading candidate. It, like everything above, was selected on the test folds
-and is unconfirmed until the fresh-seed run returns.
+Both were then re-run on seeds 1 and 2 with the inherited recipe as their anchor on those seeds
+(0.9132):
+
+| Candidate, against the anchor on unseen seeds | Difference | 95% interval | Folds better | Verdict |
+| --- | --- | --- | --- | --- |
+| Adam, stage 2 at 1e-4 | +0.87 points | -1.20 to +2.95 | 3 of 5 | not distinguishable |
+| Adafactor, stage 2 at 1e-2 | +0.80 points | -0.55 to +2.15 | 4 of 5 | not distinguishable |
+
+Neither correction survived. Adafactor's margin shrank from 1.11 points where it was selected to 0.80
+on unseen seeds, and both intervals include zero. The direction held in both, and Adafactor still won
+four of five folds, so the best statement the evidence supports is that the inherited stage-2 rate is
+somewhat too low and that the size of the correction is not established. The anchor itself moved
+between seed sets, 0.9173 against 0.9132, which is a reminder that the recipe's score is a draw too.
 
 **Augmentation, measured for the first time.** Four doses on the same folds, against the dose every
 earlier run used:
