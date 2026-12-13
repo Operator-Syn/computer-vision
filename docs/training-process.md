@@ -46,12 +46,13 @@ which keeps each class in proportion because ids are assigned per class in scan 
 | adaptation pool | 527 | 11.0% | 346 |
 | test | 447 | 9.3% | 345 |
 
-Read the percentages carefully, because "80/20" only describes one seam of it:
+The split is **64 / 16 / 11 / 9** (train / validation / adaptation pool / test).
 
-- **Train versus validation is exactly 80/20** within the training portion.
-- **20.3% of the corpus is held out entirely** (974 frames, 691 groups), and that
-  held-out block is split roughly evenly into the adaptation pool and the test half.
-- So the whole corpus is **64 / 16 / 11 / 9**, not 80/20.
+- Train against validation is 80 / 20 inside the training portion.
+- The held-out portion is 20.3% of the corpus (974 frames, 691 groups), split about
+  evenly into the pool and the test half.
+- It is not a conventional 80 / 10 / 10 or 70 / 15 / 15, because the pool is spent on
+  purpose by the adaptation experiment and the test half must stay untouched.
 
 The test half is the smallest slice on purpose: it has to stay untouched until the end,
 while the pool exists to be deliberately consumed by the adaptation experiment. The cost
@@ -110,23 +111,33 @@ enabled.
 
 ## 7. Measured results
 
-| Run | Device / torch | Train time | Best val | Test accuracy | Test macro-F1 |
-| --- | --- | --- | --- | --- | --- |
-| `real-01` | CPU, 2.15.0+cpu | 538 s (36.6 s/epoch) | 0.9153 | 0.9150 | 0.9147 |
-| `real-gpu` | RTX 4050, 2.14.1+cu126 | 102 s (7.0 s/epoch) | 0.9100 | 0.9239 | 0.9243 |
+**Headline: 0.909 test accuracy, standard deviation 0.011, over four GPU seeds.** The
+best single run (0.924) is the luckiest of the four and is not the result.
 
-Baseline (always the largest class): 0.273. Smallest distinguishable gap on 447 test
-frames: 6.6 points. The two runs differ by 0.89 points, which is inside that floor, so
-the device changes the cost by 5.3 times and the result not at all.
+| Run | Seed | Device / torch | Train time | Best val | Test accuracy | Test macro-F1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `real-gpu` | 0 | RTX 4050, 2.14.1+cu126 | 102 s | 0.9100 | 0.9239 | 0.9243 |
+| `seed-1` | 1 | RTX 4050, 2.14.1+cu126 | 77 s | 0.9126 | 0.9083 | 0.9078 |
+| `seed-2` | 2 | RTX 4050, 2.14.1+cu126 | 76 s | 0.9179 | 0.9038 | 0.9038 |
+| `seed-3` | 3 | RTX 4050, 2.14.1+cu126 | 83 s | 0.9087 | 0.8993 | 0.8995 |
+| `real-01` | 0 | CPU, 2.15.0+cpu | 538 s | 0.9153 | 0.9150 | 0.9147 |
 
-The runs also reproduce the validation/test inversion seen in the source material: the
-run with the better validation score (0.9153) had the worse test score (0.9150), and the
-one with the lower validation score (0.9100) tested higher (0.9239). At this scale,
-ranking close candidates by validation is close to a coin toss, and the report should
-say so rather than presenting the better of two numbers.
+Reference points: baseline (always the largest class) 0.273; smallest distinguishable
+gap on 447 test frames 6.6 points. Everything in the table sits inside that gap of
+each other, so the GPU is 5 to 7 times faster and the result is the same.
 
-Confusion on the GPU run (rows true, columns predicted, order standing / sitting /
-bending / lying):
+Two facts about randomness, measured here:
+
+- **Training is random.** One recipe has a spread of accuracies (0.899 to 0.924 across
+  four seeds), not one number.
+- **A fixed seed repeats exactly.** Seed 1 was run twice on the GPU: identical test
+  accuracy, identical confusion matrix, identical per-epoch losses.
+
+Validation did not pick the winner: seed 2 had the highest validation score (0.9179)
+and seed 0 the highest test score (0.9239). Ranking close candidates by validation is
+unreliable at this size.
+
+Confusion on seed 0 (rows true, columns predicted; standing, sitting, bending, lying):
 
 ```
 standing  [111,   9,   0,   0]
@@ -135,17 +146,32 @@ bending   [  3,   3,  91,   1]
 lying     [  5,   2,   2, 113]
 ```
 
-The largest single error is `standing` read as `sitting`, which is plausible: both are
-upright-ish in outline and the corpus contains seated figures at similar scale. The
-pair predicted to be confusable from shape measurements, `bending` versus `standing`,
-turned out nearly clean.
+The largest single error is standing read as sitting. The pair predicted to be
+confusable from shape measurements, bending against standing, was nearly clean.
+
+**Leakage check.** For each test frame, the nearest training frame by IoU:
+
+| Nearest training frame | Test frames | Accuracy |
+| --- | --- | --- |
+| below 0.70 | 117 (26%) | 0.880 |
+| 0.70 to 0.75 | 80 (18%) | 0.938 |
+| 0.75 to 0.80 | 78 (17%) | 0.949 |
+| 0.80 to 0.85 | 99 (22%) | 0.960 |
+| 0.85 or above | 73 (16%) | 0.904 |
+
+Accuracy does not rise with similarity, and the 275 frames with no training neighbour
+above 0.80 score 0.916 against 0.924 overall, so near-twins are not inflating the
+score. They do cross the split, which is the open fix in section 8.
 
 ## 8. What is not done
 
+- **Near-twin purge.** Grouping compares a frame only with each group's first frame, so
+  73 test frames (16%) have a training frame at 0.85 IoU or above. The fix is to drop
+  from the held-out sets any frame whose nearest training frame is at or above 0.85.
+  Not implemented. Linking all pairs transitively does not work: at 0.85 it builds a
+  345-frame cluster.
 - **The descriptor arm.** No module exists under `src/`, so the comparison that the
   project is about has no numbers yet.
-- **Seed spread.** Every figure above comes from seed 0. Two devices agreeing is not two
-  seeds agreeing.
 - **ResNet18 ablation.** Planned, not implemented.
 - **Adaptation sweep.** The pool is defined and held out, but the N-frames experiment has
   not been run and the values of N are not fixed.
