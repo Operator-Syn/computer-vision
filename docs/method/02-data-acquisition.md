@@ -1,12 +1,12 @@
 # Data acquisition
 
 This step gets the raw silhouette images onto disk.
-In: a download of the public corpus "Silhouettes for Human Posture Recognition" (a free account or a Kaggle token is needed).
+In: a download of the public dataset "Silhouettes for Human Posture Recognition" (a free account or a Kaggle token is needed).
 Out: 4,800 Joint Photographic Experts Group (JPEG) files under `data/silhouettes/<class>/`, which [data-cleaning.md](03-data-cleaning.md) turns into masks.
 
 ## Why public data
 
-The author cannot film himself, so the first plan, recording his own webcam data in two sittings, was abandoned. The experiment needs labelled binary silhouettes of four postures, and a public corpus provides them. The camera code stays in the repository as a reference and is not the data source.
+The author cannot film himself, so the first plan, recording his own webcam data in two sittings, was abandoned. The experiment needs labelled binary silhouettes of four postures, and a public dataset provides them. The camera code stays in the repository as a reference and is not the data source.
 
 Four options were considered:
 
@@ -15,9 +15,9 @@ Four options were considered:
 | (a) Synthetic bodies | Not used. The `anny` package is installed under the `train` dependency group in `pyproject.toml`, but no code imports it. |
 | (b) One 12-second real clip | Not used. |
 | (c) Keep two recording sittings | Not possible without filming. |
-| (d) A public silhouette corpus | Chosen. |
+| (d) A public silhouette dataset | Chosen. |
 
-## The chosen corpus
+## The chosen dataset
 
 | Property | Value |
 | --- | --- |
@@ -65,12 +65,12 @@ CAUCAFall still occupies about 7.8 GB (zip) plus 7.9 GB (extracted) under `data/
 
 ## Provenance caveat
 
-The IEEE DataPort record is the citable source. Where the underlying images originally came from is not established here. The Kaggle mirror's acknowledgement was noted during the search and was not independently verified. The corpus has no subject or session metadata, so the held-out axis later is a near-duplicate group and not a person (see [data-cleaning.md](03-data-cleaning.md)).
+The IEEE DataPort record is the citable source. Where the underlying images originally came from is not established here. The Kaggle mirror's acknowledgement was noted during the search and was not independently verified. The dataset has no subject or session metadata, so the held-out axis later is a near-duplicate group and not a person (see [data-cleaning.md](03-data-cleaning.md)).
 
 ## How to reproduce
 
-1. Obtain the corpus from IEEE DataPort or the Kaggle mirror.
+1. Obtain the dataset from IEEE DataPort or the Kaggle mirror.
 2. Place it as `data/silhouettes/<class>/*.jpg`, with the four class directories named above.
 3. Run the ingestion in [data-cleaning.md](03-data-cleaning.md).
 
-`data/`, `captures/` and `runs/` are gitignored (see `.gitignore`), so the repository holds the code that rebuilds the data, not the data. The corpus is cited by DOI and not vendored. `.gitignore` also ignores every `*.png` and `*.jpg` outside `docs/`.
+`data/`, `captures/` and `runs/` are gitignored (see `.gitignore`), so the repository holds the code that rebuilds the data, not the data. The dataset is cited by DOI and not vendored. `.gitignore` also ignores every `*.png` and `*.jpg` outside `docs/`.
