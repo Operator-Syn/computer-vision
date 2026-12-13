@@ -16,7 +16,7 @@
 # Run from anywhere; it changes into the repository root. JOBS=2 runs two configurations at
 # once. Start it in the background:
 #
-#     JOBS=2 nohup scripts/cv_trial_grid.sh > runs/cv-grid.log 2>&1 &
+#     mkdir -p runs/trial-grid/logs && JOBS=2 nohup scripts/cv_trial_grid.sh > runs/trial-grid/logs/run.log 2>&1 &
 #
 # Every configuration is called with --resume, so a killed grid restarts cheaply.
 
@@ -24,10 +24,10 @@ set -u
 cd "$(dirname "$0")/.."
 
 JOBS=${JOBS:-1}
-RUNS=${RUNS:-runs}
+RUNS=${RUNS:-runs/trial-grid}
 CV_EXTRA=${CV_EXTRA:-}
 MIN_FREE_MB=${MIN_FREE_MB:-2500}
-mkdir -p "$RUNS"
+mkdir -p "$RUNS/logs"
 
 free_mb() { awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo; }
 
@@ -43,7 +43,7 @@ run() {
     echo "=== $name: $*"
     PYTHONPATH=src .venv-gpu/bin/python -m totbb.crossval \
         --manifest captures/manifest.csv --k 5 --seeds 0 --device cuda \
-        --out "$RUNS/cv-$name" --resume $CV_EXTRA "$@" >> "$RUNS/cv-$name.log" 2>&1
+        --out "$RUNS/cv-$name" --resume $CV_EXTRA "$@" >> "$RUNS/logs/cv-$name.log" 2>&1
     echo "    exit $? ($name)"
 }
 
@@ -64,7 +64,7 @@ launch grid-rms-3e4     $PURGE --optimizer rmsprop --stage2-lr 3e-4
 
 wait
 
-PYTHONPATH=src RUNS="$RUNS" .venv-gpu/bin/python - <<'PY' | tee "$RUNS/cv-grid-summary.txt"
+PYTHONPATH=src RUNS="$RUNS" .venv-gpu/bin/python - <<'PY' | tee "$RUNS/summary.txt"
 import json
 import os
 import math
