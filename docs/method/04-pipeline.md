@@ -84,7 +84,7 @@ Two things to read carefully:
 
 Full recipe and its sources are in [training-process.md](05-training-process.md). What matters for the pipeline:
 
-- **Input.** The 128x128 mask is read as grayscale, upsampled to 224x224 with nearest-neighbour, scaled to 0 to 1, replicated to 3 channels and normalised with the ImageNet mean and standard deviation.
+- **Input.** The 128x128 mask is read as grayscale, upsampled to 224x224 with nearest-neighbour and scaled to 0 to 1. It is then replicated to 3 channels and normalised with the ImageNet mean and standard deviation, which happens on the compute device (`normalise_batch`) so the CPU does not build a 600 KB float tensor per sample. Decoded, resized, un-augmented masks are cached in memory (`MaskCache`, bounded at 512 MiB, per process). Augmentation is never cached: it draws fresh on every sample and every epoch. This pipeline is bit-identical to the one before it: the same tensors for the same seed, checked against the old `train.py` and on CUDA, and a real GPU fold reproduced its earlier history, test metrics and checkpoint selection exactly.
 - **Augmentation** (`augment.py`) runs on the training set only, after the upsample, so it works on the 224x224 image. Horizontal flip (probability 0.5), rotation within 8 degrees, zoom within 8%, shift within 4%, and a one-pixel dilation or erosion with probability 0.25. Warps use nearest-neighbour and the result is re-binarised to 0 and 255. The generator is seeded from `--seed`.
 - **Stages.** Stage 1 trains the head only (Adam, 1e-3, 5 epochs). Stage 2 restores the best stage-1 weights, unfreezes the last 4 of 13 feature blocks, and trains with Adam at 7e-5 for 10 epochs. No early stopping. Checkpoints are chosen by validation accuracy. The test set is scored once at the end.
 - **Warnings** written to the run record and printed: training accuracy at or above 0.99 while validation never passed 0.30 (memorisation), and fewer than 32 training frames.
@@ -101,14 +101,42 @@ Full recipe and its sources are in [training-process.md](05-training-process.md)
 | `--batch-size` | 32 |
 | `--device` | `cpu` |
 | `--split` | `group` |
+| `--label-smoothing` | 0.0 |
+| `--weight-decay` | 0.0; above 0 switches both stages to AdamW |
+| `--head-dropout` | unset; the model's own dropout is left as it is |
+| `--stage2-schedule` | `constant`; `cosine` anneals stage 2 only |
+| `--purge` | 0.0, off; a value in (0, 1] removes near-twins at or above that IoU |
+| `--purge-drop` | `heldout`; `train` removes the training twins instead |
 | `--no-pretrained` | off; trains from random weights |
 | `--smoke` | off; synthetic shapes instead of the manifest |
 
 **`--smoke` works with the default split.** Smoke records are two synthetic sessions, not near-duplicate groups, so smoke mode always uses the session split. Before this was fixed, `python -m totbb.audit --smoke` and `python -m totbb.train --smoke` stopped with `ValueError: need at least 10 groups for a group split, found 2`.
 
+## Cross-validation, purge and resume
+
+One split of 447 test frames cannot separate recipes that differ by less than 6.6 points, so recipes are compared with class-stratified group 5-fold (`crossval.py`): every frame is scored once, 960 test frames per fold, 240 per class, and the smallest distinguishable gap falls to about 2 points. Groups are dealt to folds largest first, by frame count, so the folds come out the same size.
+
+```bash
+PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.crossval \
+    --manifest captures/manifest.csv --k 5 --seeds 0 --device cuda \
+    --purge 0.85 --resume --out runs/cv-<name> [--stage2-epochs 20 ...]
+```
+
+- **`--purge 0.85`** removes held-out frames whose nearest training frame is at or above 0.85 IoU (73 of 447 test frames on the single split; 788 to 855 of 960 survive per fold). The folds are verified again after the purge, and `--dry-run --purge 0.85` prints the post-purge sizes and class shares without training. `python -m totbb.purge` shows what each mode would remove and re-measures the survivors with an independent comparator.
+- **`--resume`** reuses a finished (fold, seed) run only when its `fingerprint.json` matches: the effective recipe, the seed, the purge setting, the fold and the exact frames. Anything else stops with a message naming the fold and what differs, never a silent rerun and never a silent splice. A killed sweep is resumed by running its script again. Runs made before fingerprints existed have none and are refused; delete them.
+- **The headline numbers** in `cv.json` are recomputed from each confusion matrix, and a fit that reports a different value raises.
+- **Sweeps** are `scripts/cv_sweep.sh` (eight configurations) and `scripts/cv_confirm.sh` (the best recipe again on fresh seeds). Compare configurations by the per-fold paired difference from a baseline, not by mean against mean.
+- **Run long jobs from a frozen checkout.** Start them from a `git worktree` of the exact commit with `captures/`, `runs/` and `.venv-gpu` linked in, so editing the working tree cannot reach a running job, and so the job's numbers map to one commit:
+
+```bash
+git worktree add ~/.hermes/cache/scratch/run-<name> HEAD
+ln -s "$PWD/captures" "$PWD/runs" "$PWD/.venv-gpu" ~/.hermes/cache/scratch/run-<name>/
+cd ~/.hermes/cache/scratch/run-<name> && bash scripts/cv_confirm.sh    # in the background
+```
+
 ## Run record
 
-`runs/<name>/run.json` holds the recipe (backbone, pretrained flag, unfreeze depth, learning rates, epochs, batch size, seed, input size, torch version), the selection rule and best validation accuracy, test loss, accuracy, macro F1 score (the mean of the per-class harmonic mean of precision and recall) and confusion matrix, the per-epoch history and the diagnostics list. `model.pt` is the state dictionary of the selected checkpoint. `runs/` also holds `gpu-seed-1`, `gpu-seed-2` and `gpu-seed-3` records; their results are not summarised in the other docs and are not quoted here.
+`runs/<name>/run.json` holds the recipe (backbone, pretrained flag, unfreeze depth, learning rates, epochs, batch size, seed, input size, torch version), the selection rule and best validation accuracy, test loss, accuracy, macro F1 score (the mean of the per-class harmonic mean of precision and recall) and confusion matrix, the per-epoch history and the diagnostics list. `model.pt` is the state dictionary of the selected checkpoint. Every record also carries `diagnostics_clean` (training and validation accuracy with augmentation off, and the gap in points), `recipe` entries for the regularisation settings, and `pipeline` (cache hits and misses). `runs/` holds `gpu-seed-0` to `gpu-seed-3` and `cpu-seed-0` for the single split, and one `cv-<name>/` directory per cross-validation configuration; their results are in `docs/course/02-progress.md`.
 
 ## Seeding and reproducibility
 
