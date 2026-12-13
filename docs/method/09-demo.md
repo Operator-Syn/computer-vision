@@ -77,9 +77,10 @@ the same size could pass both. The record closes that gap: a run that names its 
 checked against it, and an older run falls back to the frame count and the re-scored
 accuracy.
 
-Either way, a run made with the session split, or with a purge, does not match the
-frames this replay rebuilds, and it is refused instead of silently replayed over the
-wrong partition.
+A run that carries a split record naming another mode or a purge is refused on that
+record, before any frame is rebuilt. An older run has no record to read, so it is
+refused only when its frame count or its re-scored accuracy disagrees, and a run
+scored on another partition of the same size can survive both.
 
 ## What the displayed confidence is not
 
