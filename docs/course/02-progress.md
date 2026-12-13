@@ -11,7 +11,7 @@
 | Dataset Preparation | Complete | 4,800 public frames ingested, grouped and split |
 | Initial Training | Complete | Four GPU seeds and one CPU run on the single split: 0.909 mean, sd 0.011 |
 | Baseline Evaluation | Not started | The four hand-crafted descriptors have no numbers yet; the comparison the project is named for is still to do |
-| Model Fine-tuning | In progress | Eight recipes compared on five folds, one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own. A second grid varied the unfreeze depth, the optimiser and the stage-2 rate for the first time: a stage-2 rate of 1e-4 beats the inherited 7e-5 by 0.68 points on all five folds, while deeper unfreezing and the other optimisers sit inside the intervals. Selected on test folds, so fresh-seed confirmation is queued |
+| Model Fine-tuning | In progress | Eight recipes compared on five folds, one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own. Later grids varied the unfreeze depth, the optimiser and the stage-2 rate for the first time. Both grids point at one cause: the inherited stage-2 rate of 7e-5 is too low. Adam at 1e-4 gains 0.68 points and Adafactor at 1e-2 gains 1.11, each on all five folds, while the recipes left at 7e-5 do not move. All were selected on test folds, so a three-arm fresh-seed confirmation is running |
 
 ## 1. Dataset progress
 
@@ -164,7 +164,21 @@ varied those three, on the same folds, with the inherited recipe reproduced exac
 | RMSprop 1e-4 and 3e-4 | -0.11 and +0.60 points | both include zero | 3 and 4 of 5 | not distinguishable |
 | SGD 1e-3 and 5e-4 | -1.08 and -2.44 points | both exclude zero | 0 of 5 | worse |
 
-One axis mattered: stage 2 at 1e-4 beats 7e-5 by about two thirds of a point on every fold. Deeper
+One axis mattered: stage 2 at 1e-4 beats 7e-5 by about two thirds of a point on every fold.
+
+A second grid then tried the optimisers that the inherited list did not include:
+
+| Recipe, against the inherited one | Difference | 95% interval | Folds better | Verdict |
+| --- | --- | --- | --- | --- |
+| Adafactor, stage 2 at 1e-2 | +1.11 points | +0.24 to +1.98 | 5 of 5 | distinguishable |
+| Adafactor, stage 2 at 1e-3 | +0.76 points | +0.23 to +1.29 | 5 of 5 | distinguishable |
+| NAdamW at 1e-4 and 7e-5 | +0.48 and +0.08 points | both include zero | 3 of 5 | not distinguishable |
+| RAdam at 7e-5 | -1.06 points | -1.88 to -0.24 | 0 of 5 | worse |
+
+Both winners raise the stage-2 learning rate and both recipes left at the inherited 7e-5 stay put, so
+the two grids agree on one cause: the inherited rate is too low, and the optimiser is secondary to it.
+Adafactor at 1e-2 is the leading candidate. It, like everything above, was selected on the test folds
+and is unconfirmed until the fresh-seed run returns. Deeper
 unfreezing and the other optimisers do not separate from the inherited values on this data, and SGD
 at either rate is clearly worse. The full table with the caveats is in the experiment log.
 
