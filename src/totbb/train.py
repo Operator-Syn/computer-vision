@@ -1,32 +1,29 @@
 """Two-stage transfer fine-tuning for a small silhouette dataset.
 
-The recipe is ported from a worked example on 3,670 images across 5 classes,
-where it reached 0.917 on a held-out test set against a 0.245
-always-the-largest-class baseline. Three things in that example were measured
-rather than assumed, and they are what this module encodes.
+The recipe follows from the size of the data, and the reasons are written here because
+the numbers alone do not explain them. `docs/method/05-training-process.md`, section 6,
+has the full list.
 
-**Stage 1 before stage 2.** The backbone starts frozen and only the new head is
-trained, at a normal learning rate. That cost 5 epochs and 20 seconds on the
-worked example and reached 0.882 validation accuracy on its own. Unfreezing then
-bought the remaining ~1.8 points. Skipping stage 1 trains a random head through a
-backbone whose gradients are noise at the start, and on a few hundred images that
-damage is not recovered.
+**Stage 1 before stage 2.** The backbone starts frozen and only the new head is trained,
+at a normal learning rate. The head starts from random weights, so training it through a
+moving backbone sends large, mostly wrong gradients into features that were already good.
+Training the head alone first lets it settle. In the recorded runs it reaches about 0.72
+validation accuracy on its own, and stage 2 then takes it to about 0.91.
 
-**Unfreezing depth plateaus, and the plateau starts early.** Across fifteen
-trials: 20 blocks 0.884, 30 blocks 0.898-0.900, 45 blocks 0.884, 60 blocks
-0.891-0.898, 80 blocks 0.887-0.898, 100 blocks 0.887, 154 blocks 0.882 — while
-training time grew from 43 s to 108 s. More unfrozen depth is not more accuracy
-here; it is more time and more overfitting surface.
+**Open only the tail.** The early blocks learn generic edges and textures, and only the last
+few are specific to the task. With a few thousand training frames, opening more blocks adds
+trainable parameters, and so room to memorise, without adding information, and it costs
+time. The depth of 4 of 13 blocks is a judgement: it has not been swept here.
 
-**Optimizer choice is inside the noise.** adam 0.898-0.900, rmsprop 0.891, sgd
-0.889 over the same budget. On a test set of a few hundred frames those are the
-same number. Fix the optimizer, spend the effort on data and on the split.
+**The optimiser is not tuned.** Adam is fixed. A test set of a few hundred frames can only
+resolve a difference of several points (447 frames resolve 6.6), so a change of optimiser
+would have to be large to be seen, and the effort goes into the data and the split instead.
 
-Two traps the worked example also exposed: early stopping at a small fixed epoch
-budget cost accuracy in every trial where it fired, and its two best runs ranked
-inversely on validation and test (val 0.904 → test 0.913 versus val 0.898 → test
-0.922). So this trainer selects on validation, reports test once, and states the
-gap below which two runs cannot be told apart.
+Two traps. Early stopping on a small fixed epoch budget can fire on an ordinary dip and cut
+the only training that will happen, so the full budget runs and the best checkpoint is kept.
+And validation and test can rank two close runs in opposite orders (here seed 2 had the best
+validation score and seed 0 the best test score), so this trainer selects on validation,
+reports test once, and states the gap below which two runs cannot be told apart.
 """
 
 from __future__ import annotations
@@ -56,9 +53,9 @@ from .dataset import POSES, Record, read_manifest, split, split_groups
 # receptive field. Upsampling a binary mask costs nothing but time.
 INPUT_SIZE = 224
 
-# Default unfreeze depth, in feature blocks. MobileNetV3-Small has 13. Four is
-# where the worked example's plateau began (30 of 156 layers there), and it keeps
-# the run inside a couple of minutes per epoch on CPU.
+# Default unfreeze depth, in feature blocks. MobileNetV3-Small has 13. Four is a
+# judgement and not a tuned value: the early blocks are generic, so opening more adds
+# room to memorise more than it adds information, and it keeps each epoch cheap.
 DEFAULT_UNFREEZE_BLOCKS = 4
 
 # Stage 1: head only, at a rate that is safe because the backbone is not moving.
