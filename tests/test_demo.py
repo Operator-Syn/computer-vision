@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import json
+import shutil
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -194,6 +195,45 @@ def test_a_model_scored_on_a_different_split_is_refused_and_shows_nothing(demo_s
     assert not video.exists()
     error = capsys.readouterr().err
     assert "do not belong together" in error
+
+
+def test_a_record_whose_accuracy_disagrees_with_the_rescore_is_refused_even_when_the_counts_match(
+    demo_set, tmp_path, capsys
+):
+    """The second guard: right number of frames, wrong accuracy, so nothing is shown.
+
+    The frame-count guard cannot catch a model scored on a different partition of the same size. Only
+    the accuracy comparison can, so it needs a test of its own: copy the honest run and forge just the
+    recorded accuracy, leaving the confusion matrix, and so the frame count, untouched.
+    """
+    forged = tmp_path / "forged"
+    shutil.copytree(demo_set.honest_run, forged)
+    record = json.loads((forged / "run.json").read_text())
+    honest_accuracy = record["test"]["accuracy"]
+    record["test"]["accuracy"] = 0.0 if honest_accuracy > 0.5 else 1.0
+    (forged / "run.json").write_text(json.dumps(record))
+    video = tmp_path / "should-not-exist.mp4"
+
+    code = main(
+        [
+            "replay",
+            "--run-dir",
+            str(forged),
+            "--manifest",
+            str(demo_set.manifest),
+            "--count",
+            "4",
+            "--no-window",
+            "--record",
+            str(video),
+        ]
+    )
+
+    assert code != 0
+    assert not video.exists()
+    error = capsys.readouterr().err
+    assert "do not belong together" in error
+    assert "re-scoring" in error
 
 
 def test_every_pose_appears_in_the_first_four_frames(demo_set):
