@@ -444,7 +444,32 @@ optimistic. And seven recipes were compared against one anchor, so at 95% roughl
 chance is expected — Adam at 1e-4 is the least likely of the seven to be that one, at five folds out
 of five and an interval well clear of zero, but the confirmation run is what settles it.
 
-**Still running.** The optimiser-set grid and the augmentation-dose grid were queued behind this one
-and had not finished when this was written. The dose grid includes an off row, which is the first
-measurement of what augmentation is worth on this data rather than an assumption imported with the
-recipe.
+**What the optimiser grid showed.** Five recipes from the current library, same folds, same anchor:
+
+| Recipe against the inherited recipe | Difference | 95% interval | Folds better | Verdict |
+| --- | --- | --- | --- | --- |
+| Adafactor, stage 2 at 1e-2 | +1.11 points | +0.24 to +1.98 | 5/5 | distinguishable |
+| Adafactor, stage 2 at 1e-3 | +0.76 points | +0.23 to +1.29 | 5/5 | distinguishable |
+| NAdamW, stage 2 at 1e-4 | +0.48 points | -0.66 to +1.61 | 3/5 | not distinguishable |
+| NAdamW, stage 2 at 7e-5 | +0.08 points | -0.54 to +0.71 | 3/5 | not distinguishable |
+| RAdam, stage 2 at 7e-5 | -1.06 points | -1.88 to -0.24 | 0/5 | distinguishable, worse |
+
+The pattern is more informative than the ranking. Both distinguishable winners raise the stage-2
+learning rate, and the two that keep it at the inherited 7e-5 do not move. Adafactor at 1e-3 and Adam
+at 1e-4 are different optimisers with different effective step sizes, and both beat the same inherited
+value, which points at the rate rather than at the algorithm. RAdam at the inherited rate is worse than
+the inherited recipe, which fits the same reading: at 7e-5 the changes were not given a step size they
+could show up with.
+
+So the honest summary of both grids is one finding, not two: the inherited stage-2 rate of 7e-5 is too
+low, and the optimiser choice is secondary to it. Adafactor at 1e-2 is the leading candidate, and it is
+still selected on the test folds.
+
+**Three of my own errors in this stretch, since they cost more than the training did.** The grid
+summaries crashed twice and printed `None` for the optimiser: they read a nested `recipe["stage2"]["lr"]`
+that the schema does not have, and a `minimum_detectable_difference` key that `cv.json` never carried.
+The record was correct the whole time — `recipe` holds the requested overrides and `effective_recipe`
+holds the resolved recipe with every value — so the data was never in doubt, only my reading of it.
+
+**Still running.** The augmentation-dose grid and, behind it, a three-arm confirmation of both
+candidates on seeds 1 and 2. Nothing above is a confirmed result until that returns.
