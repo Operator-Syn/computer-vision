@@ -114,8 +114,8 @@ replicated to three channels for the pretrained stem.
 
 ResNet18, fine-tuned the same way under the same split and budget, is the capacity
 ablation: on 3,059 training frames the interesting question is whether the larger
-backbone buys anything, since the worked example found unfreeze depth stopped
-paying well before the network was fully open. It is planned support, not yet
+backbone buys anything, since the early blocks are generic and opening more of the network
+is expected to stop paying well before it is fully open. It is planned support, not yet
 implemented in `src/`.
 
 **Augmentation.** Horizontal flip, rotation within 8 degrees, zoom within 8 percent,
@@ -139,12 +139,16 @@ feature blocks, and continues with Adam at 7e-5 for 10 epochs. Checkpoint select
 is by validation accuracy within and across stages, and the test set is scored
 once at the end.
 
-The two-stage order and the shallow unfreeze come from a worked example on a
-comparable fine-tuning task. There, the frozen warmup alone got most of the
-accuracy, unfreezing a small part of the backbone added a little, and unfreezing
-nearly all of it scored worse and took longer. Early stopping cost accuracy in
-every trial where it fired. A fixed epoch count with best-checkpoint retention is
-the regularisation.
+The two-stage order and the shallow unfreeze follow from the size of the data. The
+new head starts from random weights, so it trains alone first, which keeps its large
+early gradients away from pretrained features that are already good. The top blocks
+are then opened at a much smaller learning rate. Only the last 4 of 13 are opened
+because the early blocks are generic and, with 3,059 training frames, every extra
+trainable block adds more room to memorise than information. Early stopping is left out
+because the epoch budget is small and fixed, and a patience rule can fire on an ordinary
+dip in the noisy early epochs and cut the only training that will happen. A fixed epoch
+count with best-checkpoint retention is the regularisation. The unfreeze depth is a
+judgement and has not been swept.
 
 **What the numbers can bear.** The test set has 447 frames. Two runs must differ by
 6.6 accuracy points before the difference means anything, and at the 0.273 baseline the 95% interval on 447 test frames is 0.234 to 0.316. The report quotes the trivial
