@@ -109,10 +109,11 @@ def extract(mask: np.ndarray, min_area_ratio: float = DEFAULT_MIN_AREA_RATIO) ->
     filled = np.zeros_like(mask)
     cv2.drawContours(filled, [largest], contourIdx=-1, color=255, thickness=cv2.FILLED)
 
+    x, y, width, height = cv2.boundingRect(largest)
     return Silhouette(
         mask=filled,
         contour=largest,
-        bbox=cv2.boundingRect(largest),
+        bbox=(x, y, width, height),
         centroid=centroid,
         area=area,
     )
