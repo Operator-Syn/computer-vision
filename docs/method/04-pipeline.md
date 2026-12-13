@@ -2,7 +2,7 @@
 
 This is the whole path from download to run record, with the exact command for each stage.
 In: the public dataset as JPEGs (see [data-acquisition.md](02-data-acquisition.md)).
-Out: `runs/<name>/model.pt` and `runs/<name>/run.json`, one per training run.
+Out: `runs/single-split/<name>/model.pt` and `run.json` for a single run, and `runs/<experiment>/cv-<name>/` for a cross-validation configuration.
 
 ```text
 download -> ingest and clean -> manifest -> audit -> split -> train -> run record -> documentation
@@ -19,8 +19,8 @@ Run everything from the repository root.
 | Download | none (see 02-data-acquisition.md) | one Hypertext Transfer Protocol (HTTP) GET, then unzip into `data/silhouettes/` |
 | Ingest and clean | `public.py` | `python -m totbb.public --root data/silhouettes --out captures/public --manifest captures/manifest.csv` |
 | Audit | `audit.py` | `uv run python -m totbb.audit --manifest captures/manifest.csv` |
-| Train, central processing unit (CPU) | `train.py` | `uv run --group train python -m totbb.train --manifest captures/manifest.csv --split group --out runs/<name>` |
-| Train, graphics processing unit (GPU) | `train.py` | `PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.train --manifest captures/manifest.csv --split group --device cuda --out runs/<name>` |
+| Train, central processing unit (CPU) | `train.py` | `uv run --group train python -m totbb.train --manifest captures/manifest.csv --split group --out runs/single-split/<name>` |
+| Train, graphics processing unit (GPU) | `train.py` | `PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.train --manifest captures/manifest.csv --split group --device cuda --out runs/single-split/<name>` |
 | Tests | `tests/` | `uv run --group train pytest` (86 pass; I ran them) |
 
 The split is not a separate command. `audit` and `train` both call `dataset.split_groups` (or `dataset.split`) on the manifest, and the split is deterministic, so both see the same partition.
@@ -31,7 +31,7 @@ The split is not a separate command. `audit` and `train` both call `dataset.spli
 | --- | --- | --- |
 | `data/` | raw downloads and extracted datasets | no |
 | `captures/` | canonical masks and `manifest.csv`, which the model consumes | no |
-| `runs/` | model weights and run records | no |
+| `runs/` | model weights, run records and cross-validation results, one folder per experiment (see Layout of `runs/`) | no |
 
 All three are listed in `.gitignore`. The repository holds the code that rebuilds them.
 
@@ -92,7 +92,7 @@ The full recipe and the reasoning behind it are in [training-process.md](05-trai
 | Flag | Default |
 | --- | --- |
 | `--manifest` | `captures/manifest.csv` |
-| `--out` | `runs/train` |
+| `--out` | `runs/single-split/train` |
 | `--seed` | 0 |
 | `--unfreeze-blocks` | 4 (allowed 0 to 13) |
 | `--stage1-epochs` | 5 |
@@ -121,7 +121,7 @@ One split of 447 test frames cannot separate recipes that differ by less than 6.
 ```bash
 PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.crossval \
     --manifest captures/manifest.csv --k 5 --seeds 0 --device cuda \
-    --purge 0.85 --resume --out runs/cv-<name> [--stage2-epochs 20 ...]
+    --purge 0.85 --resume --out runs/<experiment>/cv-<name> [--stage2-epochs 20 ...]
 ```
 
 - **`--purge 0.85`** removes held-out frames whose nearest training frame is at or above 0.85 IoU (73 of 447 test frames on the single split; 788 to 855 of 960 survive per fold). The folds are verified again after the purge, and `--dry-run --purge 0.85` prints the post-purge sizes and class shares without training. `python -m totbb.purge` shows what each mode would remove and re-measures the survivors with an independent comparator.
@@ -140,19 +140,19 @@ cd ../run-<name> && bash scripts/cv_confirm.sh    # in the background
 ## Sweep and grid scripts
 
 Every script runs the configurations it names on the same five folds, passes `--resume`, and takes
-`JOBS` (how many configurations run at once, default 1), `RUNS` (the output directory, default
-`runs`) and `MIN_FREE_MB` (it waits for that much free memory before launching another). They are
+`JOBS` (how many configurations run at once, default 1), `RUNS` (the output folder, default
+`runs/<experiment>`, shown in the table) and `MIN_FREE_MB` (it waits for that much free memory before launching another). They are
 meant to run one after another on the one GPU, from a frozen checkout, in the background.
 
-| Script | What it runs | Seeds | Configurations |
-| --- | --- | --- | --- |
-| `cv_sweep.sh` | Regularisation: label smoothing, weight decay, head dropout, a cosine schedule, 20 stage-2 epochs, and the purge on and off | 0 | 8 |
-| `cv_confirm.sh` | The baseline, 20 epochs and the combined recipe again | 1 and 2 | 3 |
-| `cv_trial_grid.sh` | The recipe's own axes: unfreeze depth 4, 8 and 13; Adam at 1e-4; SGD at 1e-3 and 5e-4; RMSprop at 1e-4 and 3e-4 | 0 | 8 |
-| `cv_optimizer_grid.sh` | The optimisers added later: NAdamW at 7e-5 and 1e-4, RAdam at 7e-5, Adafactor at 1e-3 and 1e-2 | 0 | 5 |
-| `cv_aug_doses.sh` | Augmentation off, half the default dose, the default and double | 0 | 4 |
-| `cv_confirm_leaders.sh` | The inherited recipe, Adam at 1e-4 and Adafactor at 1e-2 again | 1 and 2 | 3 |
-| `cv_confirm_dose.sh` | The default dose and the half dose again | 1 and 2 | 2 |
+| Script | What it runs | Seeds | Configurations | Writes to |
+| --- | --- | --- | --- | --- |
+| `cv_sweep.sh` | Regularisation: label smoothing, weight decay, head dropout, a cosine schedule, 20 stage-2 epochs, and the purge on and off | 0 | 8 | `runs/regularisation-sweep/` |
+| `cv_confirm.sh` | The baseline, 20 epochs and the combined recipe again | 1 and 2 | 3 | `runs/regularisation-confirm/` |
+| `cv_trial_grid.sh` | The recipe's own axes: unfreeze depth 4, 8 and 13; Adam at 1e-4; SGD at 1e-3 and 5e-4; RMSprop at 1e-4 and 3e-4 | 0 | 8 | `runs/trial-grid/` |
+| `cv_optimizer_grid.sh` | The optimisers added later: NAdamW at 7e-5 and 1e-4, RAdam at 7e-5, Adafactor at 1e-3 and 1e-2 | 0 | 5 | `runs/optimizer-grid/` |
+| `cv_aug_doses.sh` | Augmentation off, half the default dose, the default and double | 0 | 4 | `runs/augmentation-dose/` |
+| `cv_confirm_leaders.sh` | The inherited recipe, Adam at 1e-4 and Adafactor at 1e-2 again | 1 and 2 | 3 | `runs/confirm-recipe/` |
+| `cv_confirm_dose.sh` | The default dose and the half dose again | 1 and 2 | 2 | `runs/confirm-dose/` |
 
 The unfreeze-depth-4 configuration in `cv_trial_grid.sh` is the inherited recipe itself, so it serves
 as the anchor for that grid and for the optimiser and dose grids. It reproduced the earlier baseline at
@@ -168,7 +168,7 @@ same seeds is a second single measurement and not a paired comparison, so each `
 includes the inherited setting as its anchor.
 
 **Reading the result.** The scripts print mean accuracy per configuration, but the comparison to quote
-is the paired one: `python scripts/paired_cv_diff.py runs --match "<glob>" --baseline <name>` gives the
+is the paired one: `python scripts/paired_cv_diff.py runs/<experiment> --baseline <name>` gives the
 per-fold difference, a 95% interval and how many folds improved, and it labels a configuration
 distinguishable only when the interval excludes zero. Its limits apply to every table built from it:
 the folds share most of their training data, so the intervals are optimistic; several configurations
@@ -183,9 +183,51 @@ site, or determinism incomplete. It reports 18 of 18 checks passing here. It exi
 written only as prose was read and then not applied: the sweep that came first varied the regularisers
 and left the unfreeze depth, the optimiser and the stage-2 rate at inherited values, and nothing failed.
 
+## Layout of `runs/`
+
+`runs/` holds one folder per experiment, and every cross-validation experiment has the same shape inside:
+
+```text
+runs/
+  single-split/             the first runs, on the single group split
+    gpu-seed-0 ... gpu-seed-3, cpu-seed-0     one folder each: model.pt and run.json
+  regularisation-sweep/     the eight-configuration regularisation sweep
+  regularisation-confirm/   its confirmation on seeds 1 and 2
+  trial-grid/               unfreeze depth, optimiser and stage-2 rate
+  optimizer-grid/           NAdamW, RAdam and Adafactor
+  augmentation-dose/        augmentation off, half, default and double
+  confirm-recipe/           the two recipe candidates again on seeds 1 and 2
+  confirm-dose/             the half dose again on seeds 1 and 2
+```
+
+Inside a cross-validation experiment:
+
+```text
+runs/trial-grid/
+  cv-grid-unf4/             one folder per configuration
+    cv.json                 the recipe, the per-fold results and the pooled confusion matrix
+    fold0/seed0/            one folder per fold and seed: run.json, model.pt, fingerprint.json
+  logs/
+    run.log                 the script's own output
+    cv-grid-unf4.log        one log per configuration
+  summary.txt               what the script printed at the end
+```
+
+The scripts write this layout themselves, so a new experiment gets its own folder and nothing lands at
+the top of `runs/`. Point `paired_cv_diff.py` at one experiment folder, since it compares the
+configurations inside it. `runs/` is gitignored, so reorganising it is not protected by git: moving a
+folder does not break `--resume`, because a fingerprint holds the recipe, the seed, the purge setting and
+the frames and no path, but record what you moved.
+
+**A resume can be refused for a good reason.** The fingerprint includes the whole resolved recipe, so
+adding an option to `fine_tune` changes the recipe of every later run even when the default leaves the
+behaviour unchanged. Runs finished before the augmentation settings were added lack those four keys, and
+`--resume` on them stops with "what differs: recipe" and names the fold. They are still valid results,
+they just cannot be resumed under the newer code, and the refusal is the check doing its job.
+
 ## Run record
 
-`runs/<name>/run.json` holds the recipe (backbone, pretrained flag, unfreeze depth, learning rates, epochs, batch size, seed, input size, torch version), the selection rule and best validation accuracy, test loss, accuracy, macro F1 score (the mean of the per-class harmonic mean of precision and recall) and confusion matrix, the per-epoch history and the diagnostics list. `model.pt` is the state dictionary of the selected checkpoint. A record also stores the optimiser and the augmentation settings (`recipe.optimizer`, and `recipe.augment` with `on`, `rotation_deg`, `zoom` and `shift`), so a grid row can be read back later. In a cross-validation `cv.json`, `recipe` holds only the options typed on the command line, and `effective_recipe` holds the resolved recipe with every value, defaults included; read the second when you need to know what actually ran. Every record also carries `diagnostics_clean` (training and validation accuracy with augmentation off, and the gap in points), `recipe` entries for the regularisation settings, and `pipeline` (cache hits and misses). `runs/` holds `gpu-seed-0` to `gpu-seed-3` and `cpu-seed-0` for the single split, and one `cv-<name>/` directory per cross-validation configuration; their results are in `docs/course/02-progress.md`.
+A run's `run.json` holds the recipe (backbone, pretrained flag, unfreeze depth, learning rates, epochs, batch size, seed, input size, torch version), the selection rule and best validation accuracy, test loss, accuracy, macro F1 score (the mean of the per-class harmonic mean of precision and recall) and confusion matrix, the per-epoch history and the diagnostics list. `model.pt` is the state dictionary of the selected checkpoint. A record also stores the optimiser and the augmentation settings (`recipe.optimizer`, and `recipe.augment` with `on`, `rotation_deg`, `zoom` and `shift`), so a grid row can be read back later. In a cross-validation `cv.json`, `recipe` holds only the options typed on the command line, and `effective_recipe` holds the resolved recipe with every value, defaults included; read the second when you need to know what actually ran. Every record also carries `diagnostics_clean` (training and validation accuracy with augmentation off, and the gap in points), `recipe` entries for the regularisation settings, and `pipeline` (cache hits and misses). The layout of `runs/` is described above, and the results are in `docs/course/02-progress.md`.
 
 ## Seeding and reproducibility
 
