@@ -5,13 +5,24 @@
 
 ## Current status
 
+**What this report rests on, and what changed after I first wrote it.** Every accuracy in section 2
+comes from runs I made with the GPU kernels pinned deterministic, so each seed repeated exactly. That is
+not how the procedure I am following behaves: its runs differ from one to the next, and the spread is the
+result. I changed the trainer so the kernels are free by default (three repeats of one recipe and one seed
+then scored 0.9060, 0.9239 and 0.9239), and when I restarted the experiments I deleted every earlier run
+record, 210 runs. The tables below therefore stand as the earlier measurement, with no raw files behind
+them, and a rerun will land near them and not on them. The recipe search is being rerun from scratch,
+24 recipes on three seeds each with the kernels free (section 2, "The rerun"). It has produced no result
+yet, so until it finishes treat every recipe comparison in this report as provisional, and the inherited
+recipe's score as the headline.
+
 | Milestone | Status | Notes |
 |-----------|--------|-------|
-| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit, mask-safe augmentation, near-twin purge, group 5-fold, resumable sweeps and a cached input pipeline, an enforced `runs/` layout; 283 passing tests |
+| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit, mask-safe augmentation, near-twin purge, group 5-fold, resumable sweeps and a cached input pipeline, an enforced `runs/` layout; 285 passing tests |
 | Dataset Preparation | Complete | 4,800 public frames ingested, grouped and split |
-| Initial Training | Complete | Four GPU seeds and one CPU run on the single split: 0.909 mean, sd 0.011 |
+| Initial Training | Complete | Four GPU seeds and one CPU run on the single split: 0.909 mean, sd 0.011. Made with pinned kernels; the run records have since been deleted |
 | Baseline Evaluation | Not started | The four hand-crafted descriptors have no numbers yet; the comparison the project is named for is still to do |
-| Model Fine-tuning | In progress | Eight recipes compared on five folds, one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own. Later grids varied the unfreeze depth, the optimiser and the stage-2 rate for the first time. Both grids point at one cause: the inherited stage-2 rate of 7e-5 is too low. Adam at 1e-4 gains 0.68 points and Adafactor at 1e-2 gains 1.11, each on all five folds, while the recipes left at 7e-5 do not move. All three were selected on test folds. On fresh seeds neither recipe candidate survives: Adafactor falls from +1.11 to +0.80 points and Adam from +0.68 to +0.87, and both intervals include zero, so the direction holds but the size is unestablished. On augmentation, halving the dose gains 0.49 points on all five folds while switching it off is not distinguishable from leaving it on, so its benefit on this data is unestablished rather than assumed. The half dose also failed to hold on fresh seeds (+0.59 points, interval -0.75 to +1.94). Three candidates found on the test folds, three that kept their sign and none that cleared zero, so the inherited recipe stays the headline |
+| Model Fine-tuning | In progress | Eight recipes compared on five folds, one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own. Later grids varied the unfreeze depth, the optimiser and the stage-2 rate for the first time. Both grids point at one cause: the inherited stage-2 rate of 7e-5 is too low. Adam at 1e-4 gains 0.68 points and Adafactor at 1e-2 gains 1.11, each on all five folds, while the recipes left at 7e-5 do not move. All three were selected on test folds. On fresh seeds neither recipe candidate survives: Adafactor falls from +1.11 to +0.80 points and Adam from +0.68 to +0.87, and both intervals include zero, so the direction holds but the size is unestablished. On augmentation, halving the dose gains 0.49 points on all five folds while switching it off is not distinguishable from leaving it on, so its benefit on this data is unestablished rather than assumed. The half dose also failed to hold on fresh seeds (+0.59 points, interval -0.75 to +1.94). Three candidates found on the test folds, three that kept their sign and none that cleared zero, so the inherited recipe stays the headline. All of this was measured with pinned kernels, one factor at a time. It is being rerun with the kernels free, crossing the factors, on three seeds each; no new result yet |
 
 ## 1. Dataset progress
 
@@ -63,7 +74,8 @@ The full method — data path, split arithmetic, both stages, augmentation, and 
 reasoning behind each choice — is in [`05-training-process.md`](../method/05-training-process.md).
 This section reports what those runs produced. How the work got here, including what
 failed, what was retracted and what was measured and found wrong, is in
-[`06-experiment-log.md`](../method/06-experiment-log.md).
+[`06-experiment-log.md`](../method/06-experiment-log.md). The run records these results came from no longer
+exist (see the note at the top), and the run names below are the names they had.
 
 **Recipe and why.** Stage 1 trains only a new head with the backbone
 frozen (1e-3, 5 epochs); stage 2 unfreezes the last 4 of 13 feature blocks (7e-5, 10
@@ -220,6 +232,17 @@ one looking good by chance is expected at 95%.
 
 The reported metrics for this task are accuracy, macro-F1 and per-class recall, with a confusion matrix. Mean average precision does not apply: the model performs single-label classification on one silhouette, not object detection.
 
+### The rerun (in progress)
+
+I am rerunning the recipe search because the first one changed one factor at a time, ran on pinned
+kernels, and has no raw records left. The new grid, `scripts/cv_crossed_grid.sh`, crosses four factors:
+stage-2 epochs (10 or 20), unfreeze depth (4 or 8), optimiser with its stage-2 rate (Adam at 7e-5, Adam at
+1e-4, Adafactor at 1e-2) and augmentation dose (default or half). That is 24 recipes, each on the same
+five group folds and on seeds 0, 1 and 2 with the kernels free, 360 runs, compared per fold with the
+inherited recipe. It was launched from commit `0a790fc` and writes to `runs/crossed-grid/`. The leaders and
+the inherited recipe will then be repeated on fresh seeds before I believe any of them. No result from it
+is in this report.
+
 ## 3. Pipeline and environment measurements
 
 The first table measures the live camera pipeline, which is not the data source. It was measured on the development machine, 2026-12-05:
@@ -284,9 +307,11 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 | Three of the recipe's own axes were never varied | Resolved, results pending | The eight-recipe sweep varied regularisation only and held the unfreeze depth, optimiser and stage-2 rate at inherited values, so the trainer's line "the optimiser is not tuned, Adam is fixed" was an untested inheritance written as a conclusion. Those three axes are now in a grid on the same folds |
 | The optimiser list had expired | Resolved, results pending | Adam, RMSprop and SGD were offered; the library also ships NAdam, RAdam, Adafactor and Muon. Seven options are now reachable, and Muon and Lion are excluded with a written reason rather than silently |
 | The augmentation dose was a module constant | Resolved, results pending | Every operation was present, so coverage was read as compliance, but no argument reached the ranges and the trainer could not switch augmentation off. Rotation, zoom, shift and on/off are parameters now, recorded per run, with four doses queued |
-| A procedure written as prose was not applied | Resolved | A compliance checker (`scripts/check_training_procedure.py`) now inspects the trainer and recorded runs and exits non-zero on a missing capability, record field, seed list, baseline, single test-scoring site or determinism condition; 19 of 19 against this repository, including that `runs/` is laid out one folder per experiment and that the code refuses anything else |
+| A procedure written as prose was not applied | Resolved | A compliance checker (`scripts/check_training_procedure.py`) now inspects the trainer and recorded runs and exits non-zero on a missing capability, record field, seed list, baseline, single test-scoring site or forced determinism; 19 of 19 against this repository, including that `runs/` is laid out one folder per experiment and that the code refuses anything else |
 | A notebook edit reformatted 6,247 lines | Resolved | Re-serialising 7 MB of notebook JSON reformatted the whole file for a three-cell change; reverted, then redone on the JSON text after proving which serialiser settings reproduce the file byte for byte |
 | | The GPU was idle most of each epoch | Resolved | 70% of an epoch was CPU data preparation, mostly redundant float conversion; a mask cache, uint8 transfer, device-side normalisation and a prefetch thread, all bit-identical, take an epoch from about 3.1 s to about 1.2 s (3.01 s to 0.90 s in an earlier GPU state) |
+| I made every run repeat exactly, and the procedure does not | Resolved | I pinned deterministic kernels and wrote that a rerun reproduces a number. The procedure I am following leaves the kernels free, so repeats differ and the spread over them is the result. The trainer now leaves them free unless `--deterministic` is passed, the checker fails a trainer that forces them, and three repeats of one recipe and seed scored 0.9060, 0.9239 and 0.9239 |
+| The records behind the reported numbers were deleted | Open | When I restarted the experiments I deleted every run record, 210 runs and 1.3 GB. The tables stand as I recorded them and cannot be re-read from files. A rerun cannot reproduce them exactly now that the kernels are free; I expect it to land within a point or two |
 | A running sweep script was edited by a bulk rename | Resolved | Restored in place with no damage; an in-use check now runs before bulk edits and long jobs run from a frozen checkout |
 | Recipes were compared on the test folds | Mitigated | The winner's number was selected on test; fresh seeds 1 and 2 kept the direction (+1.06 points) but not a significant interval, so the baseline stays the headline |
 | The four hand-crafted descriptors have no numbers | Open | Only the network is scored, so the comparison the project is named for is not done |
@@ -306,7 +331,7 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 - [x] Analyse the unfreeze and optimiser grid (one distinguishable result: stage 2 at 1e-4)
 - [x] Confirm the stage-2 rate, the optimiser and the half dose on seeds never used for selection (direction held, none cleared zero)
 - [x] Analyse the current-optimiser and augmentation-dose grids
-- [ ] Rerun the crossed grid (24 recipes) with the kernels free and three seeds each, then confirm the leaders on fresh seeds
+- [ ] Rerun the crossed grid (24 recipes) with the kernels free and three seeds each, then confirm the leaders on fresh seeds (running, no results yet)
 - [ ] Buy resolution for the recipe question: more held-out frames or more seeds per recipe, since another sweep on the same frames adds only another biased estimate
 - [ ] Evaluate the four hand-crafted descriptors on the identical test frames and folds
 - [ ] Run the adaptation sweep and plot accuracy against N (values of N not yet fixed)
