@@ -237,3 +237,112 @@ def test_iou_exactly_at_threshold_is_purged(tmp_path):
     purged, _ = purge_split(split, threshold=0.85)
 
     assert split.test[0] not in purged.test
+
+
+# --- reviewer findings F3, F4, F5, F9 ----------------------------------------------
+
+
+def test_nearest_iou_agrees_with_the_independent_boolean_reference_on_random_masks():
+    """F3(a): the dot-product comparator against explicit logical_and / logical_or broadcasting."""
+    from totbb.purge import _nearest_iou, reference_nearest_iou
+
+    rng = np.random.default_rng(0)
+    queries = rng.random((40, 1024)) < rng.random((40, 1))  # varied densities, some near-empty
+    references = rng.random((57, 1024)) < rng.random((57, 1))
+    queries[3] = False  # an empty query: undefined IoU counts as 0
+    references[5] = queries[7]  # an exact twin, IoU 1
+
+    fast = _nearest_iou(queries.astype(np.float32), references.astype(np.float32))
+    slow = reference_nearest_iou(queries, references)
+
+    assert np.max(np.abs(fast - slow)) < 1e-9
+    assert slow[7] == 1.0 and slow[3] == 0.0
+
+
+def test_residual_still_reports_the_surviving_twin_when_the_comparator_is_broken(tmp_path, monkeypatch):
+    """F3(b): a comparator that returns zeros blinds the purge, but not the independent check."""
+    import totbb.purge as purge_module
+
+    split = base_split(Factory(tmp_path), {"standing": 63})
+    monkeypatch.setattr(purge_module, "_nearest_iou", lambda queries, references: np.zeros(len(queries)))
+
+    purged, _ = purge_split(split)  # the blinded purge keeps the twin
+    assert standing_twin(split) in purged.test
+
+    assert residual_neighbour_iou(purged) == pytest.approx(1.0)
+
+
+def test_residual_does_not_use_the_shared_signature_code(tmp_path, monkeypatch):
+    import totbb.purge as purge_module
+
+    split = base_split(Factory(tmp_path), {"standing": 63})
+
+    def broken(records):
+        raise AssertionError("residual_neighbour_iou must not call _signatures")
+
+    monkeypatch.setattr(purge_module, "_signatures", broken)
+    monkeypatch.setattr(purge_module, "signature_of", broken)
+
+    assert residual_neighbour_iou(split) == pytest.approx(1.0)
+
+
+def test_residual_is_zero_without_a_shared_cell_and_refuses_an_unreadable_mask(tmp_path):
+    split = base_split(Factory(tmp_path))
+
+    assert residual_neighbour_iou(split) == 0.0
+    missing = dataclasses.replace(split.test[0], path=tmp_path / "nope.png")
+    with pytest.raises(FileNotFoundError):
+        residual_neighbour_iou(dataclasses.replace(split, test=(missing,)))
+
+
+def test_heldout_twins_counts_test_frames_with_a_validation_or_pool_twin_and_removes_nothing_extra(tmp_path):
+    """F4: drop='heldout' compares against train only; the cross-held-out twins are measured, not removed."""
+    factory = Factory(tmp_path)
+    split = base_split(factory, {"standing": 63})
+    validation_twin = factory.record("sitting", 16 + 4)  # same cell as a validation frame, no train frame there
+    pool_twin = factory.record("bending", 32 + 8)
+    split = dataclasses.replace(split, test=split.test + (validation_twin, pool_twin))
+
+    purged, report = purge_split(split)
+
+    assert report.heldout_twins == 2
+    assert report.summary()["heldout_twins"] == 2
+    assert validation_twin in purged.test and pool_twin in purged.test  # reported, not removed
+    assert len(purged.test) == len(split.test) - 1  # only the train twin went
+
+
+def test_heldout_twins_is_measured_in_train_mode_too_and_serialises(tmp_path):
+    import json
+
+    factory = Factory(tmp_path)
+    split = base_split(factory)
+    split = dataclasses.replace(split, test=split.test + (factory.record("lying", 16 + 12),))
+
+    _, report = purge_split(split, drop="train")
+
+    assert report.heldout_twins == 1
+    assert json.loads(json.dumps(report.summary()))["heldout_twins"] == 1
+
+
+def test_an_empty_mask_is_refused_with_its_path(tmp_path):
+    """F5: two empty masks have union 0 and are never twins, so an empty mask is a data defect."""
+    factory = Factory(tmp_path)
+    split = base_split(factory)
+    blank = factory.record("standing", 0)
+    cv2.imwrite(str(blank.path), np.zeros((128, 128), np.uint8))
+    split = dataclasses.replace(split, test=split.test + (blank,))
+
+    with pytest.raises(ValueError, match=str(blank.path).replace("\\", "\\\\")):
+        purge_split(split)
+
+
+def test_the_module_docstring_states_the_actual_difference_between_grouping_and_purging():
+    import totbb.purge as purge_module
+
+    doc = purge_module.__doc__
+    assert "same thing in both places" not in doc
+    assert "float32" in doc and "float64" in doc and "exactly the threshold" in doc
+
+
+def test_heldout_twins_is_zero_when_no_cell_is_shared(tmp_path):
+    assert purge_split(base_split(Factory(tmp_path)))[1].heldout_twins == 0
