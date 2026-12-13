@@ -1,7 +1,7 @@
 # Reference: recording with the live camera pipeline (not the data source)
 
 This plan was written for filming one participant across two sittings. That plan
-was abandoned, because the author cannot film himself, and the experiment now
+was abandoned, because I cannot film myself, and the experiment now
 uses a public silhouette dataset. The recording tools still work. This file is kept
 as a reference for using them. Nothing here produces the dataset.
 
