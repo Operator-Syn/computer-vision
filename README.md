@@ -7,7 +7,7 @@ against a fine-tuned CNN on the same held-out frames.
 CSC173 Deep Computer Vision, MSU-IIT. The proposal is in
 [`docs/course/01-proposal.md`](docs/course/01-proposal.md).
 
-The data is a public corpus, not our own recordings. The project first planned
+The data comes from a public dataset, not our own recordings. The project first planned
 to film one participant, then dropped that plan. The live camera pipeline is
 still in the repository and still works, but it is not the data source for the
 experiment, and this project makes no claim about accuracy on a webcam.
@@ -23,7 +23,7 @@ The title describes the method.
 
 ```mermaid
 flowchart TD
-    raw["Public corpus<br/>512x512 JPEG, dark figure on white"]
+    raw["Public dataset<br/>512x512 JPEG, dark figure on white"]
     thr["Threshold the figure"]
     crop["Crop to bounding box"]
     pad["Pad to a square"]
@@ -47,7 +47,7 @@ binarised again. Both arms see the same mask, so the comparison is fair.
 
 ## The data
 
-The corpus is "Silhouettes for Human Posture Recognition" on IEEE DataPort, DOI
+The dataset is "Silhouettes for Human Posture Recognition" on IEEE DataPort, DOI
 10.21227/9c9b-3j44, licensed CC BY 4.0. It is also mirrored on Kaggle as
 `mexwell/silhouettes-for-human-posture-recognition`. It holds 4,800 JPEGs at
 512 by 512, with 1,200 each of standing, sitting, bending and lying.
@@ -72,11 +72,11 @@ flowchart LR
     te --> e
 ```
 
-The held-out axis is the near-duplicate group. The corpus has no subject or
+The held-out axis is the near-duplicate group. The dataset has no subject or
 session metadata, so it is not a person. Generalisation to an unseen body is
 untested and is not claimed.
 
-| Set | Frames | Share of corpus | Groups |
+| Set | Frames | Share of dataset | Groups |
 | --- | --- | --- | --- |
 | Train | 3,059 | 64% | 2,211 |
 | Validation | 767 | 16% | 553 |
@@ -84,7 +84,7 @@ untested and is not claimed.
 | Test | 447 | 9% | 345 |
 
 The split is **64 / 16 / 11 / 9**. Inside the training portion it is 80 / 20 (train
-against validation); the held-out portion is 20% of the corpus, split about evenly
+against validation); the held-out portion is 20% of the dataset, split about evenly
 into the adaptation pool and the test half.
 
 Always predicting the largest class scores 0.273 on the test set. With 447 test
@@ -125,10 +125,10 @@ uv sync --group train
 uv run pytest
 ```
 
-Training and the public corpus path need the `train` group. The tests run
+Training and the public dataset path need the `train` group. The tests run
 without a camera.
 
-The corpus is ingested by `totbb.public`, which writes the masks and a manifest
+The dataset is ingested by `totbb.public`, which writes the masks and a manifest
 whose `session` column carries the near-duplicate group id. Training and the
 split read that manifest.
 
@@ -150,7 +150,7 @@ reference.
 
 ```
 src/totbb/
-├── public.py      ingest the public corpus: threshold, crop, pad, resize, group
+├── public.py      ingest the public dataset: threshold, crop, pad, resize, group
 ├── dataset.py     manifest reading, the session split and the group-disjoint split
 ├── augment.py     mask-safe augmentation: nearest-neighbour warp, rebinarise
 ├── audit.py       effective sample size, chance baseline, the noise floor
@@ -171,7 +171,7 @@ docs/
 ├── method/            how the experiment is built and run
 │   ├── 01-method-overview.md   how the steps relate, with a diagram
 │   ├── 02-data-acquisition.md  where the data came from and what was rejected
-│   ├── 03-data-cleaning.md     how the corpus becomes masks, and its known leak
+│   ├── 03-data-cleaning.md     how the dataset becomes masks, and its known leak
 │   ├── 04-pipeline.md          end to end commands, environments and flags
 │   ├── 05-training-process.md  how a run works, and where each choice came from
 │   ├── 06-experiment-log.md    what was tried, what failed and what was retracted
@@ -202,5 +202,5 @@ describe the live preview only.
 ## Plan
 
 The pipeline and training tooling are complete, with 86 passing tests. The
-public corpus is ingested and split. Still to do are the training runs, the
+public dataset is ingested and split. Still to do are the training runs, the
 descriptor evaluation on the same test frames, and the comparison and report.
