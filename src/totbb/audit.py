@@ -77,8 +77,8 @@ def minimum_detectable_difference(total: int, z: float = Z95) -> float:
         z: normal quantile; 1.96 for 95%.
 
     Returns:
-        The gap, as a fraction. On 200 frames it is about 0.10; on 551 it is
-        about 0.06, which is why a 1.8-point spread across fifteen recipes is not
+        The gap, as a fraction. On 200 frames it is about 0.10; on 447 it is
+        about 0.066, which is why a spread of a point or two between recipes is not
         a finding.
     """
     if total <= 0:
