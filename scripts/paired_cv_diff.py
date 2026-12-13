@@ -114,7 +114,11 @@ def main(argv: list[str]) -> int:
     if len(args) != 1:
         print(__doc__, file=sys.stderr)
         return 2
-    results = {p.parent.name.removeprefix("cv-"): per_fold(p, key) for p in sorted(Path(args[0]).glob("cv-*/cv.json")) if fnmatch(p.parent.name.removeprefix("cv-"), match)}
+    results = {
+        p.parent.name.removeprefix("cv-"): per_fold(p, key)
+        for p in sorted(Path(args[0]).glob("cv-*/cv.json"))
+        if fnmatch(p.parent.name.removeprefix("cv-"), match)
+    }
     try:
         rows = compare(results, baseline)
     except ValueError as error:
