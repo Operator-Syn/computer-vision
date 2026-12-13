@@ -135,18 +135,55 @@ def test_the_cross_validation_command_writes_under_runs_descriptors(tmp_path, ca
     assert stored["effective_recipe"]["descriptor"] == "raw_iou"
 
 
-def test_the_single_split_command_scores_the_validation_set(tmp_path, capsys):
+@pytest.mark.parametrize("half", ["validation", "test"])
+def test_the_single_split_command_scores_the_half_it_was_asked_for(tmp_path, capsys, half):
+    """`--on validation` is how every setting was chosen, so it must never score the test half.
+
+    The printed header names the number of frames scored. The two halves differ in size here, so a
+    command that scored the wrong half would print the other half's count.
+    """
     records = grouped_synthetic(per_class=20)
     manifest = tmp_path / "manifest.csv"
     write_manifest(records, manifest)
-    status = classical.main(
-        ["--manifest", str(manifest), "--descriptor", "raw_iou", "--single-split", "--on", "validation"]
-    )
+    split = split_groups(read_manifest(manifest))
+    assert len(split.validation) != len(split.test), "the halves must differ in size or this test cannot tell them apart"
+    expected = split.validation if half == "validation" else split.test
+
+    status = classical.main(["--manifest", str(manifest), "--descriptor", "raw_iou", "--single-split", "--on", half])
+
     printed = capsys.readouterr().out
     assert status == 0
+    assert f"on {half}: {len(expected)} frames" in printed
     assert "accuracy" in printed
     assert "macro-F1" in printed
     assert "confusion matrix" in printed
-    # The validation half of the group split is what was scored, not the test half.
-    split = split_groups(read_manifest(manifest))
-    assert len(split.validation) < len(records)
+
+
+def test_a_purge_is_applied_to_cross_validation_and_refused_when_it_would_empty_a_class(tmp_path, capsys):
+    """With purging on, this synthetic set (near-identical frames) must be refused, not silently run unpurged.
+
+    Purging at 0.85 removes the near-twins the synthetic frames are made of and would leave a class
+    empty, which the purge refuses. If the purge were never wired in, the run would succeed.
+    """
+    records = grouped_synthetic(per_class=20)
+    manifest = tmp_path / "manifest.csv"
+    write_manifest(records, manifest)
+
+    with pytest.raises(SystemExit) as stopped:
+        classical.main(
+            [
+                "--manifest",
+                str(manifest),
+                "--descriptor",
+                "raw_iou",
+                "--k",
+                "3",
+                "--purge",
+                "0.85",
+                "--out",
+                str(tmp_path / "runs" / "descriptors"),
+            ]
+        )
+
+    assert stopped.value.code != 0
+    assert "no frames" in capsys.readouterr().err
