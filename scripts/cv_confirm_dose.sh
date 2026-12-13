@@ -12,31 +12,9 @@
 #
 #     mkdir -p runs/confirm-dose/logs && JOBS=2 nohup scripts/cv_confirm_dose.sh > runs/confirm-dose/logs/run.log 2>&1 &
 
-set -u
-cd "$(dirname "$0")/.."
-
-JOBS=${JOBS:-1}
-RUNS=${RUNS:-runs/confirm-dose}
-MIN_FREE_MB=${MIN_FREE_MB:-2500}
-mkdir -p "$RUNS/logs"
-
-free_mb() { awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo; }
-
-launch() {
-    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ] || { [ "$(jobs -rp | wc -l)" -gt 0 ] && [ "$(free_mb)" -lt "$MIN_FREE_MB" ]; }; do
-        wait -n
-    done
-    run "$@" &
-}
-
-run() {
-    local name="$1"; shift
-    echo "=== $name: $*"
-    PYTHONPATH=src .venv-gpu/bin/python -m totbb.crossval \
-        --manifest captures/manifest.csv --k 5 --seeds 1 2 --device cuda \
-        --out "$RUNS/cv-$name" --resume "$@" >> "$RUNS/logs/cv-$name.log" 2>&1
-    echo "    exit $? ($name)"
-}
+EXPERIMENT=confirm-dose
+SEEDS="1 2"
+source "$(dirname "$0")/lib/grid.sh"
 
 # The anchor: the default dose, on seeds the selection never touched.
 launch doseconf-default --purge 0.85
