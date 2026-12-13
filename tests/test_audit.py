@@ -67,7 +67,7 @@ def test_interval_rejects_impossible_counts():
 def test_minimum_detectable_difference_matches_the_arithmetic():
     """200 test frames cannot separate runs closer than about ten points."""
     assert minimum_detectable_difference(200) == pytest.approx(0.098, abs=0.002)
-    assert minimum_detectable_difference(551) == pytest.approx(0.059, abs=0.002)
+    assert minimum_detectable_difference(447) == pytest.approx(0.066, abs=0.002)
 
 
 def test_minimum_detectable_difference_shrinks_with_more_frames():
