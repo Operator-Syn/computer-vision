@@ -12,6 +12,7 @@ import json
 import shutil
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -19,6 +20,7 @@ import pytest
 
 torch = pytest.importorskip("torch", reason="demo tests need the train dependency group")
 
+import totbb.demo as demo_module  # noqa: E402
 from totbb.dataset import POSES, Record, split_groups  # noqa: E402
 from totbb.demo import (  # noqa: E402
     CORRECT_COLOR,
@@ -270,3 +272,78 @@ def test_the_drawn_accuracy_is_visible(demo_set):
     high = draw_frame(_mask(), "standing", Prediction("standing", 0.9, (0.9, 0.05, 0.03, 0.02)), True, 0.75)
 
     assert not np.array_equal(low, high)
+
+
+def _record_replay(demo_set: DemoSet, video: Path, *extra: str) -> int:
+    return main(
+        [
+            "replay",
+            "--run-dir",
+            str(demo_set.honest_run),
+            "--manifest",
+            str(demo_set.manifest),
+            "--count",
+            "6",
+            "--fps",
+            "5",
+            "--no-window",
+            "--record",
+            str(video),
+            *extra,
+        ]
+    )
+
+
+@pytest.fixture()
+def draw_frame_spy(monkeypatch: pytest.MonkeyPatch) -> list[tuple[tuple[Any, ...], dict[str, Any]]]:
+    """Record every `draw_frame` call while still drawing the real frame."""
+    calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+    real_draw_frame = demo_module.draw_frame
+
+    def spy(*args: Any, **kwargs: Any) -> np.ndarray:
+        calls.append((args, kwargs))
+        return real_draw_frame(*args, **kwargs)
+
+    monkeypatch.setattr(demo_module, "draw_frame", spy)
+    return calls
+
+
+def _smoothed_arguments(calls: list[tuple[tuple[Any, ...], dict[str, Any]]]) -> list[Prediction | None]:
+    """Read the `smoothed` argument of each call, whichever way it was passed."""
+    smoothed: list[Prediction | None] = []
+    for args, kwargs in calls:
+        value = kwargs["smoothed"] if "smoothed" in kwargs else args[5]
+        smoothed.append(value)
+    return smoothed
+
+
+def test_the_replay_draws_no_smoothed_line_by_default(demo_set, tmp_path, draw_frame_spy):
+    """The replay cycles poses, so the default must draw the raw prediction only."""
+    code = _record_replay(demo_set, tmp_path / "replay.mp4")
+
+    assert code == 0
+    assert len(draw_frame_spy) == 6, "the spy did not see every drawn frame"
+    assert all(value is None for value in _smoothed_arguments(draw_frame_spy))
+
+
+def test_smooth_five_draws_a_smoothed_line_after_the_first_frame(demo_set, tmp_path, draw_frame_spy):
+    """Opting into a window brings the smoothed label back."""
+    code = _record_replay(demo_set, tmp_path / "smoothed.mp4", "--smooth", "5")
+
+    assert code == 0
+    assert len(draw_frame_spy) >= 2
+    assert all(value is not None for value in _smoothed_arguments(draw_frame_spy)[1:])
+
+
+def test_smooth_below_one_is_rejected_and_writes_nothing(demo_set, tmp_path, capsys):
+    """A window under one frame is not a window; the command must say so and stop."""
+    video = tmp_path / "should-not-exist.mp4"
+
+    with pytest.raises(SystemExit) as error:
+        _record_replay(demo_set, video, "--smooth", "0")
+
+    assert error.value.code == 2
+    assert not video.exists()
+    stderr = capsys.readouterr().err
+    assert "--smooth" in stderr
+    assert "at least 1" in stderr
