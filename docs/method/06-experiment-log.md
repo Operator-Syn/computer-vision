@@ -686,3 +686,47 @@ frames while the rebuilt split holds 447. In the recorded sample the viewer's sm
 confidence while the raw line showed 1.000. The replay deliberately cycles through the four poses, so the five
 frames the smoother averages come from different poses. The smoothed line makes sense on a live stream and not
 on this replay, and I have not changed it yet.
+
+## Phase J. Closing the core (12-14)
+
+Nothing in this phase changes a measured result. It cleans the code, fixes what the demo showed, and puts the
+figures, the records and a recording into the repository.
+
+**J1. The lint and type cleanup, with the behaviour held fixed.** Before it, `ruff` reported 103 findings and
+would have reformatted 19 files, and `basedpyright` reported 54 errors and 3 warnings. Afterwards all three
+report nothing. Because the cleanup touched the training, cross-validation and purge code that produced every
+reported number, I wrote a fixed-seed snapshot of training, cross-validation, the purge and the four
+descriptors before I started, and compared it after each group of files. The output before and after is
+byte-identical. One edit still introduced a fault that the snapshot and the tests could not see: a `zip` made
+strict in `scripts/check_training_procedure.py` raises for a function with positional-only parameters, where
+the old call silently dropped the extra default. I found it by reading, reproduced it, made the call
+non-strict with a comment, and added a test that fails under the strict form.
+
+**J2. The replay's smoothed line misled, so it is off by default.** On the real model the smoothed line read
+`bending 0.403` under a raw `bending 1.000`. The replay cycles through the four poses, so the five frames it
+averaged came from different poses and the average said nothing about any of them. `--smooth K` now sets the
+window; the default is 1, which draws no smoothed line, and the running accuracy counts raw predictions
+whatever the window. A test that makes the smoothed label always right showed the printed accuracy staying at
+the raw 4 of 16 and not 16 of 16.
+
+**J3. A run records its split.** A training run now writes `split.json` beside `run.json`: the split mode, the
+seed, the purge setting, the manifest and its SHA-256, and the frame counts. The replay refuses a model whose
+split it cannot rebuild, before it loads any weights. A run from before the record still replays, checked by
+frame count and re-scored accuracy only, which a model scored on another partition of the same size could
+pass; the record is what closes that. Mutating the writer to hash the path instead of the file contents, or to
+count one frame too many, made the new tests fail.
+
+**J4. Figures and records.** `scripts/make_figures.py` draws six figures into `docs/images/` from the saved
+records and computes nothing itself. The first draft of the recipe ranking was a bar chart on a zero-based
+axis, which drew 24 bars that looked identical; it is now a dot plot whose axis starts just below the lowest
+mean, and the axis label says where. A test that swaps two source records showed that the first version of the
+tests would have passed with the confusion matrix of the wrong method, so each figure is now tested against its
+own record. `scripts/export_records.py` copies the four small record file names from `runs/` into `results/`.
+On this machine that is 888 files and 3,585,599 bytes; a second run copies nothing. I have not committed
+`results/`.
+
+**J5. The recorded demo.** I recorded a replay of the final single-split model: 48 held-out frames at 3 frames
+per second, 960 by 540, 16 seconds, `docs/demo/replay.mp4`. It printed `played 48 held-out frames, raw accuracy
+43/48 (0.896)`. That is the accuracy of those 48 frames only; the same model scores 0.9329 on all 447 test
+frames, and the 48 are interleaved by pose, so they are a short sample and not an estimate. The weights are
+not in the repository, so the recording cannot be re-made from a clone.
