@@ -21,6 +21,7 @@ import pytest
 torch = pytest.importorskip("torch", reason="training tests need the train dependency group")
 
 from totbb.dataset import POSES, Record, Split, split, split_groups  # noqa: E402
+from totbb.demo import HeldOutError, verify_held_out  # noqa: E402
 from totbb.purge import purge_split  # noqa: E402
 from totbb.train import main, synthetic_records  # noqa: E402
 
@@ -85,6 +86,62 @@ def _write_manifest(path: Path, records: list[Record]) -> None:
             writer.writerow(
                 [str(record.path), record.participant, record.session, record.pose, record.frame_index, 0.0]
             )
+
+
+def _trained_group_run(tmp_path: Path) -> tuple[Path, Path]:
+    """Train one epoch on a group manifest, the way a recording is turned into a run.
+
+    These are the real commands, not a hand-written record: `main` writes `split.json`
+    and `run.json` beside the model, and the replay reads them back.
+    """
+    records = _group_records(tmp_path / "masks")
+    manifest = tmp_path / "manifest.csv"
+    _write_manifest(manifest, records)
+    out = tmp_path / "run"
+    code = main(
+        [
+            "--manifest",
+            str(manifest),
+            "--out",
+            str(out),
+            "--split",
+            "group",
+            "--stage1-epochs",
+            "1",
+            "--stage2-epochs",
+            "1",
+            "--device",
+            "cpu",
+            "--no-pretrained",
+            "--prefetch",
+            "0",
+        ]
+    )
+    assert code == 0
+    return out, manifest
+
+
+def test_the_replay_check_accepts_the_run_the_training_command_wrote(tmp_path):
+    """The writer and the reader agree: the record a real run leaves is accepted by the replay.
+
+    A drift in the hash or in a frame count shows up here and nowhere else, because
+    every other test has one side of the pair written by hand.
+    """
+    out, manifest = _trained_group_run(tmp_path)
+
+    _, frames = verify_held_out(out, manifest)
+
+    assert len(frames) == _read_split(out)["frames"]["test"]
+
+
+def test_the_replay_check_refuses_a_manifest_altered_after_training(tmp_path):
+    """One appended newline changes the manifest bytes, so the record no longer describes them."""
+    out, manifest = _trained_group_run(tmp_path)
+    altered = tmp_path / "altered.csv"
+    altered.write_bytes(manifest.read_bytes() + b"\n")
+
+    with pytest.raises(HeldOutError, match="manifest_sha256"):
+        verify_held_out(out, altered)
 
 
 def test_a_smoke_run_records_the_session_split_it_trained_on(tmp_path):
