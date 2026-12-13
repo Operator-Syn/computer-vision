@@ -25,16 +25,20 @@ The other options:
 - `--count 24` plays at most that many frames. The default is 24, because a demo should
   be short.
 - `--fps 3` sets the playback rate.
+- `--smooth K` averages the last K frames for the smoothed line drawn under the raw
+  prediction. The default is 1, which is no smoothing and no line. On a replay the
+  frames cycle through the poses, so I leave it off; a window of five is what I use for
+  a live stream, where consecutive frames hold one pose.
 - `--record out.mp4` writes the same frames to a video file.
 - `--no-window` draws and records without opening a window. I use it when no display is
   available, and it is how the tests run the demo.
 
 For each frame the window shows the silhouette large, the true pose, the raw predicted
-pose with its confidence, the label after smoothing over the last five frames, a green
-circle and the word RIGHT or a red circle and the word WRONG, and the running accuracy.
-The running accuracy counts raw predictions only. Smoothing exists to stop the label
-flickering; if the accuracy counted the smoothed label it would hide the single-frame
-mistakes the demo is meant to show.
+pose with its confidence, a green circle and the word RIGHT or a red circle and the
+word WRONG, and the running accuracy. With `--smooth K` it also shows the label after
+averaging the last K frames. The running accuracy counts raw predictions only.
+Smoothing exists to stop the label flickering on a live stream; if the accuracy counted
+the smoothed label it would hide the single-frame mistakes the demo is meant to show.
 
 ## What the honesty check protects against
 
@@ -81,7 +85,7 @@ I ran the replay on the final single-split model. The held-out check accepted it
 60-frame video. I then pointed the same command at a model from one cross-validation fold: it exited with
 status 1, said that the run was scored on 822 frames while the rebuilt split holds 447, and wrote no video.
 
-One thing in the drawn frame misleads. The replay cycles through the four poses so a short recording shows all of
-them, so the five frames the smoother averages belong to different poses, and the smoothed confidence reads low
-while the raw prediction is certain. Smoothing is meant for a live stream. Until I change it, read the raw line
-and the running accuracy, which is computed from raw predictions only.
+Smoothing is off in a replay, and the ordering is the reason. The replay cycles through the four poses so a short
+recording shows all of them, so the frames a window would average belong to different poses, and a smoothed
+confidence over them would read low while the raw prediction is certain. Smoothing is meant for a live stream,
+where consecutive frames hold one pose, so it is a choice I make with `--smooth K` rather than a default.

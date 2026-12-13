@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import shutil
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -19,6 +21,7 @@ import pytest
 
 torch = pytest.importorskip("torch", reason="demo tests need the train dependency group")
 
+import totbb.demo as demo_module  # noqa: E402
 from totbb.dataset import POSES, Record, split_groups  # noqa: E402
 from totbb.demo import (  # noqa: E402
     CORRECT_COLOR,
@@ -30,7 +33,7 @@ from totbb.demo import (  # noqa: E402
     order_frames,
     rebuild_test_frames,
 )
-from totbb.predict import Prediction  # noqa: E402
+from totbb.predict import Prediction, load_model, predict  # noqa: E402
 from totbb.train import fine_tune, synthetic_records  # noqa: E402
 
 GROUPS_PER_POSE = 10
@@ -270,3 +273,162 @@ def test_the_drawn_accuracy_is_visible(demo_set):
     high = draw_frame(_mask(), "standing", Prediction("standing", 0.9, (0.9, 0.05, 0.03, 0.02)), True, 0.75)
 
     assert not np.array_equal(low, high)
+
+
+def _caption_band() -> tuple[slice, slice]:
+    """The rows and columns the module's caption is allowed to touch."""
+    (width, height), gap = cv2.getTextSize(
+        demo_module.SMOOTHED_CAPTION,
+        cv2.FONT_HERSHEY_SIMPLEX,
+        demo_module.CAPTION_SCALE,
+        demo_module.CAPTION_THICKNESS,
+    )
+    rows = slice(demo_module.CAPTION_BASELINE - height - 2, demo_module.CAPTION_BASELINE + gap + 2)
+    return rows, slice(demo_module.TEXT_LEFT - 2, demo_module.TEXT_LEFT + width + 2)
+
+
+def test_the_caption_drops_the_smoothing_clause_when_smoothing_is_off():
+    """With no smoothing drawn, the caption must not describe smoothing as done."""
+    mask = _mask()
+    raw = Prediction("standing", 0.9, (0.9, 0.05, 0.03, 0.02))
+    smoothed = Prediction("lying", 0.4, (0.1, 0.1, 0.4, 0.4))
+
+    with_smoothing = draw_frame(mask, "standing", raw, True, 1.0, smoothed)
+    without = draw_frame(mask, "standing", raw, True, 1.0, None)
+
+    rows, columns = _caption_band()
+    assert not np.array_equal(with_smoothing[rows, columns], without[rows, columns])
+
+    expected = without.copy()
+    expected[rows, columns] = demo_module.BACKDROP
+    cv2.putText(
+        expected,
+        demo_module.RAW_CAPTION,
+        (demo_module.TEXT_LEFT, demo_module.CAPTION_BASELINE),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        demo_module.CAPTION_SCALE,
+        demo_module.MUTED_COLOUR,
+        demo_module.CAPTION_THICKNESS,
+    )
+    assert np.array_equal(without, expected)
+
+
+def _record_replay(demo_set: DemoSet, video: Path, *extra: str) -> int:
+    return main(
+        [
+            "replay",
+            "--run-dir",
+            str(demo_set.honest_run),
+            "--manifest",
+            str(demo_set.manifest),
+            "--count",
+            "6",
+            "--fps",
+            "5",
+            "--no-window",
+            "--record",
+            str(video),
+            *extra,
+        ]
+    )
+
+
+@pytest.fixture()
+def draw_frame_spy(monkeypatch: pytest.MonkeyPatch) -> list[tuple[tuple[Any, ...], dict[str, Any]]]:
+    """Record every `draw_frame` call while still drawing the real frame."""
+    calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+    real_draw_frame = demo_module.draw_frame
+
+    def spy(*args: Any, **kwargs: Any) -> np.ndarray:
+        calls.append((args, kwargs))
+        return real_draw_frame(*args, **kwargs)
+
+    monkeypatch.setattr(demo_module, "draw_frame", spy)
+    return calls
+
+
+def _smoothed_arguments(calls: list[tuple[tuple[Any, ...], dict[str, Any]]]) -> list[Prediction | None]:
+    """Read the `smoothed` argument of each call, whichever way it was passed."""
+    smoothed: list[Prediction | None] = []
+    for args, kwargs in calls:
+        value = kwargs["smoothed"] if "smoothed" in kwargs else args[5]
+        smoothed.append(value)
+    return smoothed
+
+
+def test_the_replay_draws_no_smoothed_line_by_default(demo_set, tmp_path, draw_frame_spy):
+    """The replay cycles poses, so the default must draw the raw prediction only."""
+    code = _record_replay(demo_set, tmp_path / "replay.mp4")
+
+    assert code == 0
+    assert len(draw_frame_spy) == 6, "the spy did not see every drawn frame"
+    assert all(value is None for value in _smoothed_arguments(draw_frame_spy))
+
+
+def test_smooth_five_draws_a_smoothed_line_after_the_first_frame(demo_set, tmp_path, draw_frame_spy):
+    """Opting into a window brings the smoothed label back."""
+    code = _record_replay(demo_set, tmp_path / "smoothed.mp4", "--smooth", "5")
+
+    assert code == 0
+    assert len(draw_frame_spy) >= 2
+    assert all(value is not None for value in _smoothed_arguments(draw_frame_spy)[1:])
+
+
+def test_smooth_below_one_is_rejected_and_writes_nothing(demo_set, tmp_path, capsys):
+    """A window under one frame is not a window; the command must say so and stop."""
+    video = tmp_path / "should-not-exist.mp4"
+
+    with pytest.raises(SystemExit) as error:
+        _record_replay(demo_set, video, "--smooth", "0")
+
+    assert error.value.code == 2
+    assert not video.exists()
+    stderr = capsys.readouterr().err
+    assert "--smooth" in stderr
+    assert "at least 1" in stderr
+
+
+ACCURACY_LINE = re.compile(r"played (\d+) held-out frames, raw accuracy (\d+)/(\d+) \(([\d.]+)\)")
+
+
+def test_the_printed_running_accuracy_counts_raw_predictions(demo_set, tmp_path, capsys, monkeypatch):
+    """--smooth 5 draws window labels; the printed number must still count the raw ones."""
+    model = load_model(demo_set.honest_run)
+    frames = order_frames(rebuild_test_frames(demo_set.manifest))
+    count = len(frames)
+    raws = [predict(model, demo_module._read_mask(record.path)) for record in frames]
+    raw_correct = sum(int(raw.pose == record.pose) for raw, record in zip(raws, frames, strict=True))
+    assert raw_correct < count, "the raw labels are all correct, so a smoothed count would print the same number"
+
+    # A smoother that labels every frame with the true pose. If the printed count
+    # took its label, the accuracy would read N/N; only the raw count can give less.
+    truthful = iter(Prediction(record.pose, 0.99, (0.25, 0.25, 0.25, 0.25)) for record in frames)
+
+    def always_right(_self: object, _probabilities: object) -> Prediction:
+        return next(truthful)
+
+    monkeypatch.setattr(demo_module.Smoother, "update", always_right)
+    code = main(
+        [
+            "replay",
+            "--run-dir",
+            str(demo_set.honest_run),
+            "--manifest",
+            str(demo_set.manifest),
+            "--count",
+            str(count),
+            "--smooth",
+            "5",
+            "--no-window",
+            "--record",
+            str(tmp_path / "raw-accuracy.mp4"),
+        ]
+    )
+
+    assert code == 0
+    printed = capsys.readouterr().out
+    match = ACCURACY_LINE.search(printed)
+    assert match is not None, printed
+    assert int(match.group(1)) == count
+    assert int(match.group(3)) == count
+    assert int(match.group(2)) == raw_correct
