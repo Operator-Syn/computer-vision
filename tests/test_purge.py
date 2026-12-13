@@ -219,8 +219,10 @@ def test_report_summary_is_json_serialisable_and_counts_match(tmp_path):
     assert isinstance(report, PurgeReport)
     assert json.loads(json.dumps(summary)) == summary
     assert summary["drop"] == "heldout"
-    assert summary["before"]["test"] == len(split.test)
-    assert summary["after"]["test"] == len(purged.test)
+    before, after = summary["before"], summary["after"]
+    assert isinstance(before, dict) and isinstance(after, dict)
+    assert before["test"] == len(split.test)
+    assert after["test"] == len(purged.test)
 
 
 def test_iou_exactly_at_threshold_is_purged(tmp_path):
@@ -340,6 +342,7 @@ def test_the_module_docstring_states_the_actual_difference_between_grouping_and_
     import totbb.purge as purge_module
 
     doc = purge_module.__doc__
+    assert doc is not None
     assert "same thing in both places" not in doc
     assert "float32" in doc and "float64" in doc and "exactly the threshold" in doc
 
