@@ -7,9 +7,12 @@ re-scores the network on every one of those frames, and compares the result with
 run record. A model from another partition fails that comparison and nothing is shown.
 
 For a frame it draws the silhouette, the true pose, the raw prediction and its
-confidence, the smoothed label over the last few frames, a green or red mark, and the
-running accuracy of the raw predictions. The accuracy is never computed from the
-smoothed label, because smoothing would hide exactly the errors the demo is for.
+confidence, a green or red mark, and the running accuracy of the raw predictions.
+Smoothing is off by default, because a replay steps through the poses in turn and the
+frames a window would average come from different poses. `--smooth K` turns it on for
+a live stream, where consecutive frames hold one pose; the smoothed label is then
+drawn under the raw one. The accuracy is never computed from the smoothed label,
+because smoothing would hide exactly the errors the demo is for.
 
 Run it as `python -m totbb.demo replay --run-dir <dir> --manifest <csv>`.
 """
@@ -53,7 +56,6 @@ DEFAULT_MANIFEST = "captures/manifest.csv"
 
 # Fixed, so two replays of one run show the same frames in the same order.
 ORDER_SEED = 0
-SMOOTHING_WINDOW = 5
 
 # A re-score on another device can flip a frame whose logits are nearly tied. Two
 # frames on a test set of a few hundred is well inside that noise; a model scored on
@@ -307,7 +309,9 @@ def _play(
 ) -> tuple[int, int]:
     """Draw, show and record the frames; return (correct, seen) for the raw labels."""
     writer = _open_writer(Path(args.record), args.fps) if args.record else None
-    smoother = Smoother(window=SMOOTHING_WINDOW)
+    # A window of one frame is no smoothing at all, and drawing its line would only
+    # repeat the raw prediction.
+    smoother = Smoother(window=args.smooth) if args.smooth > 1 else None
     correct = 0
     seen = 0
     paused = False
@@ -315,7 +319,7 @@ def _play(
         for record in frames:
             mask = _read_mask(record.path)
             prediction = predict(model, mask)
-            smoothed = smoother.update(prediction.probabilities)
+            smoothed = smoother.update(prediction.probabilities) if smoother is not None else None
             seen += 1
             is_correct = prediction.pose == record.pose
             correct += int(is_correct)
@@ -360,6 +364,13 @@ def _parser() -> argparse.ArgumentParser:
     replay.add_argument("--manifest", default=DEFAULT_MANIFEST, help="capture manifest of the run's frames")
     replay.add_argument("--count", type=int, default=DEFAULT_COUNT, help="frames to play")
     replay.add_argument("--fps", type=float, default=DEFAULT_FPS, help="playback speed")
+    replay.add_argument(
+        "--smooth",
+        type=int,
+        default=1,
+        metavar="K",
+        help="average the last K frames for the smoothed label; 1, the default, draws no smoothed label",
+    )
     replay.add_argument("--record", default=None, help="write the frames to this MP4 file")
     replay.add_argument(
         "--no-window",
@@ -377,6 +388,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"--count must be at least 1, got {args.count}")
     if args.fps <= 0:
         parser.error(f"--fps must be above zero, got {args.fps}")
+    if args.smooth < 1:
+        parser.error(f"--smooth must be at least 1, got {args.smooth}")
 
     # One frame at a time, on two threads: the demo shares a machine with training
     # and never needs a GPU.
