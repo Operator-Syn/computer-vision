@@ -8,10 +8,10 @@
 # Run from anywhere; it changes into the repository root. It uses the GPU
 # environment (.venv-gpu, see docs/method/04-pipeline.md), takes roughly 7 minutes per
 # configuration (about 3 with the cached input pipeline), and writes one directory per
-# configuration under runs/ plus runs/cv-summary.txt. JOBS=2 runs two configurations at
+# configuration under runs/regularisation-sweep/ plus summary.txt. JOBS=2 runs two configurations at
 # once; see the settings below. Start it in the background:
 #
-#     nohup scripts/cv_sweep.sh > runs/cv-sweep.log 2>&1 &
+#     mkdir -p runs/regularisation-sweep/logs && nohup scripts/cv_sweep.sh > runs/regularisation-sweep/logs/run.log 2>&1 &
 #
 # A killed sweep is resumed by running it again. Every configuration is called
 # with --resume, which reuses a finished (fold, seed) run only when its fingerprint
@@ -31,10 +31,10 @@ cd "$(dirname "$0")/.."
 # RUNS and CV_EXTRA exist so the scheduling can be tested on a scratch directory with a tiny
 # recipe (for example CV_EXTRA="--stage1-epochs 1 --stage2-epochs 1"); leave them unset.
 JOBS=${JOBS:-1}
-RUNS=${RUNS:-runs}
+RUNS=${RUNS:-runs/regularisation-sweep}
 CV_EXTRA=${CV_EXTRA:-}
 MIN_FREE_MB=${MIN_FREE_MB:-2500}
-mkdir -p "$RUNS"
+mkdir -p "$RUNS/logs"
 
 free_mb() { awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo; }
 
@@ -52,7 +52,7 @@ run() {
     echo "=== $name: $*"
     PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.crossval \
         --manifest captures/manifest.csv --k 5 --seeds 0 --device cuda \
-        --out "$RUNS/cv-$name" --resume $CV_EXTRA "$@" >> "$RUNS/cv-$name.log" 2>&1
+        --out "$RUNS/cv-$name" --resume $CV_EXTRA "$@" >> "$RUNS/logs/cv-$name.log" 2>&1
     echo "    exit $? ($name)"
 }
 
@@ -73,7 +73,7 @@ launch combined --purge 0.85 --stage2-epochs 20 --stage2-schedule cosine \
 
 wait  # every launched configuration, before the summary reads their results
 
-PYTHONPATH=src RUNS="$RUNS" .venv-gpu/bin/python - <<'PY' | tee "$RUNS/cv-summary.txt"
+PYTHONPATH=src RUNS="$RUNS" .venv-gpu/bin/python - <<'PY' | tee "$RUNS/summary.txt"
 import json
 import os
 from pathlib import Path
