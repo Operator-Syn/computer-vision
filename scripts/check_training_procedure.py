@@ -181,6 +181,55 @@ def check_test_scored_once(repo: Path) -> None:
     record("MISSING", "test scored once", "no test_loader evaluation found to inspect")
 
 
+def check_runs_layout(repo: Path) -> None:
+    """`runs/` must hold only experiment folders, with every result one level inside one.
+
+    A result directory sitting directly in `runs/`, or a loose file there, is the flat layout this
+    check exists to catch. The folder is gitignored, so git cannot report it: only a check can.
+    """
+    runs = repo / "runs"
+    if not runs.is_dir():
+        record("UNKNOWN", "runs layout", "no runs/ folder to inspect")
+        return
+    stray = []
+    for entry in sorted(runs.iterdir()):
+        if entry.name.startswith("."):
+            continue
+        if not entry.is_file() and not entry.is_dir():
+            continue
+        if entry.is_file():
+            stray.append(f"{entry.name} (a file at the top level)")
+        elif any((entry / marker).exists() for marker in ("cv.json", "run.json", "model.pt")):
+            stray.append(f"{entry.name} (a result written straight into runs/)")
+    if stray:
+        shown = ", ".join(stray[:4]) + (f" and {len(stray) - 4} more" if len(stray) > 4 else "")
+        record("MISSING", "runs layout", f"{len(stray)} stray entries: {shown}")
+    else:
+        folders = sum(1 for e in runs.iterdir() if e.is_dir() and not e.name.startswith("."))
+        record("PASS", "runs layout", f"{folders} experiment folders, nothing loose at the top level")
+
+
+def check_layout_is_enforced(repo: Path) -> None:
+    """The layout must be refused in code, not only defaulted in scripts.
+
+    A script default that points at the right folder does not stop `--out runs/x` from recreating
+    the flat layout. This looks for a layout module that raises, and for the two entry points that
+    accept an output path calling it.
+    """
+    layout = list(repo.glob("src/*/layout.py"))
+    if not layout or "class LayoutError" not in layout[0].read_text():
+        record("MISSING", "layout enforced in code", "no src/<package>/layout.py defining LayoutError")
+        return
+    callers = [
+        p.name for p in repo.glob("src/*/*.py")
+        if p.name != "layout.py" and "require_experiment_folder(" in p.read_text()
+    ]
+    if len(callers) >= 2:
+        record("PASS", "layout enforced in code", f"refused in {', '.join(sorted(callers))}")
+    else:
+        record("MISSING", "layout enforced in code", f"only {callers or 'no module'} calls the guard")
+
+
 def check_determinism(repo: Path) -> None:
     """Seed set, deterministic kernels requested, pipeline built per run."""
     text = "\n".join(p.read_text() for p in repo.glob("src/*/*.py"))
@@ -222,6 +271,8 @@ def main(argv: list[str] | None = None) -> int:
     check_baseline(repo)
     check_test_scored_once(repo)
     check_determinism(repo)
+    check_runs_layout(repo)
+    check_layout_is_enforced(repo)
 
     failed = [r for r in results if r[0] != "PASS"]
     if args.json:
