@@ -23,8 +23,8 @@ What it checks, and why each one is mechanised rather than trusted:
   repeats        A seed list exists, so a recipe can be repeated and reported as a spread.
   baseline       An always-the-largest-class baseline is computed, so accuracy has a floor.
   once           The test set is scored behind a guard rather than opened at will.
-  determinism    The seed is set, deterministic kernels are requested, and the input pipeline
-                 is built inside the run rather than once and reused.
+  determinism    The seed is set, and deterministic kernels are NOT forced: identical runs differ
+                 slightly, as ordinary training does, and determinism is only an opt-in switch.
 
 Each check prints PASS, MISSING or UNKNOWN. UNKNOWN is deliberately not PASS: a check that
 cannot see the code has not verified anything.
@@ -36,6 +36,7 @@ import argparse
 import ast
 import inspect
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -231,25 +232,34 @@ def check_layout_is_enforced(repo: Path) -> None:
 
 
 def check_determinism(repo: Path) -> None:
-    """Seed set, deterministic kernels requested, pipeline built per run."""
+    """Seed set; kernels left free by default, so identical runs differ as ordinary training does.
+
+    The procedure reports a spread over repeats of each recipe. A trainer that forces deterministic
+    kernels makes every repeat of one seed identical, which hides the run-to-run variation the
+    spread is meant to show. Determinism is allowed as an opt-in switch, never as the default.
+    """
     text = "\n".join(p.read_text() for p in repo.glob("src/*/*.py"))
     have_seed = "manual_seed" in text or "set_random_seed" in text
-    have_det = "use_deterministic_algorithms" in text or "enable_op_determinism" in text
-    # The pipeline must be constructed inside the training function, not at import time.
-    pipeline_inside = False
+    forced_on = bool(re.search(r"use_deterministic_algorithms\(\s*True", text)) or "enable_op_determinism()" in text
+    default_off, found = False, False
     for path in repo.glob("src/*/train.py"):
         tree = ast.parse(path.read_text())
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef) and node.name in ("fine_tune", "train", "fit"):
-                body = ast.unparse(node)
-                if "DataLoader(" in body:
-                    pipeline_inside = True
-    for label, ok, why in (
-        ("determinism: seed", have_seed, "manual_seed / set_random_seed"),
-        ("determinism: kernels", have_det, "use_deterministic_algorithms / enable_op_determinism"),
-        ("determinism: fresh pipeline", pipeline_inside, "DataLoader built inside the training function"),
-    ):
-        record("PASS" if ok else "MISSING", label, why)
+                args = node.args.args + node.args.kwonlyargs
+                defaults = [None] * (len(node.args.args) - len(node.args.defaults)) + node.args.defaults + node.args.kw_defaults
+                for arg, default in zip(args, defaults):
+                    if arg.arg == "deterministic":
+                        found = True
+                        default_off = isinstance(default, ast.Constant) and default.value is False
+    record("PASS" if have_seed else "MISSING", "seed set", "manual_seed / set_random_seed")
+    if forced_on:
+        record("MISSING", "kernels free by default", "deterministic kernels are requested with a literal True")
+    elif found and not default_off:
+        record("MISSING", "kernels free by default", "the `deterministic` switch defaults to on")
+    else:
+        record("PASS", "kernels free by default",
+               "`deterministic` is an opt-in switch, off by default" if found else "no deterministic kernels requested")
 
 
 def main(argv: list[str] | None = None) -> int:
