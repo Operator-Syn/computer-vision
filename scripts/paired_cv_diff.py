@@ -32,6 +32,7 @@ import statistics
 import sys
 from fnmatch import fnmatch
 from pathlib import Path
+from typing import Any
 
 # Two-sided 95% critical values of Student's t by degrees of freedom (n_folds - 1).
 T95 = {2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228}
@@ -46,7 +47,7 @@ def per_fold(path: Path, key: str) -> list[float]:
     return [sum(values) / len(values) for _, values in sorted(by_fold.items())]
 
 
-def compare(results: dict[str, list[float]], baseline: str) -> list[dict[str, object]]:
+def compare(results: dict[str, list[float]], baseline: str) -> list[dict[str, Any]]:
     """Paired difference of every configuration from `baseline`.
 
     Args:
@@ -68,13 +69,13 @@ def compare(results: dict[str, list[float]], baseline: str) -> list[dict[str, ob
     n = len(base)
     if n < 3 or n - 1 not in T95:
         raise ValueError(f"need between 3 and {max(T95) + 1} folds, got {n}")
-    rows = []
+    rows: list[dict[str, Any]] = []
     for name, scores in results.items():
         if name == baseline:
             continue
         if len(scores) != n:
             raise ValueError(f"{name} has {len(scores)} folds, the baseline has {n}")
-        diffs = [a - b for a, b in zip(scores, base)]
+        diffs = [a - b for a, b in zip(scores, base, strict=True)]
         mean = statistics.mean(diffs)
         sd = statistics.stdev(diffs)
         se = sd / math.sqrt(n)
@@ -93,7 +94,7 @@ def compare(results: dict[str, list[float]], baseline: str) -> list[dict[str, ob
                 "diffs": diffs,
             }
         )
-    return sorted(rows, key=lambda row: -row["mean"])  # type: ignore[operator]
+    return sorted(rows, key=lambda row: -row["mean"])
 
 
 def main(argv: list[str]) -> int:
