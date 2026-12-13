@@ -2,7 +2,7 @@
 
 This step gets the raw silhouette images onto disk.
 In: a download of the public corpus "Silhouettes for Human Posture Recognition" (a free account or a Kaggle token is needed).
-Out: 4,800 Joint Photographic Experts Group (JPEG) files under `data/silhouettes/<class>/`, which [data-cleaning.md](data-cleaning.md) turns into masks.
+Out: 4,800 Joint Photographic Experts Group (JPEG) files under `data/silhouettes/<class>/`, which [data-cleaning.md](03-data-cleaning.md) turns into masks.
 
 ## Why public data
 
@@ -65,12 +65,12 @@ CAUCAFall still occupies about 7.8 GB (zip) plus 7.9 GB (extracted) under `data/
 
 ## Provenance caveat
 
-The IEEE DataPort record is the citable source. Where the underlying images originally came from is not established here. The Kaggle mirror's acknowledgement was noted during the search and was not independently verified. The corpus has no subject or session metadata, so the held-out axis later is a near-duplicate group and not a person (see [data-cleaning.md](data-cleaning.md)).
+The IEEE DataPort record is the citable source. Where the underlying images originally came from is not established here. The Kaggle mirror's acknowledgement was noted during the search and was not independently verified. The corpus has no subject or session metadata, so the held-out axis later is a near-duplicate group and not a person (see [data-cleaning.md](03-data-cleaning.md)).
 
 ## How to reproduce
 
 1. Obtain the corpus from IEEE DataPort or the Kaggle mirror.
 2. Place it as `data/silhouettes/<class>/*.jpg`, with the four class directories named above.
-3. Run the ingestion in [data-cleaning.md](data-cleaning.md).
+3. Run the ingestion in [data-cleaning.md](03-data-cleaning.md).
 
 `data/`, `captures/` and `runs/` are gitignored (see `.gitignore`), so the repository holds the code that rebuilds the data, not the data. The corpus is cited by DOI and not vendored. `.gitignore` also ignores every `*.png` and `*.jpg` outside `docs/`.
