@@ -60,7 +60,7 @@ experiment.
 ## 2. Training progress
 
 The full method — data path, split arithmetic, both stages, augmentation, and which
-choice came from which source — is in [`training-process.md`](training-process.md).
+choice came from which source — is in [`training-process.md`](../method/training-process.md).
 This section reports what those runs produced.
 
 **Recipe, ported and justified.** Stage 1 trains only a new head with the backbone
