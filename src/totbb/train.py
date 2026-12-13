@@ -991,7 +991,7 @@ def main(argv: list[str] | None = None) -> int:
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description="Two-stage fine-tuning for silhouette pose classification.")
     parser.add_argument("--manifest", default="captures/manifest.csv", help="capture manifest")
-    parser.add_argument("--out", default="runs/train", help="run directory")
+    parser.add_argument("--out", default="runs/single-split/train", help="run directory")
     parser.add_argument("--seed", type=int, default=0, help="seed for split and training")
     parser.add_argument("--unfreeze-blocks", type=int, default=DEFAULT_UNFREEZE_BLOCKS)
     parser.add_argument("--stage1-epochs", type=int, default=STAGE1_EPOCHS)
