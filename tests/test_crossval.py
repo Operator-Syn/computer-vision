@@ -531,6 +531,22 @@ def test_recipe_parser_exposes_the_optimizer_axis():
     assert vars(parser.parse_args([])) == {}, "every recipe flag stays optional"
 
 
+def test_recipe_parser_turns_a_bool_into_a_no_flag():
+    """`augment: bool = True` must be switchable off, not only on.
+
+    `type=bool` would parse every string, including "false", as True, so an
+    augmentation-ablation row would silently run with augmentation on.
+    """
+    from totbb.crossval import _recipe_parser
+    from totbb.train import fine_tune
+
+    parser = _recipe_parser(
+        fine_tune, {"train_records", "val_records", "test_records", "out_dir"}
+    )
+    assert vars(parser.parse_args(["--no-augment"])) == {"augment": False}
+    assert vars(parser.parse_args(["--augment"])) == {"augment": True}
+
+
 # --- reviewer findings F1, F2, F6, F7, F8, F10, F11 ---------------------------------
 
 
