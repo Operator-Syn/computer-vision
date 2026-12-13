@@ -1,28 +1,31 @@
 # CSC173 Deep Computer Vision Project Progress Report
 **Student:** John-Ronan Beira, 2023-0638  
-**Date:** 2026-12-13  
+**Date:** 2026-12-14  
 **Repository:** https://github.com/Operator-Syn/computer-vision
 
 ## Current status
 
-**What this report rests on, and what changed after I first wrote it.** Every accuracy in section 2
-comes from runs I made with the GPU kernels pinned deterministic, so each seed repeated exactly. That is
+**What this report rests on, and what changed after I first wrote it.** Every accuracy in section 2 above
+"The rerun" comes from runs I made with the GPU kernels pinned deterministic, so each seed repeated exactly. That is
 not how the procedure I am following behaves: its runs differ from one to the next, and the spread is the
 result. I changed the trainer so the kernels are free by default (three repeats of one recipe and one seed
 then scored 0.9060, 0.9239 and 0.9239), and when I restarted the experiments I deleted every earlier run
 record, 210 runs. The tables below therefore stand as the earlier measurement, with no raw files behind
-them, and a rerun will land near them and not on them. The recipe search is being rerun from scratch,
-24 recipes on three seeds each with the kernels free (section 2, "The rerun"). It has produced no result
-yet, so until it finishes treat every recipe comparison in this report as provisional, and the inherited
-recipe's score as the headline.
+them, and a rerun will land near them and not on them. I have since rerun the recipe search from
+scratch, 24 recipes on three seeds each with the kernels free, and confirmed its leaders on seeds the
+search never used (section 2, "The rerun"). Those results replace the earlier recipe comparisons as the
+evidence for which recipe to use, and the earlier tables stay as a record of the first measurement. The
+comparison the project is named for, the four hand-crafted descriptors against the network, and the
+adaptation sweep are in section 2, "Baseline and adaptation".
 
 | Milestone | Status | Notes |
 |-----------|--------|-------|
-| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit, mask-safe augmentation, near-twin purge, group 5-fold, resumable sweeps and a cached input pipeline, an enforced `runs/` layout; 285 passing tests |
+| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit, mask-safe augmentation, near-twin purge, group 5-fold, resumable sweeps and a cached input pipeline, an enforced `runs/` layout; 350 passing tests |
 | Dataset Preparation | Complete | 4,800 public frames ingested, grouped and split |
 | Initial Training | Complete | Four GPU seeds and one CPU run on the single split: 0.909 mean, sd 0.011. Made with pinned kernels; the run records have since been deleted |
-| Baseline Evaluation | Not started | The four hand-crafted descriptors have no numbers yet; the comparison the project is named for is still to do |
-| Model Fine-tuning | In progress | Eight recipes compared on five folds, one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own. Later grids varied the unfreeze depth, the optimiser and the stage-2 rate for the first time. Both grids point at one cause: the inherited stage-2 rate of 7e-5 is too low. Adam at 1e-4 gains 0.68 points and Adafactor at 1e-2 gains 1.11, each on all five folds, while the recipes left at 7e-5 do not move. All three were selected on test folds. On fresh seeds neither recipe candidate survives: Adafactor falls from +1.11 to +0.80 points and Adam from +0.68 to +0.87, and both intervals include zero, so the direction holds but the size is unestablished. On augmentation, halving the dose gains 0.49 points on all five folds while switching it off is not distinguishable from leaving it on, so its benefit on this data is unestablished rather than assumed. The half dose also failed to hold on fresh seeds (+0.59 points, interval -0.75 to +1.94). Three candidates found on the test folds, three that kept their sign and none that cleared zero, so the inherited recipe stays the headline. All of this was measured with pinned kernels, one factor at a time. It is being rerun with the kernels free, crossing the factors, on three seeds each; no new result yet |
+| Baseline Evaluation | Complete | The four hand-crafted descriptors, scored once on the same five group folds and the same purge as the network: raw pixel IoU 0.8880, centroid-aligned IoU 0.8891, turning-angle DTW 0.7119, Hu moments 0.5249. The network is ahead of every one on all five folds (section 2, "Baseline and adaptation") |
+| Model Fine-tuning | Complete | The rerun crossed epochs, unfreeze depth, optimiser and augmentation dose over 24 recipes on three seeds with the kernels free. Twenty stage-2 epochs and eight open blocks lead; on seeds 3 and 4, which the search never used, the leading recipe scored 0.9364 against 0.9180 for the inherited recipe, ahead on all five folds (+1.85 points, interval +1.24 to +2.45). The optimiser and the augmentation dose do not separate. The earlier one-factor-at-a-time comparisons are kept below as the first measurement |
+| Adaptation sweep | Complete | Fine-tuning on N frames from the 527-frame pool, N from 0 to 527, scored once on the 447 test frames. Adapting the usual way (rate 1e-4, eight blocks) lowers accuracy at every N; adapting gently stays within 0.7 points of the unadapted model, which is inside what this test half can resolve. The descriptors barely move (section 2, "Baseline and adaptation") |
 
 ## 1. Dataset progress
 
@@ -232,16 +235,173 @@ one looking good by chance is expected at 95%.
 
 The reported metrics for this task are accuracy, macro-F1 and per-class recall, with a confusion matrix. Mean average precision does not apply: the model performs single-label classification on one silhouette, not object detection.
 
-### The rerun (in progress)
+### The rerun
 
-I am rerunning the recipe search because the first one changed one factor at a time, ran on pinned
-kernels, and has no raw records left. The new grid, `scripts/cv_crossed_grid.sh`, crosses four factors:
-stage-2 epochs (10 or 20), unfreeze depth (4 or 8), optimiser with its stage-2 rate (Adam at 7e-5, Adam at
+I reran the recipe search because the first one changed one factor at a time, ran on pinned kernels, and
+has no raw records left. The new grid, `scripts/cv_crossed_grid.sh`, crosses four factors: stage-2
+epochs (10 or 20), unfreeze depth (4 or 8 blocks), optimiser with its stage-2 rate (Adam at 7e-5, Adam at
 1e-4, Adafactor at 1e-2) and augmentation dose (default or half). That is 24 recipes, each on the same
-five group folds and on seeds 0, 1 and 2 with the kernels free, 360 runs, compared per fold with the
-inherited recipe. It was launched from commit `0a790fc` and writes to `runs/crossed-grid/`. The leaders and
-the inherited recipe will then be repeated on fresh seeds before I believe any of them. No result from it
-is in this report.
+five group folds and on seeds 0, 1 and 2 with the kernels free: 15 runs per recipe, 360 runs, all of
+which finished. It was launched from commit `0a790fc` and writes to `runs/crossed-grid/`. The table is a
+snapshot of the finished grid, ranked by mean test accuracy over the 15 runs; "vs inherited" is the
+difference from the inherited recipe in points.
+
+| Rank | Stage-2 epochs | Blocks open | Optimiser and rate | Dose | Mean accuracy | Sd over runs | vs inherited |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 20 | 8 | Adam 1e-4 | full | 0.9350 | 0.0059 | +2.03 |
+| 2 | 20 | 8 | Adafactor 1e-2 | half | 0.9335 | 0.0055 | +1.88 |
+| 3 | 20 | 8 | Adam 7e-5 | full | 0.9327 | 0.0084 | +1.80 |
+| 4 | 20 | 8 | Adafactor 1e-2 | full | 0.9318 | 0.0049 | +1.71 |
+| 5 | 20 | 8 | Adam 1e-4 | half | 0.9306 | 0.0119 | +1.59 |
+| 6 | 20 | 4 | Adafactor 1e-2 | half | 0.9304 | 0.0031 | +1.57 |
+| 7 | 20 | 4 | Adafactor 1e-2 | full | 0.9301 | 0.0044 | +1.54 |
+| 8 | 20 | 8 | Adam 7e-5 | half | 0.9300 | 0.0086 | +1.53 |
+| 9 | 10 | 8 | Adafactor 1e-2 | half | 0.9296 | 0.0046 | +1.49 |
+| 10 | 20 | 4 | Adam 1e-4 | full | 0.9293 | 0.0085 | +1.46 |
+| 11 | 20 | 4 | Adam 1e-4 | half | 0.9274 | 0.0089 | +1.27 |
+| 12 | 20 | 4 | Adam 7e-5 | full | 0.9271 | 0.0104 | +1.24 |
+| 13 | 10 | 8 | Adam 1e-4 | full | 0.9270 | 0.0090 | +1.23 |
+| 14 | 10 | 8 | Adam 1e-4 | half | 0.9264 | 0.0120 | +1.17 |
+| 15 | 10 | 8 | Adam 7e-5 | half | 0.9258 | 0.0109 | +1.12 |
+| 16 | 20 | 4 | Adam 7e-5 | half | 0.9257 | 0.0101 | +1.11 |
+| 17 | 10 | 4 | Adam 1e-4 | half | 0.9246 | 0.0110 | +0.99 |
+| 18 | 10 | 8 | Adam 7e-5 | full | 0.9243 | 0.0101 | +0.96 |
+| 19 | 10 | 4 | Adafactor 1e-2 | full | 0.9240 | 0.0044 | +0.93 |
+| 20 | 10 | 8 | Adafactor 1e-2 | full | 0.9233 | 0.0094 | +0.86 |
+| 21 | 10 | 4 | Adam 1e-4 | full | 0.9225 | 0.0106 | +0.78 |
+| 22 | 10 | 4 | Adafactor 1e-2 | half | 0.9224 | 0.0051 | +0.78 |
+| 23 | 10 | 4 | Adam 7e-5 | half | 0.9199 | 0.0100 | +0.53 |
+| 24 | 10 | 4 | Adam 7e-5 | full | 0.9147 | 0.0129 | anchor |
+
+Three things hold across the table. Twenty epochs beat ten in all 12 matched pairs (mean +0.66 points,
+from +0.28 to +1.24), and eight open blocks beat four in 11 of 12 (+0.43 on average). The optimiser and
+the dose barely separate: the mean over the eight recipes of each optimiser is 92.81 for Adafactor, 92.78
+for Adam at 1e-4 and 92.50 for Adam at 7e-5, and 92.68 for the full dose against 92.72 for the half dose.
+And the whole table spans 2.03 points, with the top eight within 0.50 of each other, so their order is not
+something I would defend.
+
+**What the table cannot say.** I ranked the recipes on the same test folds I am quoting, so the leader is
+the best of 24 noisy draws and its number is biased upward. The confirmation below is what answers that.
+
+**Confirmation on fresh seeds.** I repeated the inherited recipe and three of the leading arms on seeds 3
+and 4, which the grid never used (40 runs, `scripts/cv_confirm_crossed.sh`), and compared each arm with the
+inherited recipe fold by fold.
+
+| Arm | Mean accuracy | Gain over the inherited recipe | 95% interval | Folds ahead |
+| --- | --- | --- | --- | --- |
+| Inherited recipe (10 epochs, 4 blocks, Adam 7e-5, full dose) | 0.9180 | anchor | | |
+| 20 epochs, 8 blocks, Adam 1e-4, full dose | 0.9364 | +1.85 | [+1.24, +2.45] | 5/5 |
+| 20 epochs, 8 blocks, Adam 7e-5, full dose | 0.9321 | +1.41 | [+0.85, +1.97] | 5/5 |
+| 20 epochs, 8 blocks, Adafactor 1e-2, half dose | 0.9265 | +0.85 | [-0.50, +2.20] | 4/5 |
+
+The leader held: it scored 0.9364 on the new seeds against 0.9350 in the grid. Most of the gain comes from
+the epochs and the depth, because the arm that keeps the inherited rate also clears zero (+1.41). The
+Adafactor arm does not: its interval includes zero, so I dropped it. The intervals come from five folds
+that share training data, so they are optimistic; I trust the direction and the rough size of the lead,
+not its exact value. The final recipe is 20 stage-2 epochs, 8 open blocks, Adam at 1e-4 and the full dose.
+
+**The final single-split model.** I trained the final recipe once on the single group split (seed 0, no
+purge) to serve the demo and the adaptation curve: accuracy 0.9329, macro-F1 0.9322, 447 frames, validation 0.927. It is one run, and on this test half two
+runs must differ by about 6.6 points before the difference means anything. I also chose the recipe on folds
+that cover these frames, so the five-fold figure of 0.9364 is the one to quote. The trainer warned that
+validation loss was lowest at the last epoch, so 20 epochs had not converged; I have not tested more.
+
+### Baseline and adaptation
+
+**The four descriptors.** Each descriptor is a one-nearest-neighbour rule over the training frames only,
+described in `docs/method/08-descriptors.md`. I scored them once, on the same five group folds with the
+same 0.85 near-twin purge as the network: 4,127 frames in 3,306 groups. Nothing in them is random, so one
+seed is enough, and the spread below is spread over folds. I fixed their settings on the validation half
+before this scoring.
+
+| Descriptor | Accuracy (mean over 5 folds) | Sd over folds | Macro-F1 | Pooled accuracy, 95% interval |
+| --- | --- | --- | --- | --- |
+| Raw pixel IoU | 0.8880 | 0.0079 | 0.8861 | 0.8881 [0.8781, 0.8973] |
+| Centroid-aligned, scale-normalised IoU | 0.8891 | 0.0078 | 0.8871 | 0.8890 [0.8791, 0.8982] |
+| Turning-angle signature with DTW | 0.7119 | 0.0193 | 0.7118 | 0.7119 [0.6979, 0.7255] |
+| Hu moments (`cv2.matchShapes` formula) | 0.5249 | 0.0233 | 0.5233 | 0.5248 [0.5096, 0.5400] |
+
+Always predicting the largest class scores 0.273 on the single split, so the Hu moments are above chance
+and a long way from useful. Raw and aligned IoU are level. The stored masks were already cropped and scaled
+when I ingested the dataset, so my alignment step had little left to fix; that is a limit of my
+preprocessing and not evidence that alignment does not matter.
+
+**Network against descriptors, fold by fold.** Each network figure is that fold's mean over the two fresh
+seeds, compared with the descriptor's score on the same fold.
+
+| Network | Descriptor | Network accuracy | Descriptor accuracy | Network ahead by | 95% interval | Folds ahead |
+| --- | --- | --- | --- | --- | --- | --- |
+| inherited recipe | raw IoU | 0.9180 | 0.8880 | +3.00 | [+1.96, +4.03] | 5/5 |
+| inherited recipe | aligned IoU | 0.9180 | 0.8891 | +2.89 | [+1.75, +4.02] | 5/5 |
+| inherited recipe | turning-angle DTW | 0.9180 | 0.7119 | +20.61 | [+17.95, +23.27] | 5/5 |
+| inherited recipe | Hu moments | 0.9180 | 0.5249 | +39.31 | [+35.82, +42.80] | 5/5 |
+| final recipe | raw IoU | 0.9364 | 0.8880 | +4.84 | [+3.54, +6.15] | 5/5 |
+| final recipe | aligned IoU | 0.9364 | 0.8891 | +4.74 | [+3.29, +6.18] | 5/5 |
+| final recipe | turning-angle DTW | 0.9364 | 0.7119 | +22.46 | [+19.51, +25.40] | 5/5 |
+| final recipe | Hu moments | 0.9364 | 0.5249 | +41.16 | [+37.57, +44.74] | 5/5 |
+
+The network is ahead of every descriptor on all five folds. The honest size of the lead over the strongest
+descriptor, raw IoU, is about 3 points for the inherited recipe and about 5 for the final one. A plain
+nearest-neighbour over silhouette overlap reaches 0.888, so the network buys a few points on this dataset
+and not a different league. The intervals use five folds that share training data and are optimistic.
+
+**The adaptation sweep.** The sweep fine-tunes the single-split model on N frames from the 527-frame
+adaptation pool and scores it on the 447 test frames, described in `docs/method/10-adaptation.md`.
+Draws are nested (the N=10 set lies inside the N=20 set), ten draws for every N below 527, one at 527
+where every draw is the whole pool. N=0 is the unchanged model. Two recipes were fixed on the validation
+half before any test frame was scored. I chose recipe A from twelve candidates in two rounds, and the
+winner of the first round sat on the edge of its grid, so I extended the grid downward until the best
+choice approached "change the model as little as possible".
+
+| Recipe (rate, epochs, blocks) | Mean over N | N=10 | N=40 | N=160 |
+| --- | --- | --- | --- | --- |
+| 1e-5, 10, 1 | 0.9241 | 0.9244 | 0.9244 | 0.9235 |
+| 3e-5, 10, 1 | 0.9225 | 0.9231 | 0.9222 | 0.9222 |
+| 1e-5, 10, 4 | 0.9192 | 0.9209 | 0.9187 | 0.9179 |
+| 3e-5, 10, 4 | 0.9109 | 0.9153 | 0.9022 | 0.9153 |
+| 1e-4, 10, 4 | 0.9058 | 0.8966 | 0.9074 | 0.9135 |
+| 1e-4, 20, 4 | 0.9053 | 0.8935 | 0.9061 | 0.9161 |
+| 1e-4, 10, 8 | 0.8990 | 0.8796 | 0.9057 | 0.9118 |
+| 1e-4, 20, 8 | 0.8966 | 0.8779 | 0.9044 | 0.9074 |
+| 3e-4, 10, 4 | 0.8693 | 0.8540 | 0.8492 | 0.9048 |
+| 3e-4, 20, 8 | 0.8679 | 0.8179 | 0.8774 | 0.9083 |
+| 3e-4, 10, 8 | 0.8643 | 0.8292 | 0.8792 | 0.8844 |
+| 3e-4, 20, 4 | 0.8634 | 0.8179 | 0.8661 | 0.9061 |
+
+Recipe A is the first row (rate 1e-5, ten epochs, one trailing block open). Recipe B is the harness's
+provisional recipe (rate 1e-4, ten epochs, eight blocks), kept to show what adapting the usual way costs.
+On the validation half the base model scores 0.927, but its checkpoint was chosen on that half, so the
+figure is slightly optimistic. The test half, scored once:
+
+| Method | N=0 | N=5 | N=10 | N=20 | N=40 | N=80 | N=160 | N=320 | N=527 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Network, recipe A (rate 1e-5, 1 block) | 0.9329 | 0.9333 | 0.9331 | 0.9333 | 0.9336 | 0.9340 | 0.9367 | 0.9398 | 0.9374 |
+| Network, recipe B (rate 1e-4, 8 blocks) | 0.9329 | 0.8519 | 0.8801 | 0.8966 | 0.9116 | 0.9170 | 0.9210 | 0.9208 | 0.9150 |
+| Raw pixel IoU | 0.8747 | 0.8747 | 0.8747 | 0.8745 | 0.8756 | 0.8770 | 0.8767 | 0.8794 | 0.8814 |
+| Aligned IoU | 0.8546 | 0.8550 | 0.8553 | 0.8553 | 0.8559 | 0.8535 | 0.8528 | 0.8546 | 0.8546 |
+| Hu moments | 0.5280 | 0.5277 | 0.5271 | 0.5277 | 0.5284 | 0.5277 | 0.5260 | 0.5260 | 0.5302 |
+| Turning-angle DTW | 0.7092 | 0.7089 | 0.7089 | 0.7098 | 0.7110 | 0.7134 | 0.7150 | 0.7199 | 0.7271 |
+
+| Spread over draws (sd) | N=0 | N=5 | N=10 | N=20 | N=40 | N=80 | N=160 | N=320 | N=527 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Network, recipe A | 0.000 | 0.001 | 0.001 | 0.001 | 0.001 | 0.001 | 0.004 | 0.002 | 0.000 |
+| Network, recipe B | 0.000 | 0.065 | 0.028 | 0.017 | 0.008 | 0.006 | 0.011 | 0.009 | 0.000 |
+
+Adapting the usual way lowers accuracy: recipe B loses 8.10 points at N=5, with a spread over draws of
+0.065, and 5.28 at N=10, recovers as N grows, and never reaches the unchanged model (its best is 0.9210, at
+N=160). Recipe A stays within 0.11 points of the unchanged model up to N=80 and reaches 0.9398 at N=320,
++0.69 points; at N=527 it is +0.45. Those gains are far inside the 6.6 points this test half can resolve, so
+I report a direction and not a size: gentle adaptation did not hurt and may help a little, and I could not
+show that it does. The descriptors move even less: from N=0 to N=527 raw IoU changes by +0.67, aligned IoU by
++0.00, Hu moments by +0.22 and turning-angle DTW by +1.79 points. Recipe A is ahead of every
+descriptor at every N. Recipe B is too, except at N=5, where its 0.8519 falls below raw IoU (0.8747) and
+aligned IoU (0.8550).
+
+**What I do not know.** Everything here is one base model, one seed and one split. I think adaptation does
+not help because the pool comes from the same dataset as the training frames, so the model already
+generalises to it and a few frames mostly add noise, but I have not tested that. On this single split
+aligned IoU (0.8546) sits below raw IoU (0.8747), while the two are level on five folds, so I take the
+shape of the curves from this split and the comparison between methods from the five folds.
 
 ## 3. Pipeline and environment measurements
 
@@ -304,9 +464,9 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 | "No group spans two classes" was quoted as a label check | Resolved | Grouping runs inside each class, so it cannot fail; the real check finds 1, 4 and 128 cross-class pairs above 0.95, 0.90 and 0.85 IoU |
 | The fold check certified folds the purge then changed | Resolved | It printed 960 frames and 0.0 class skew while 788 to 855 were scored with up to 4.8 points of skew; verification now runs after the purge |
 | A cross-check rejected correct runs | Resolved | It compared accuracy at 1e-9 but the trainer rounds to 4 decimals; found on the first real fold, fixed with a test |
-| Three of the recipe's own axes were never varied | Resolved, results pending | The eight-recipe sweep varied regularisation only and held the unfreeze depth, optimiser and stage-2 rate at inherited values, so the trainer's line "the optimiser is not tuned, Adam is fixed" was an untested inheritance written as a conclusion. Those three axes are now in a grid on the same folds |
-| The optimiser list had expired | Resolved, results pending | Adam, RMSprop and SGD were offered; the library also ships NAdam, RAdam, Adafactor and Muon. Seven options are now reachable, and Muon and Lion are excluded with a written reason rather than silently |
-| The augmentation dose was a module constant | Resolved, results pending | Every operation was present, so coverage was read as compliance, but no argument reached the ranges and the trainer could not switch augmentation off. Rotation, zoom, shift and on/off are parameters now, recorded per run, with four doses queued |
+| Three of the recipe's own axes were never varied | Resolved | The eight-recipe sweep varied regularisation only and held the unfreeze depth, optimiser and stage-2 rate at inherited values, so the trainer's line "the optimiser is not tuned, Adam is fixed" was an untested inheritance written as a conclusion. Those three axes are now in a grid on the same folds |
+| The optimiser list had expired | Resolved | Adam, RMSprop and SGD were offered; the library also ships NAdam, RAdam, Adafactor and Muon. Seven options are now reachable, and Muon and Lion are excluded with a written reason rather than silently |
+| The augmentation dose was a module constant | Resolved | Every operation was present, so coverage was read as compliance, but no argument reached the ranges and the trainer could not switch augmentation off. Rotation, zoom, shift and on/off are parameters now, recorded per run, with four doses compared in section 2 |
 | A procedure written as prose was not applied | Resolved | A compliance checker (`scripts/check_training_procedure.py`) now inspects the trainer and recorded runs and exits non-zero on a missing capability, record field, seed list, baseline, single test-scoring site or forced determinism; 19 of 19 against this repository, including that `runs/` is laid out one folder per experiment and that the code refuses anything else |
 | A notebook edit reformatted 6,247 lines | Resolved | Re-serialising 7 MB of notebook JSON reformatted the whole file for a three-cell change; reverted, then redone on the JSON text after proving which serialiser settings reproduce the file byte for byte |
 | | The GPU was idle most of each epoch | Resolved | 70% of an epoch was CPU data preparation, mostly redundant float conversion; a mask cache, uint8 transfer, device-side normalisation and a prefetch thread, all bit-identical, take an epoch from about 3.1 s to about 1.2 s (3.01 s to 0.90 s in an earlier GPU state) |
@@ -314,7 +474,8 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 | The records behind the reported numbers were deleted | Open | When I restarted the experiments I deleted every run record, 210 runs and 1.3 GB. The tables stand as I recorded them and cannot be re-read from files. A rerun cannot reproduce them exactly now that the kernels are free; I expect it to land within a point or two |
 | A running sweep script was edited by a bulk rename | Resolved | Restored in place with no damage; an in-use check now runs before bulk edits and long jobs run from a frozen checkout |
 | Recipes were compared on the test folds | Mitigated | The winner's number was selected on test; fresh seeds 1 and 2 kept the direction (+1.06 points) but not a significant interval, so the baseline stays the headline |
-| The four hand-crafted descriptors have no numbers | Open | Only the network is scored, so the comparison the project is named for is not done |
+| The four hand-crafted descriptors have no numbers | Resolved | Scored once on the same folds as the network: 0.8880, 0.8891, 0.7119 and 0.5249; the network is ahead on all five folds against each |
+| The rerun's records exist only on this machine | Open | `runs/` is not in the repository. The tables in section 2 were generated from the saved records by a script, and the small ones (`run.json`, `cv.json`, `curve.json`) could be committed so the numbers can be re-read |
 | Dataset provenance is thin | Open | The IEEE record is the citable source; the Kaggle copy credits a stock photo in its acknowledgement. Stated in the proposal |
 
 ## 5. Next steps
@@ -331,9 +492,10 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 - [x] Analyse the unfreeze and optimiser grid (one distinguishable result: stage 2 at 1e-4)
 - [x] Confirm the stage-2 rate, the optimiser and the half dose on seeds never used for selection (direction held, none cleared zero)
 - [x] Analyse the current-optimiser and augmentation-dose grids
-- [ ] Rerun the crossed grid (24 recipes) with the kernels free and three seeds each, then confirm the leaders on fresh seeds (running, no results yet)
+- [x] Rerun the crossed grid (24 recipes) with the kernels free and three seeds each, then confirm the leaders on fresh seeds (done; 20 epochs and 8 blocks lead and held on seeds 3 and 4)
 - [ ] Buy resolution for the recipe question: more held-out frames or more seeds per recipe, since another sweep on the same frames adds only another biased estimate
-- [ ] Evaluate the four hand-crafted descriptors on the identical test frames and folds
-- [ ] Run the adaptation sweep and plot accuracy against N (values of N not yet fixed)
+- [x] Evaluate the four hand-crafted descriptors on the identical test frames and folds
+- [x] Run the adaptation sweep (N from 0 to 527, ten draws; done)
+- [ ] Plot the adaptation curves and the descriptor comparison
 - [ ] Write the training curves and the confusion matrix to `docs/images/` and link them above
 - [ ] Write the report
