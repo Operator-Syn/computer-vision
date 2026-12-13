@@ -554,8 +554,8 @@ nothing about the plumbing moved between them.
 none survived fresh seeds as a distinguishable effect: the stage-2 rate at 1e-4, Adafactor at 1e-2, and
 the half augmentation dose. All three kept their sign. So the supportable summary is that the inherited
 recipe is a reasonable place to be, that a higher stage-2 rate and a lighter augmentation dose each
-probably help a little, and that this test set, at 447 frames resolving 6.6 points, cannot say how
-much. The headline stays the inherited recipe's score, and none of the candidates replaces it.
+probably help a little, and that these folds cannot say how much: the paired intervals on fresh seeds were about two points
+wide. The headline stays the inherited recipe's score, and none of the candidates replaces it.
 
 What would decide it is resolution, not another sweep: more held-out frames, or more seeds per
 recipe. A fifth comparison on the same frames would add another selection-biased estimate rather
