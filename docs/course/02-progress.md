@@ -59,19 +59,22 @@ experiment.
 
 ## 2. Training progress
 
-The full method — data path, split arithmetic, both stages, augmentation, and which
-choice came from which source — is in [`05-training-process.md`](../method/05-training-process.md).
+The full method — data path, split arithmetic, both stages, augmentation, and the
+reasoning behind each choice — is in [`05-training-process.md`](../method/05-training-process.md).
 This section reports what those runs produced. How the work got here, including what
 failed, what was retracted and what was measured and found wrong, is in
 [`06-experiment-log.md`](../method/06-experiment-log.md).
 
-**Recipe, ported and justified.** Stage 1 trains only a new head with the backbone
+**Recipe and why.** Stage 1 trains only a new head with the backbone
 frozen (1e-3, 5 epochs); stage 2 unfreezes the last 4 of 13 feature blocks (7e-5, 10
 epochs). Both stages select on validation accuracy and the test set is
-scored once. The order, the shallow unfreeze and the decision to run without early
-stopping come from a worked example on a comparable task, where the frozen warmup
-got most of the accuracy, unfreezing nearly everything scored worse and took longer,
-and early stopping cost accuracy in every trial where it fired.
+scored once. The head starts from random weights, so it trains alone first to keep its large
+early gradients away from pretrained features that are already good. Only the last blocks
+are opened because the early ones are generic and, on 3,059 frames, every extra trainable
+block adds room to memorise more than it adds information. There is no early stopping
+because the epoch budget is small and fixed, and a patience rule can fire on an ordinary
+dip and cut the only training that happens. The unfreeze depth is a judgement and was not
+swept; the reasoning for each choice is in section 6 of the training-process document.
 
 **Training curves:** not plotted yet. The first run completed on 2026-12-13 and its
 per-epoch history is saved in `runs/gpu-seed-0/run.json`; a figure has not been drawn
