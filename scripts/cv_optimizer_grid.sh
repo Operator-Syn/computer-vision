@@ -14,16 +14,16 @@
 #
 # Run with JOBS=2 after the first grid finishes:
 #
-#     JOBS=2 nohup scripts/cv_optimizer_grid.sh > runs/cv-grid2.log 2>&1 &
+#     mkdir -p runs/optimizer-grid/logs && JOBS=2 nohup scripts/cv_optimizer_grid.sh > runs/optimizer-grid/logs/run.log 2>&1 &
 
 set -u
 cd "$(dirname "$0")/.."
 
 JOBS=${JOBS:-1}
-RUNS=${RUNS:-runs}
+RUNS=${RUNS:-runs/optimizer-grid}
 CV_EXTRA=${CV_EXTRA:-}
 MIN_FREE_MB=${MIN_FREE_MB:-2500}
-mkdir -p "$RUNS"
+mkdir -p "$RUNS/logs"
 
 free_mb() { awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo; }
 
@@ -39,7 +39,7 @@ run() {
     echo "=== $name: $*"
     PYTHONPATH=src .venv-gpu/bin/python -m totbb.crossval \
         --manifest captures/manifest.csv --k 5 --seeds 0 --device cuda \
-        --out "$RUNS/cv-$name" --resume $CV_EXTRA "$@" >> "$RUNS/cv-$name.log" 2>&1
+        --out "$RUNS/cv-$name" --resume $CV_EXTRA "$@" >> "$RUNS/logs/cv-$name.log" 2>&1
     echo "    exit $? ($name)"
 }
 
@@ -56,7 +56,7 @@ launch g2-adafactor-1e2  $PURGE --optimizer adafactor --stage2-lr 1e-2
 
 wait
 
-PYTHONPATH=src RUNS="$RUNS" .venv-gpu/bin/python - <<'PY' | tee "$RUNS/cv-grid2-summary.txt"
+PYTHONPATH=src RUNS="$RUNS" .venv-gpu/bin/python - <<'PY' | tee "$RUNS/summary.txt"
 import json
 import os
 import math
@@ -94,6 +94,6 @@ if rows:
     print(f"\nrange across these recipes: {spread:.3f}")
     print(f"minimum detectable difference: {'n/a' if floor is None else f'{floor:.3f}'}")
     if floor is not None and spread < floor:
-        print("VERDICT: the whole spread sits inside the noise floor - these optimisers are not")
-        print("distinguishable on this test set. Report that, not a winner.")
+        print("The whole spread is within the pooled floor. That floor ignores that every optimiser scores the")
+        print("same frames, so it is conservative: quote scripts/paired_cv_diff.py, not this line.")
 PY
