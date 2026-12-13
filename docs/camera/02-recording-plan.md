@@ -2,7 +2,7 @@
 
 This plan was written for filming one participant across two sittings. That plan
 was abandoned, because the author cannot film himself, and the experiment now
-uses a public silhouette corpus. The recording tools still work. This file is kept
+uses a public silhouette dataset. The recording tools still work. This file is kept
 as a reference for using them. Nothing here produces the dataset.
 
 The idea that still holds is to work in small batches with a check after each. A
@@ -86,7 +86,7 @@ so a set recorded with the names above will not load.
 
 The session split in `totbb.dataset` holds out the newest session and refuses to
 split when only one session exists, rather than producing a leaky frame-level
-split. This applies only to recordings made with the camera. The public corpus
+split. This applies only to recordings made with the camera. The public dataset
 uses the group-disjoint split instead.
 
 ## Checking the camera
