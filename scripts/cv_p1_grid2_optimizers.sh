@@ -73,11 +73,11 @@ for path in sorted(Path(os.environ["RUNS"]).glob("cv-g2-*/cv.json")):
     data = json.loads(path.read_text())
     runs = data["runs"]
     accs = [r["accuracy"] for r in runs]
-    recipe = runs[0].get("recipe", {})
+    recipe = data.get("effective_recipe") or {}   # resolved, not the requested overrides
     rows.append((
         path.parent.name.removeprefix("cv-"),
         recipe.get("optimizer"),
-        recipe.get("stage2", {}).get("lr"),
+        recipe.get("stage2_lr"),
         sum(accs) / len(accs),
         min(accs),
         max(accs),

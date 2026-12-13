@@ -69,10 +69,15 @@ for path in sorted(Path(os.environ["RUNS"]).glob("cv-aug-*/cv.json")):
     data = json.loads(path.read_text())
     runs = data["runs"]
     accs = [r["accuracy"] for r in runs]
-    recipe = runs[0].get("recipe", {})
+    recipe = data.get("effective_recipe") or {}   # resolved, not the requested overrides
     name = path.parent.name.removeprefix("cv-")
     rows[name] = {
-        "aug": recipe.get("augment", {}),
+        "aug": {
+            "on": recipe.get("augment"),
+            "rotation_deg": recipe.get("aug_rotation_deg"),
+            "zoom": recipe.get("aug_zoom"),
+            "shift": recipe.get("aug_shift"),
+        },
         "mean": sum(accs) / len(accs),
         "per_fold": accs,
         "pooled": data.get("pooled_accuracy"),
