@@ -7,7 +7,7 @@
 
 | Milestone | Status | Notes |
 |-----------|--------|-------|
-| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit, mask-safe augmentation, near-twin purge, group 5-fold, resumable sweeps and a cached input pipeline; 264 passing tests |
+| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit, mask-safe augmentation, near-twin purge, group 5-fold, resumable sweeps and a cached input pipeline, an enforced `runs/` layout; 283 passing tests |
 | Dataset Preparation | Complete | 4,800 public frames ingested, grouped and split |
 | Initial Training | Complete | Four GPU seeds and one CPU run on the single split: 0.909 mean, sd 0.011 |
 | Baseline Evaluation | Not started | The four hand-crafted descriptors have no numbers yet; the comparison the project is named for is still to do |
