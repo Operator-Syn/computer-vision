@@ -50,6 +50,14 @@ MASK_TOP = 96
 MASK_DISPLAY = 384
 TEXT_LEFT = 430
 
+# The caption under the running accuracy says what that number counts, and the
+# wording depends on whether a smoothed label is drawn at all.
+CAPTION_BASELINE = 300
+CAPTION_SCALE = 0.55
+CAPTION_THICKNESS = 1
+RAW_CAPTION = "raw predictions"
+SMOOTHED_CAPTION = "raw predictions, before smoothing"
+
 DEFAULT_COUNT = 24
 DEFAULT_FPS = 3.0
 DEFAULT_MANIFEST = "captures/manifest.csv"
@@ -202,7 +210,8 @@ def draw_frame(
            paste it on the left, so the silhouette stays crisp.
         3. Write the true pose, the raw prediction and, when given, the smoothed
            label, with the prediction in the correct or wrong colour.
-        4. Write the running accuracy of the raw predictions.
+        4. Write the running accuracy of the raw predictions, with a caption that
+           mentions smoothing only when a smoothed label is drawn.
         5. Draw a solid circle and a word for right or wrong, plus the colour key.
         6. Return the BGR frame, ready for a window or a video writer.
 
@@ -260,12 +269,12 @@ def draw_frame(
     )
     cv2.putText(
         frame,
-        "raw predictions, before smoothing",
-        (TEXT_LEFT, 300),
+        SMOOTHED_CAPTION if smoothed is not None else RAW_CAPTION,
+        (TEXT_LEFT, CAPTION_BASELINE),
         cv2.FONT_HERSHEY_SIMPLEX,
-        0.55,
+        CAPTION_SCALE,
         MUTED_COLOUR,
-        1,
+        CAPTION_THICKNESS,
     )
 
     cv2.circle(frame, (880, 70), 40, mark_colour, -1)
