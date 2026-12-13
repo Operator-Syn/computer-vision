@@ -613,3 +613,17 @@ of the trainer with the default flipped.
 pinned. They are valid draws, each repeatable, and none of them is a mean over repeats of the same seed.
 The crossed grid I had started was stopped after 26 of 120 runs and deleted, since it was a set of pinned
 draws that the next set would not be comparable with.
+
+**H5. Every earlier run record is gone, and the report now says so.** At the restart I deleted all of
+`runs/`: 210 saved models and 33 cross-validation records, 1.3 GB. The tables in the progress report and in
+the method document were written from those records and stand as I recorded them; nothing can be re-read
+from files, and the single-split run names they cite no longer exist on disk. The progress report now
+opens with that, with the pinned-kernel regime, and with the fact that the recipe search is being rerun.
+Because the kernels are free in the rerun, it cannot reproduce the old numbers exactly; I expect it to land
+within a point or two, which is the spread I measured.
+
+**H6. The rerun.** `scripts/cv_crossed_grid.sh` crosses stage-2 epochs, unfreeze depth, optimiser and
+augmentation dose (24 recipes) on seeds 0, 1 and 2 with the kernels free, 360 runs, launched from commit
+`0a790fc`. A first launch of the same grid with pinned kernels was stopped at 26 of 120 runs and deleted
+once I changed the regime, so the two are not mixed. Results belong in a new phase of this log when they
+exist.
