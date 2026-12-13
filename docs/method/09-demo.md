@@ -78,7 +78,7 @@ checked against it, and an older run falls back to the frame count and the re-sc
 accuracy.
 
 A run that carries a split record naming another mode or a purge is refused on that
-record, before any frame is rebuilt. An older run has no record to read, so it is
+record, before any weights are loaded. An older run has no record to read, so it is
 refused only when its frame count or its re-scored accuracy disagrees, and a run
 scored on another partition of the same size can survive both.
 
