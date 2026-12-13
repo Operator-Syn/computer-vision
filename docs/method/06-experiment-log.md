@@ -19,7 +19,7 @@ the work was done, not in what the model learned.
 | --- | --- | --- |
 | 12-05 | Camera pipeline | Live segmentation and normalisation built and measured; the original plan was to record four poses on a webcam |
 | 12-12 | Recording plan | Held-out distance split, then held-out session; CAUCAFall tried and rejected; two-stage trainer and split audit written |
-| 12-13 morning | Pivot | The author could not film himself, so a public silhouette corpus replaced the recording plan |
+| 12-13 morning | Pivot | The author could not film himself, so a public silhouette dataset replaced the recording plan |
 | 12-13 | First runs | One CPU run, then four GPU seeds; the first headline number was retracted |
 | 12-13 | Document review | A cross-check against the code found nine disagreements; most were real |
 | 12-13 | Leak and overfitting | Near-twin purge, group 5-fold, regularisation options, and an independent review of all three |
@@ -113,13 +113,13 @@ reported from their notebooks and was not re-run here:
 These became the two-stage recipe, the shallow unfreeze and the decision not to use early
 stopping (`b14b79b`, `90f7f3c`).
 
-## Phase C. The public corpus and the first results (12-13)
+## Phase C. The public dataset and the first results (12-13)
 
 **C1. A first public dataset was rejected.** The `bbpostures` person-1 archive (40 MB) was
 downloaded and inspected: ceiling-mounted camera, cluttered office, a small person, and one
 sequence that mixes sitting and bending. Not usable as clean silhouettes.
 
-**C2. The chosen corpus.** "Silhouettes for Human Posture Recognition", IEEE DataPort,
+**C2. The chosen dataset.** "Silhouettes for Human Posture Recognition", IEEE DataPort,
 DOI 10.21227/9c9b-3j44, CC BY 4.0, four classes of 1,200 frames. IEEE DataPort needs an
 account, so it was fetched from its Kaggle mirror with a bearer token held outside the
 repository: 30,666,755 bytes in about 10 seconds.
@@ -127,7 +127,7 @@ repository: 30,666,755 bytes in about 10 seconds.
 **C3. The polarity bug.** The first similarity analysis treated bright pixels as the
 figure. The figure is dark on white (about 90% of pixels are above 127). The mistake showed
 up when the images were looked at, not in any number. After the fix, within-class IoU was
-0.34 to 0.50 against 0.19 to 0.30 across classes, which is what a real posture corpus
+0.34 to 0.50 against 0.19 to 0.30 across classes, which is what a real posture dataset
 should show. Evidence: `9ad4fe8`, `03-data-cleaning.md`.
 
 **C4. A transitive grouping was tried and rejected.** Chaining frames into connected
@@ -364,4 +364,4 @@ help measurably because the model is not strongly overfit. Training longer helps
 point in all three seeds, without a significant interval. The leak that
 was measured did not inflate the score. What is not done is the comparison the project is
 named for: the four hand-crafted descriptors have no numbers yet, and generalisation to an
-unseen person is untested because the corpus carries no subject metadata.
+unseen person is untested because the dataset carries no subject metadata.
