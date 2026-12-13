@@ -14,6 +14,7 @@ import filecmp
 import os
 import shutil
 import sys
+import tempfile
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -66,6 +67,30 @@ def _records(runs: Path, out: Path) -> Iterator[tuple[Path, Path]]:
             yield resolved, target
 
 
+def _copy_record(source: Path, target: Path) -> None:
+    """Copy one record through a temporary file, so a failed copy leaves no partial target.
+
+    The copy goes to a hidden temporary file beside the target and is renamed
+    into place only after it is complete. A failure deletes the temporary file
+    and re-raises an OSError whose `filename` is the target the reader expects,
+    not the temporary name.
+    """
+    temporary: str | None = None
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".part")
+        os.close(handle)
+        shutil.copyfile(source, temporary)
+        # mkstemp creates the file readable by its owner only; a record copied into
+        # the repository should read like any other file.
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, target)
+    except OSError as error:
+        if temporary is not None:
+            Path(temporary).unlink(missing_ok=True)
+        raise OSError(error.errno or 0, error.strerror or str(error), str(target)) from error
+
+
 def export(runs: str, out: str, dry_run: bool = False) -> ExportResult:
     """Copy the allowed records from `runs` to `out`, or report what would be copied."""
     base = Path.cwd().resolve()
@@ -88,8 +113,7 @@ def export(runs: str, out: str, dry_run: bool = False) -> ExportResult:
         would_bytes += source.stat().st_size
         if dry_run:
             continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, target)
+        _copy_record(source, target)
         copied += 1
         copied_bytes += source.stat().st_size
 
@@ -113,6 +137,10 @@ def main(argv: list[str] | None = None) -> int:
         result = export(args.runs, args.out, dry_run=args.dry_run)
     except RefusedPath as error:
         print(f"export_records: refused: {error}", file=sys.stderr)
+        return 2
+    except OSError as error:
+        path = error.filename or args.out
+        print(f"export_records: cannot copy to {path}: {error.strerror or error}", file=sys.stderr)
         return 2
 
     if args.dry_run:
