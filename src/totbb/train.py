@@ -39,6 +39,7 @@ reports test once, and states the gap below which two runs cannot be told apart.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import queue
@@ -1061,7 +1062,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # Smoke records are two synthetic sessions, not near-duplicate groups, so the
     # group split would refuse them. Smoke mode therefore always uses the session split.
-    result = split_groups(records) if args.split == "group" and not args.smoke else split(records, seed=args.seed)
+    use_group_split = args.split == "group" and not args.smoke
+    result = split_groups(records) if use_group_split else split(records, seed=args.seed)
     purge_report = None
     if args.purge > 0:
         from .purge import purge_split
@@ -1099,9 +1101,29 @@ def main(argv: list[str] | None = None) -> int:
         stage2_schedule=args.stage2_schedule,
         prefetch=args.prefetch,
     )
+    # The records are this function's output, so it owns their directory rather than
+    # relying on the trainer's side effect.
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # Kept beside the run record, so a replay can refuse a model whose split it cannot rebuild.
+    # `manifest` is the path as given, so it reads back as the command line that made the run.
+    split_record = {
+        "mode": "group" if use_group_split else "session",
+        "seed": args.seed,
+        "purge": {"threshold": args.purge, "drop": args.purge_drop} if args.purge > 0 else None,
+        "manifest": None if args.smoke else args.manifest,
+        "manifest_sha256": None if args.smoke else hashlib.sha256(Path(args.manifest).read_bytes()).hexdigest(),
+        # Counted after any purge, from the four sets the trainer was actually handed.
+        "frames": {
+            "train": len(result.train),
+            "validation": len(result.validation),
+            "test": len(result.test),
+        },
+    }
+    (out_dir / "split.json").write_text(json.dumps(split_record, indent=2) + "\n")
     if purge_report is not None:
         # Kept beside the run record, so a result always says which frames it was scored on.
-        (Path(args.out) / "purge.json").write_text(json.dumps(purge_report.summary(), indent=2) + "\n")
+        (out_dir / "purge.json").write_text(json.dumps(purge_report.summary(), indent=2) + "\n")
     return 0
 
 
