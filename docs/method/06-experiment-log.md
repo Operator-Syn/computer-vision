@@ -1,0 +1,316 @@
+# Experiment log: what was tried, what went wrong, what changed
+
+This is the trial-and-error record behind the results in
+[`02-progress.md`](../course/02-progress.md). It is organised by phase, in the order
+things happened, between 2026-12-05 and 2026-12-13 (more than 140 commits). Each entry says what
+was tried, what happened, what was decided, and where the evidence is: a commit, a file
+under `runs/`, or a document in this folder. The method itself is in
+[`05-training-process.md`](05-training-process.md); this file is the history of how it
+got that way.
+
+Two kinds of entry matter more than the rest. **Retractions** are claims that were made
+and later corrected, and they are listed in their own section so a reader can see which
+numbers earlier drafts quoted and why they changed. **Process mistakes** are errors in how
+the work was done, not in what the model learned.
+
+## Timeline
+
+| Dates | Phase | Outcome |
+| --- | --- | --- |
+| 12-05 | Camera pipeline | Live segmentation and normalisation built and measured; the original plan was to record four poses on a webcam |
+| 12-12 | Recording plan | Held-out distance split, then held-out session; CAUCAFall tried and rejected; two-stage trainer and split audit written |
+| 12-13 morning | Pivot | The author could not film himself, so a public silhouette corpus replaced the recording plan |
+| 12-13 | First runs | One CPU run, then four GPU seeds; the first headline number was retracted |
+| 12-13 | Document review | A cross-check against the code found nine disagreements; most were real |
+| 12-13 | Leak and overfitting | Near-twin purge, group 5-fold, regularisation options, and an independent review of all three |
+| 12-13 | Throughput | Profiling, a mask cache, device-side normalisation, resumable sweeps, a prefetch thread |
+
+## Phase A. The camera plan (12-05 to 12-12)
+
+**A1. Record four poses with a webcam.** The original design recorded one participant
+doing four poses (idle, arms out, arms up, crouch) and compared hand-crafted silhouette
+descriptors with a fine-tuned network. The camera advertised 30 fps at 640×480 and
+1280×720 but delivered 15.07 at both, so all four modes were measured with `v4l2-ctl` and
+1280×720 MJPEG was chosen because it costs no frame rate. Segmentation and extraction take
+2.6 ms median against a 66 ms frame interval. Evidence: `8363d3c`, `511c20c`,
+`02-progress.md` section 3.
+
+**A2. Hold out a whole distance.** The first split design recorded at two distances and
+held one out (`3ccf91e`), then moved the distances to 3.0 m and 4.5 m for 16:9 framing
+(`177e076`). It was abandoned on 12-12 (`27cfaf4`). The normalisation step crops to the
+figure and rescales it, which removes scale on purpose, so the same pose at two distances
+comes out nearly identical (the repository asserts IoU above 0.95 in
+`test_scale_is_removed`). A held-out distance therefore measured the camera and not the
+classifier. It was replaced by holding out a whole recording session.
+
+**A3. Segmentation under changing exposure.** Auto-exposure shifts when a person enters
+the frame and breaks background subtraction. The reference is a per-pixel median of 25
+empty-scene frames, frozen afterwards, with an explicit recalibrate key, and exposure is
+locked for the length of a recording session (`22b1f48`, `8e677b2`). This is mitigated, not
+solved: a large lighting change between sittings would still break it.
+
+**A4. Other data sources.** CAUCAFall was fetched and verified against its published
+SHA-256. Its labels are YOLO bounding boxes, not masks, so it cannot supply silhouettes
+(`d1180ea`). The download itself failed twice before it worked: the bare S3 object returns
+403, the documented endpoint redirects to a signature that expires in 300 seconds, and the
+first attempt saved a 263-byte error document and exited 0, so transfers are now checked
+by hash and size and not by exit code (`035e4a1`, `0d946fe`). A plan to render synthetic
+bodies for variety (`a88c82d`) was never built.
+
+**A5. Record clips, then extract masks.** Recording raw video and deriving masks offline
+(`f841b13`, `bd1986b`) let the same takes be re-segmented without recording again. The
+extraction step first appended duplicate rows when re-run and left stale mask files
+behind; that was fixed and tested (`8369903`). Floor tape was replaced by a by-eye
+framing rule (`3ca824a`), because the author did not want tape marks in the room;
+distance as a held-out axis was dropped shortly afterwards (A2).
+
+**A6. Self-recording abandoned.** On 12-13 the author said he could not film himself in
+the time available. The camera pipeline stays in the repository as a reference and is not
+the data source.
+
+## Phase B. Trainer and split design before real data (12-12 evening)
+
+**B1. The first held-out frames sat next to training frames.** Splitting by striding
+through each take put validation frames exactly one frame (67 ms at 15 fps) from training
+frames. Measured by script on the split the old code produced: nearest train-to-validation gap
+1 frame, mean 1.6; pool-to-test gap 1, mean 1.0. A model could score well by recognising the previous frame.
+The fix carves each take into contiguous blocks with 10 discarded frames between them
+(`76301d0`). The leak was found by reading how two earlier fine-tuning projects split
+their data, not by a test that failed.
+
+**B2. A run that looked like learning was memorisation.** On 48 synthetic frames the
+trainer reached training accuracy 1.000 by epoch 2 while validation stayed at 0.250. A
+pixel-centroid check scored 100% on all three sets, so the data was fine and the cause was
+capacity on a tiny set. It is now a named warning in the run record: training accuracy at
+or above 0.99 while validation never passed 0.30.
+
+**B3. Two wrong test expectations.** The confusion matrix for one fixture is
+`[[1,1],[0,1]]`, and a total collapse to one class scores macro-F1 0.10 on four classes,
+not 0.25. The tests were wrong, not the code.
+
+**B4. Augmentation, and a claim that had to be corrected.** The augmentation is a flip,
+rotation within 8 degrees, zoom within 8%, shift within 4%, and an occasional one-pixel
+dilation or erosion, all with nearest-neighbour resampling and re-binarised to 0 and 255
+(`fc8bf50`). A Keras `RandomRotation(0.1)` is 36 degrees either side, far too much for
+postures where orientation carries the class, which is why this recipe is smaller. The
+author's reading that augmentation makes training non-deterministic was corrected:
+augmentation is drawn from a seeded generator, and two seeded runs produced identical
+epoch histories and confusion matrices.
+
+**B5. What was taken from the two reference projects.** Two earlier projects were mined
+for lessons, with the first given priority where they disagreed. The following is as
+reported from their notebooks and was not re-run here:
+
+- one trial is noise, so results are repeated over seeds (the reference project reran
+  identical settings to measure this);
+- the best validation score did not pick the best test score (0.904 validation gave 0.913
+  test, 0.898 gave 0.922);
+- a frozen-backbone warm-up alone reached 0.882, and unfreezing 30 of 156 layers plateaued
+  at 0.898 to 0.900, so unfreezing everything was not worth its cost;
+- Adam scored 0.898 to 0.900, RMSprop 0.891, SGD 0.889;
+- early stopping cost accuracy in every trial where it fired.
+
+These became the two-stage recipe, the shallow unfreeze and the decision not to use early
+stopping (`b14b79b`, `90f7f3c`).
+
+## Phase C. The public corpus and the first results (12-13)
+
+**C1. A first public dataset was rejected.** The `bbpostures` person-1 archive (40 MB) was
+downloaded and inspected: ceiling-mounted camera, cluttered office, a small person, and one
+sequence that mixes sitting and bending. Not usable as clean silhouettes.
+
+**C2. The chosen corpus.** "Silhouettes for Human Posture Recognition", IEEE DataPort,
+DOI 10.21227/9c9b-3j44, CC BY 4.0, four classes of 1,200 frames. IEEE DataPort needs an
+account, so it was fetched from its Kaggle mirror with a bearer token held outside the
+repository: 30,666,755 bytes in about 10 seconds.
+
+**C3. The polarity bug.** The first similarity analysis treated bright pixels as the
+figure. The figure is dark on white (about 90% of pixels are above 127). The mistake showed
+up when the images were looked at, not in any number. After the fix, within-class IoU was
+0.34 to 0.50 against 0.19 to 0.30 across classes, which is what a real posture corpus
+should show. Evidence: `9ad4fe8`, `03-data-cleaning.md`.
+
+**C4. A transitive grouping was tried and rejected.** Chaining frames into connected
+components at IoU 0.85 produced a single group of 345 frames, which cannot be held out
+whole. The greedy grouping stays: 4,800 frames fall into 3,455 groups. Its known weakness
+is that a frame is compared only with a group's first member, so a twin of a later member
+can start a new group (see C9).
+
+**C5. The split.** Group-disjoint, 64 / 16 / 11 / 9: train 3,059, validation 767,
+adaptation pool 527, test 447. Always predicting the largest class scores 0.273, and 447
+test frames can only separate two runs that differ by 6.6 points.
+
+**C6. The first run was slow.** Training on the CPU took 538 seconds. The foreground
+command also hit the 600-second tool limit and was moved to the background automatically,
+which is why long jobs now start in the background by default.
+
+**C7. The GPU environment.** The project pins CPU wheels of PyTorch because the default
+install had once pulled 2.5 GB of CUDA libraries. No CUDA build of torch 2.15 exists (the
+CUDA 12.6 index stops at 2.14.1), so the CPU environment cannot be switched to GPU. A
+separate `.venv-gpu` runs the GPU jobs. The same recipe took 102 seconds on an RTX 4050
+against 538 on the CPU, first reported as 5.3 times faster and corrected to 5 to 7 times
+once more seeds were timed.
+
+**C8. Four seeds, and a headline that was withdrawn.** Test accuracy was 0.9239, 0.9083,
+0.9038 and 0.8993 for seeds 0 to 3: mean 0.909, standard deviation 0.011. The 0.924 had
+first been called the result; it was the luckiest of the four. A seeded rerun of seed 1
+reproduced its accuracy, confusion matrix and per-epoch losses exactly, so repeated seeds
+measure real training variance and are not a bug. Validation accuracy did not pick the best
+test seed (seed 2 had the highest validation, seed 0 the highest test). Evidence:
+`e5e9757`, `de90ec0`, `2283ca8`.
+
+**C9. Is the near-twin leak inflating the score?** 73 of 447 test frames (16.3%) have a
+training frame at or above 0.85 IoU. Accuracy by nearest-training IoU was 0.880 below 0.70,
+0.938, 0.949, 0.960, and 0.904 at 0.85 and above. It does not rise with similarity, so the
+twins are not what is lifting the score. They are still removed from later comparisons.
+
+## Phase D. Reviewing our own documents (12-13)
+
+A writer produced four method documents and cross-checked them against the code; every
+disagreement was verified before anything was changed. The real ones, several of them
+mistakes in earlier drafts of this project's own text, were:
+
+- **The chance interval was wrong.** The audit printed 0.455 to 0.547 as "chance" for four
+  classes. That is the interval around 50% accuracy. Around the real baseline of 0.273 the
+  interval on 447 frames is 0.234 to 0.316. The wrong figure had been copied into three
+  documents (`8c408b4`).
+- **"No group spans two classes" was not a check.** Grouping runs inside each class, so it
+  could not fail. The real label-consistency check compares frames across classes: 1 pair
+  above 0.95 IoU, 4 above 0.90 and 128 above 0.85, out of 4,800.
+- **`--smoke` crashed with the default split**, because two synthetic sessions cannot form
+  ten groups (`b05e6ce`).
+- Augmentation runs after the upsample to 224×224, not on the 128×128 mask; binarisation
+  keeps a pixel when at least half of it was figure and is not a threshold at 127; and the
+  ingest summary had no skipped-frame count (`28136ee`, now 0 of 4,800).
+
+## Phase E. Reducing the leak and overfitting (12-13)
+
+Three workers built, in separate files, a near-twin purge (`cbecb8b`), class-stratified
+group k-fold (`cbd00ce`), and regularisation options with a clean train-to-validation gap
+in every run record (`ab8ae12`). Defaults were checked against the previous trainer by
+hashing the full history, test metrics and selection: identical.
+
+**E1. Plain round-robin made uneven folds.** Dealing groups to folds by position balanced
+the group count but not the frame count (groups hold 1 to 16 frames), giving folds of 920
+to 1,004 frames and a class share up to 3.26 points off. Dealing largest-first to the fold
+holding the fewest frames of that class gave 960 test frames per fold, 240 per class.
+
+**E2. A flag that did not exist.** The command-line parser typed each option from its
+default, and `head_dropout` defaults to `None`, so `--head-dropout` had no flag and the
+fifth configuration of the sweep would have crashed. Every flag was dry-parsed before
+launch, which caught it.
+
+**E3. An independent review of the new code** found defects that made reported numbers
+describe something other than what was scored (`61d8f5d`, `8d902ca`):
+
+- the purge ran after the folds were verified, so the tool printed "960 frames per fold,
+  0.0 class skew" while actually scoring 788 to 855 frames with up to 4.8 points of skew;
+- accuracy and macro-F1 were copied from the trainer, not recomputed from the confusion
+  matrix;
+- the purge's "residual" check used the same comparator as the purge, so a broken
+  comparator would have certified an unpurged split (it now has its own implementation and
+  a test that breaks the main one on purpose);
+- test frames with a twin in validation or the adaptation pool survive the purge; this is
+  now measured and reported, not removed;
+- `cv.json` recorded neither the purge setting nor the effective recipe.
+
+**E4. The sweep.** Eight configurations on identical folds, in
+[`02-progress.md`](../course/02-progress.md). The summary: no single regulariser is
+distinguishable from the baseline, the clean train-to-validation gap is only 1.97 points,
+the leak cost 0.12 points, and training longer is the largest effect (+0.72 points, 4 of 5
+folds) without an interval that excludes zero. The sweep's own noise rule was wrong
+(standard deviation over the square root of the number of folds, which ignores that the
+configurations share folds), so the analysis is paired by fold and lives in
+`scripts/paired_cv_diff.py` (run it as `python3 scripts/paired_cv_diff.py runs`; it is a
+copy of the script kept in the author's `small-dataset-finetuning` skill, which owns it).
+
+**E5. A limit on the sweep.** Recipes were compared on the test folds, so the winner's
+number is selected on test and biased upward. The headline stays the baseline's 0.917. A
+confirmation on seeds 1 and 2, which the selection never used, is running (see Phase F);
+its result is not yet recorded.
+
+## Phase F. Throughput (12-13)
+
+**F1. Where the time went.** An epoch of 3,059 frames took 3.01 s: 2.09 s of data
+preparation on the CPU, 0.72 s of GPU work, run one after the other. The GPU sat near 10%
+utilisation. The CPU cost was mostly building a 3-channel float tensor from each mask.
+
+**F2. An estimate that was wrong.** A first benchmark put the per-sample cost at 1.19 ms
+and predicted a 4 to 5 times speed-up. Three numbers for the same step appeared that day:
+1.19 ms (one thread, machine loaded), 0.39 ms (dataset loop without a loader) and 0.68 ms
+(the real loader, idle machine). Only the full-loader epoch is trustworthy. Measured
+result: 2.48 s to 1.32 s per warm epoch, 1.9 times, and GPU utilisation rose to 68%.
+
+**F3. Mask cache and device-side normalisation (`672faef`).** Decoded, resized masks are
+cached in memory, and the repeat to three channels and normalisation happen on the GPU.
+Augmentation is never cached, because that would turn per-epoch random augmentation into a
+fixed one. The output is bit-identical to the old pipeline: tensors for the same seed over
+a full epoch, against the previous `train.py`, on CUDA for 256 augmented samples, and a
+real GPU fold that reproduced its stored history, test metrics and checkpoint selection.
+
+**F4. Resumable sweeps.** A killed sweep used to restart from zero. Each finished run now
+writes a fingerprint of its recipe, seed, purge, fold and exact frames, and `--resume`
+reuses a run only on an exact match, refusing anything else (`8d902ca`). "Skip it if the
+output exists" was rejected because it could splice results from two recipes into one table.
+
+**F5. A cross-check that rejected correct runs.** The first confirmation launch died on its
+first fold: the check against the confusion matrix used a tolerance of 1e-9, but the
+trainer records accuracy rounded to four decimals (0.9294 against 0.92944…). Every test
+used a fake trainer reporting exact floats, and the equivalence run called the trainer
+directly, so nothing exercised the join. The tolerance is now 1e-4, with a test for a
+rounded report and a test that a real discrepancy is still refused (`a6e4336`). One real
+fold now goes through the real command line, twice, before any sweep launches.
+
+**F6. A prefetch thread (`1fedc63`).** One background thread prepares the next batches in
+the same order from the same random generator. On the CPU with a simulated GPU step an
+epoch fell from 0.292 s to 0.167 s. A real GPU fold reproduced its stored result exactly.
+The real GPU speed-up has not been measured yet, because the GPU was busy with the
+confirmation run.
+
+**F7. What was held back, and why it changed.** Worker processes and GPU augmentation were
+first set aside because they "would change the random stream". Reading `augment.py`
+corrected that for worker processes: every random draw depends only on the previous draws
+and never on the image, so the draws can be made in order in the parent process and the
+workers can apply fixed parameters, which keeps the stream and the batches identical. GPU
+augmentation cannot be made exact, because `cv2.warpAffine` and `grid_sample` use
+different pixel conventions. Neither is built; whether to build worker processes depends on
+the prefetch measurement.
+
+## Retractions
+
+| Said | Corrected to | Why |
+| --- | --- | --- |
+| 0.924 is the result | 0.909, sd 0.011, over four seeds | 0.924 was the luckiest seed |
+| GPU is 5.3 times faster | 5 to 7 times | more seeds were timed |
+| "Chance" lies in 0.455 to 0.547 | 0.234 to 0.316 around the 0.273 baseline | the interval was centred on 50% |
+| No group spans two classes, so labels are consistent | the real check finds 1 / 4 / 128 cross-class pairs above 0.95 / 0.90 / 0.85 | grouping runs inside each class |
+| Held-out distance tests generalisation | it tests the camera | scale is normalised away |
+| Augmentation makes training non-deterministic | it is seeded and reproduces exactly | it draws from a seeded generator |
+| The fold check certified 960 frames, 0 skew | 788 to 855 frames, up to 4.8 points skew once the purge is applied | the purge ran after the check |
+| The cache will make an epoch 4 to 5 times faster | 1.9 times | the GPU's own work and the augmentation set the floor |
+| Worker processes must change the random stream | they need not | the draws do not depend on the image |
+| A single recipe won the sweep | the headline stays the baseline | recipes were compared on the test folds |
+
+## Process mistakes
+
+- **A running script was edited, twice.** A repository-wide rename rewrote
+  `scripts/cv_sweep.sh` while a GPU sweep was executing it. A shell reads a script by byte
+  offset, so a longer line before its read position can derail the next command. The
+  original bytes were restored in place and nothing was lost, but only because the shell
+  was blocked in a child process at that moment. A written promise had not prevented it. The
+  guard is now mechanical: an in-use check before bulk edits, and long jobs launched from a
+  frozen git worktree of the exact commit.
+- **`pkill -f <pattern>` killed its own shell.** The pattern matched the command line that
+  ran it, so the wrapper died and later cleanup steps never ran. Processes are stopped by
+  process id.
+- **A cross-check shipped without a real-component test** (F5 above).
+- **An estimate was presented before it was measured** (F2 above).
+
+## What this adds up to
+
+The classifier works on the held-out groups: 0.909 over four seeds on the single split, and
+0.917 pooled over five folds with near-twins purged. Regularisation does not help
+measurably because the model is not strongly overfit. Training longer might. The leak that
+was measured did not inflate the score. What is not done is the comparison the project is
+named for: the four hand-crafted descriptors have no numbers yet, and generalisation to an
+unseen person is untested because the corpus carries no subject metadata.
