@@ -248,16 +248,16 @@ at the inherited rate was worse (-1.06). The tables, intervals and fold counts a
   (see `03-data-cleaning.md`). It compares held-out frames with training frames only, so a test
   frame with a twin in validation or the adaptation pool survives; those are counted and
   reported. Linking all pairs transitively does not work: at 0.85 it builds a 345-frame cluster.
-- **The descriptor arm.** No module exists under `src/`, so the comparison that the
-  project is about has no numbers yet.
+- **The descriptor arm.** Built since this was written: `totbb.descriptors` and `totbb.classical`,
+  described in `08-descriptors.md`, with their scores in the progress report.
 - **ResNet18 ablation.** Planned, not implemented.
-- **Adaptation sweep.** The pool is defined and held out, but the N-frames experiment has
-  not been run and the values of N are not fixed.
-- **The recipe question is open, and another sweep will not close it.** The five-fold comparisons
-  score about 4,300 frames, and the paired intervals on fresh seeds were roughly two points wide (for
-  example -0.55 to +2.15), wider than the one-point effects being looked for. A further sweep on the
-  same frames adds another estimate chosen on the test folds. What would decide
-  it is more held-out frames, or more seeds per recipe.
+- **Adaptation sweep.** Built and run since this was written, with N from 0 to 527;
+  see `10-adaptation.md` and the progress report.
+- **The recipe question is settled for epochs and depth, and open for the optimiser and the dose.** On fresh
+  seeds, 20 stage-2 epochs with 8 open blocks cleared zero against the inherited recipe (+1.85 points, interval
+  +1.24 to +2.45, ahead on all five folds), and so did the same depth and epochs at the inherited rate (+1.41).
+  Adafactor at half dose did not (+0.85, interval -0.50 to +2.20). The five-fold intervals share training data
+  and are optimistic, and whether the optimiser or the dose matters on this dataset is not established.
 - **The single-run command lacks the new options.** `python -m totbb.train` does not take `--optimizer`
   or the augmentation flags; only `crossval` does. Adding them is a few lines and has not been done.
 - **Other axes are untried, and the same expiry applies.** The backbone is MobileNetV3-Small. The
