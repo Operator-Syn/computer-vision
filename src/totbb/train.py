@@ -48,7 +48,7 @@ import threading
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import torch
@@ -59,6 +59,9 @@ from .audit import audit_split, format_audit
 from .augment import MAX_ROTATION_DEG, MAX_SHIFT, MAX_ZOOM, MORPH_CHANCE, augment_mask
 from .dataset import POSES, Record, read_manifest, split, split_groups
 from .layout import LayoutError, require_experiment_folder
+
+if TYPE_CHECKING:
+    from torchvision.models import MobileNetV3
 
 # Input side length. Masks are stored at 128; the pretrained backbone was trained
 # on 224, so the mask is upsampled rather than the network being starved of
@@ -320,7 +323,7 @@ class MaskDataset(Dataset[tuple[torch.Tensor, int]]):
         return (tensor - mean) / std, record.label
 
 
-def build_model(unfreeze_blocks: int, num_classes: int = len(POSES), pretrained: bool = True) -> nn.Module:
+def build_model(unfreeze_blocks: int, num_classes: int = len(POSES), pretrained: bool = True) -> MobileNetV3:
     """Build MobileNetV3-Small with a fresh head and a partly unfrozen backbone.
 
     Args:
@@ -363,7 +366,7 @@ def build_model(unfreeze_blocks: int, num_classes: int = len(POSES), pretrained:
     return model
 
 
-def set_head_dropout(model: nn.Module, p: float) -> None:
+def set_head_dropout(model: MobileNetV3, p: float) -> None:
     """Set the dropout probability of the classifier's existing Dropout layer.
 
     Args:
@@ -471,7 +474,7 @@ def trainable_parameters(model: nn.Module) -> int:
 def confusion_matrix(predictions: list[int], targets: list[int], num_classes: int = len(POSES)) -> list[list[int]]:
     """Return counts indexed as [true][predicted]."""
     matrix = [[0] * num_classes for _ in range(num_classes)]
-    for target, prediction in zip(targets, predictions):
+    for target, prediction in zip(targets, predictions, strict=True):
         matrix[target][prediction] += 1
     return matrix
 
