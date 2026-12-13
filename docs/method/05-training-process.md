@@ -1,6 +1,6 @@
 # Training process
 
-What actually runs, why each choice was made, and where the choice came from. This is
+What actually runs and why each choice was made. This is
 the method record behind the numbers in `docs/course/02-progress.md`. Every figure here was measured
 on this repository, not copied from a paper.
 
@@ -90,26 +90,30 @@ Augmentation does not make a run irreproducible. Two seeded runs of this pipelin
 produced identical epoch histories with augmentation enabled; what breaks
 reproducibility is seeding without deterministic kernels.
 
-## 6. Provenance: what came from where
+## 6. Why each choice was made
 
-| Choice | Source | Note |
-| --- | --- | --- |
-| Two stages: frozen head, then partial unfreeze | priority 1 (`activity`) | Frozen warmup alone reached 0.882 validation there; unfreezing added ~1.8 points |
-| Unfreeze only the tail | priority 1 | 30 of 156 layers beat 154 of 156 at less than half the time; our 4 of 13 blocks is the same shape of choice |
-| No early stopping | priority 1 | Cost accuracy in every trial where it fired |
-| Test scored once, counted in code | priority 1 | They incremented a `TEST_RUNS` counter and printed it; ours is one call site plus a one-shot record |
-| Ignore sub-noise differences | priority 1 | Their replicate spread was ~10 images of 551; ours is measured directly at 6.6 points on 447 frames |
-| Log hyperparameters at full precision | priority 1 | Their trial table printed `1e-04` for both 1e-4 and 1.5e-4 |
-| Augmentation is a helper, not more data | priority 1 | Their regularised 10-photo/class run never approached the 2,568-image run |
-| Group near-duplicates before splitting | priority 99 (`more-than-meets-the-ai`) | "Group duplicates and related versions before splitting"; generalised here to an IoU cluster id |
-| Per-class support gate before training | priority 99 | Their readiness gate; ours is `totbb.audit`, which refuses a split missing a class |
-| Held-out data is not used for selection | priority 99 | Pool exists to be spent, test does not |
-| Report validation and test apart | priority 99 | Neither is quoted as the other |
+Each row gives the choice and the reasoning that led to it. Where this project measured
+something that bears on the choice, the number is given. Where it did not, the row says the
+choice is a judgement.
 
-Where the two sources disagreed, priority 1 won, as instructed. The clearest case:
-priority 99 treats a fixed seed as sufficient for reproducibility, and priority 1's own
-files show the same seed printing 0.889 and 0.904 until operation-level determinism was
-enabled.
+| Choice | Reasoning |
+| --- | --- |
+| Two stages: head first, then a partial unfreeze | The new head starts from random weights, so its first gradients are large and mostly wrong. If the whole network trains at once, those gradients flow into pretrained features that were already good and damage them. Training the head alone first lets it settle. The top blocks are then opened at a learning rate about 14 times smaller (7e-5 against 1e-3). Both stages do real work here: validation was 0.720 after stage 1 and 0.910 after stage 2. |
+| Unfreeze only the last 4 of 13 blocks | The early blocks learn edges and textures that carry over to any image, silhouettes included, and the late blocks are the task-specific ones. With 3,059 training frames, opening more blocks adds trainable parameters, and so room to memorise, without adding information, and every extra block costs training time. The depth of 4 is a judgement: it was not swept here, and `--unfreeze-blocks` exists to test it. |
+| No early stopping | The epoch budget is small and fixed (5 plus 10). A patience rule can fire on an ordinary dip and cut the only training that will happen. In one real fold, stage-2 validation accuracy went 0.865, 0.876, 0.891, 0.915, 0.919, 0.928, 0.928, 0.926, 0.932, 0.932: a patience of two epochs would have stopped at the dip at epoch 8, with the best score still to come. The run record also warned that validation loss was still falling at the last epoch, so the risk here is stopping too early, not too late. The full budget runs and the best checkpoint by validation accuracy is kept. |
+| The test set is scored once, in code | Every time a test number influences a decision, the test set becomes a second validation set and stops measuring anything. One call site scores it, after every setting is fixed, and the run record notes that it happened. |
+| Differences below the noise are ignored | With 447 test frames two runs must differ by 6.6 points to be told apart, and the same recipe moves by about 2.5 points between seeds. A smaller difference is not evidence. The audit prints that floor beside every result. |
+| Settings are logged as numbers, not formatted text | A formatted log line can make different settings look identical: 1e-4 and 1.5e-4 both print as `1e-04`. The run record stores each learning rate as a number (`0.001` and `7e-05`). |
+| Augmentation is a helper, not more data | Flips, small rotations and zooms of the same 3,059 frames cannot show the model a body shape or a pose it has not seen. They make memorising one frame harder; they do not replace more data. |
+| Group near-duplicates before splitting | Neighbouring frames are almost the same picture: 1,345 of the 4,800 frames are near-twins of an earlier frame. If twins land on both sides of the split, the model can score by recognising a twin. So frames are grouped by outline similarity and whole groups are held out. The grouping is imperfect, and section 8 says how. |
+| Check the split before training | An accuracy number means nothing if a class is missing from a set, or if the test set is too small to resolve the difference being claimed. `totbb.audit` refuses to train when a class is missing, and prints the always-the-largest-class baseline and the smallest difference the test set can resolve. |
+| Held-out data is not used to choose settings | The adaptation pool is there to be spent on the adaptation experiment, and the test set is there to be scored once. Choosing settings on either would make the final number optimistic. Validation chooses checkpoints and settings. |
+| Validation and test are reported apart | Validation was used to pick checkpoints, so it is the optimistic number and test is the estimate. Neither is quoted as the other. The seeds show why: seed 2 had the best validation score (0.9179) and seed 0 the best test score (0.9239). |
+
+**A fixed seed is not enough for reproducibility on its own.** GPU kernels can be
+nondeterministic, so `seed_everything` also asks PyTorch for deterministic algorithms (a
+warning, not an error, where none exists). The check is empirical: seed 1 was trained twice
+on the GPU and gave the same test accuracy, confusion matrix and per-epoch losses (section 7).
 
 ## 7. Measured results
 
@@ -163,15 +167,16 @@ confusable from shape measurements, bending against standing, was nearly clean.
 
 Accuracy does not rise with similarity, and the 275 frames with no training neighbour
 above 0.80 score 0.916 against 0.924 overall, so near-twins are not inflating the
-score. They do cross the split, which is the open fix in section 8.
+score. They do cross the split, which section 8 covers.
 
 ## 8. What is not done
 
-- **Near-twin purge.** Grouping compares a frame only with each group's first frame, so
-  73 test frames (16%) have a training frame at 0.85 IoU or above. The fix is to drop
-  from the held-out sets any frame whose nearest training frame is at or above 0.85.
-  Not implemented. Linking all pairs transitively does not work: at 0.85 it builds a
-  345-frame cluster.
+- **Near-twin purge: built, with a limit.** Grouping compares a frame only with each group's first frame, so
+  73 test frames (16%) have a training frame at 0.85 IoU or above. `totbb.purge` drops
+  from the held-out sets any frame whose nearest training frame is at or above 0.85
+  (see `03-data-cleaning.md`). It compares held-out frames with training frames only, so a test
+  frame with a twin in validation or the adaptation pool survives; those are counted and
+  reported. Linking all pairs transitively does not work: at 0.85 it builds a 345-frame cluster.
 - **The descriptor arm.** No module exists under `src/`, so the comparison that the
   project is about has no numbers yet.
 - **ResNet18 ablation.** Planned, not implemented.
