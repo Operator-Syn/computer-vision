@@ -16,32 +16,8 @@
 #
 #     mkdir -p runs/optimizer-grid/logs && JOBS=2 nohup scripts/cv_optimizer_grid.sh > runs/optimizer-grid/logs/run.log 2>&1 &
 
-set -u
-cd "$(dirname "$0")/.."
-
-JOBS=${JOBS:-1}
-RUNS=${RUNS:-runs/optimizer-grid}
-CV_EXTRA=${CV_EXTRA:-}
-MIN_FREE_MB=${MIN_FREE_MB:-2500}
-mkdir -p "$RUNS/logs"
-
-free_mb() { awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo; }
-
-launch() {
-    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ] || { [ "$(jobs -rp | wc -l)" -gt 0 ] && [ "$(free_mb)" -lt "$MIN_FREE_MB" ]; }; do
-        wait -n
-    done
-    run "$@" &
-}
-
-run() {
-    local name="$1"; shift
-    echo "=== $name: $*"
-    PYTHONPATH=src .venv-gpu/bin/python -m totbb.crossval \
-        --manifest captures/manifest.csv --k 5 --seeds 0 --device cuda \
-        --out "$RUNS/cv-$name" --resume $CV_EXTRA "$@" >> "$RUNS/logs/cv-$name.log" 2>&1
-    echo "    exit $? ($name)"
-}
+EXPERIMENT=optimizer-grid
+source "$(dirname "$0")/lib/grid.sh"
 
 PURGE="--purge 0.85"
 
