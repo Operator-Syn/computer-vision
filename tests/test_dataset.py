@@ -62,7 +62,7 @@ def test_read_manifest_parses_rows(tmp_path):
     assert len(records) == len(POSES) * 2 * 5
     first = records[0]
     assert first.participant == "p1"
-    assert first.pose == "idle"
+    assert first.pose == POSES[0]
     assert first.session == "20261212-0900"
     assert first.frame_index == 0
     assert first.label == 0
@@ -78,7 +78,7 @@ def test_label_matches_pose_order():
 def test_read_manifest_tolerates_a_manifest_without_session(tmp_path):
     """An older manifest loads, but its records carry no session."""
     path = tmp_path / "old.csv"
-    path.write_text("participant,distance_m,pose,frame_index,path\np1,3.0,idle,0,a.png\n")
+    path.write_text(f"participant,distance_m,pose,frame_index,path\np1,3.0,{POSES[0]},0,a.png\n")
 
     records = read_manifest(path)
 

@@ -22,7 +22,12 @@ from pathlib import Path
 
 # The class set, in a fixed order. The label index of a pose is its position
 # here, so a model's output column means the same thing across runs.
-POSES = ("idle", "arms_out", "arms_up", "crouch")
+#
+# These are the four postures of the public silhouette corpus that supplies the
+# dataset. The order runs from most upright to least, which keeps a confusion
+# matrix readable; it is not alphabetical, and must not be re-sorted casually
+# because every stored label index depends on it.
+POSES = ("standing", "sitting", "bending", "lying")
 
 # Frames discarded between the training block and the held-out block of every
 # take. A take is one held pose, so consecutive frames are the same drawing 67 ms
@@ -217,6 +222,70 @@ def _carve(records: list[Record], fraction: float, gap: int) -> tuple[list[Recor
 
     order = lambda r: (POSES.index(r.pose), r.frame_index, str(r.path))  # noqa: E731
     return sorted(early, key=order), sorted(late, key=order)
+
+
+def split_groups(
+    records: list[Record],
+    holdout_fraction: float = 0.2,
+    validation_fraction: float = 0.2,
+) -> Split:
+    """Divide records so that every set holds whole near-duplicate groups.
+
+    This is the mode for a corpus without recording sessions, where the `session`
+    column carries a near-duplicate cluster id instead. No gap is applied: groups
+    hold a handful of frames with no temporal order, and group-level disjointness
+    is what prevents a frame's twin from landing on the other side.
+
+    Group ids are assigned per class in scan order, so a fixed stride through the
+    sorted id list lands on every class in proportion — which is why held-out
+    groups are chosen by stride rather than by shuffle at the edge of the list.
+
+    Args:
+        records: every record from the manifest.
+        holdout_fraction: share of groups held out for pool and test.
+        validation_fraction: share of the remaining groups used for validation.
+
+    Returns:
+        A `Split` whose four sets share no group.
+
+    Raises:
+        ValueError: if a fraction is outside 0.0..1.0, or fewer than 10 groups
+            exist, which would make a stratified stride meaningless.
+    """
+    for name, value in (
+        ("holdout_fraction", holdout_fraction),
+        ("validation_fraction", validation_fraction),
+    ):
+        if not 0.0 < value < 1.0:
+            raise ValueError(f"{name} must be in (0, 1), got {value}")
+
+    known = sessions_in(records)
+    if len(known) < 10:
+        raise ValueError(f"need at least 10 groups for a group split, found {len(known)}")
+
+    step = max(2, round(1 / holdout_fraction))
+    held = known[::step]
+    held_set = set(held)
+
+    pool_groups = set(held[::2])
+    test_groups = held_set - pool_groups
+
+    remaining = [group for group in known if group not in held_set]
+    validation_groups = set(remaining[::step])
+    train_groups = set(remaining) - validation_groups
+
+    if not (pool_groups and test_groups and train_groups):
+        raise ValueError("the split produced an empty set; raise holdout_fraction or add groups")
+
+    def take(groups: set[str]) -> tuple[Record, ...]:
+        return tuple(sorted((r for r in records if r.session in groups), key=lambda r: (POSES.index(r.pose), str(r.path))))
+
+    return Split(
+        train=take(train_groups),
+        validation=take(validation_groups),
+        adaptation_pool=take(pool_groups),
+        test=take(test_groups),
+    )
 
 
 def split(

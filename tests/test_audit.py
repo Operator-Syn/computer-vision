@@ -113,12 +113,12 @@ def test_audit_passes_a_balanced_two_session_split():
 
 def test_audit_flags_a_class_missing_from_the_test_set():
     """A class absent from test cannot be scored, whatever the total says."""
-    records = [r for r in make_records() if not (r.session == "s2" and r.pose == "crouch")]
+    records = [r for r in make_records() if not (r.session == "s2" and r.pose == POSES[-1])]
 
     result = audit_split(split(records))
 
     assert not result.ok
-    assert any("test has no takes for crouch" in problem for problem in result.problems)
+    assert any(f"test has no takes for {POSES[-1]}" in problem for problem in result.problems)
 
 
 def test_audit_flags_an_empty_set():

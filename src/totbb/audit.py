@@ -290,12 +290,15 @@ def main(argv: list[str] | None = None) -> int:
     """
     import argparse
 
+    from .dataset import read_manifest
     from .dataset import split as make_split
+    from .dataset import split_groups as make_group_split
 
     parser = argparse.ArgumentParser(description="Report what a split can support.")
     parser.add_argument("--manifest", default="captures/manifest.csv", help="capture manifest")
     parser.add_argument("--test-session", default=None, help="session to hold out; default is the newest")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--split", choices=("group", "session"), default="group")
     parser.add_argument(
         "--smoke",
         action="store_true",
@@ -311,7 +314,11 @@ def main(argv: list[str] | None = None) -> int:
     else:
         records = read_manifest(args.manifest)
 
-    result = audit_split(make_split(records, test_session=args.test_session, seed=args.seed))
+    if args.split == "group":
+        divided = make_group_split(records)
+    else:
+        divided = make_split(records, test_session=args.test_session, seed=args.seed)
+    result = audit_split(divided)
     print(format_audit(result))
     return 0 if result.ok else 1
 

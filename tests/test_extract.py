@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pytest
 
+from totbb.dataset import POSES
 from totbb.extract import select_frames
 
 
@@ -82,7 +83,7 @@ def _write_session(tmp_path, frames=12, height=240, width=320):
 
     (session / "session.json").write_text(
         '{"participant": "p1", "reference": "reference.png", "takes": '
-        '[{"pose": "idle", "clip": "d3_idle.avi", '
+        '[{"pose": "' + POSES[0] + '", "clip": "d3_idle.avi", '
         '"seconds": 1.0, "frames": 12, "fps": 15.0}]}'
     )
     return session
@@ -99,12 +100,12 @@ def test_extract_session_writes_masks_and_manifest(tmp_path):
     counts = extract_session(session, out, every=2)
 
     assert counts == {"d3_idle.avi": 6}
-    masks = sorted((out / "p1" / "idle").glob("*.png"))
+    masks = sorted((out / "p1" / POSES[0]).glob("*.png"))
     assert len(masks) == 6
 
     records = read_manifest(out / "manifest.csv")
     assert len(records) == 6
-    assert {r.pose for r in records} == {"idle"}
+    assert {r.pose for r in records} == {POSES[0]}
     assert all(r.session == "s1" for r in records)
 
 
@@ -132,7 +133,7 @@ def test_extraction_is_idempotent(tmp_path):
 
     assert first == second
     assert len(read_manifest(out / "manifest.csv")) == 12
-    assert len(list((out / "p1" / "idle").glob("*.png"))) == 12
+    assert len(list((out / "p1" / POSES[0]).glob("*.png"))) == 12
 
 
 def test_extraction_clears_masks_when_fewer_are_kept(tmp_path):
@@ -143,9 +144,9 @@ def test_extraction_clears_masks_when_fewer_are_kept(tmp_path):
     out = tmp_path / "out"
 
     extract_session(session, out)
-    assert len(list((out / "p1" / "idle").glob("*.png"))) == 12
+    assert len(list((out / "p1" / POSES[0]).glob("*.png"))) == 12
 
     extract_session(session, out, every=3)
 
-    assert len(list((out / "p1" / "idle").glob("*.png"))) == 4
+    assert len(list((out / "p1" / POSES[0]).glob("*.png"))) == 4
 

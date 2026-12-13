@@ -46,7 +46,7 @@ from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
 from .audit import audit_split, format_audit
-from .dataset import POSES, Record, read_manifest, split
+from .dataset import POSES, Record, read_manifest, split, split_groups
 
 # Input side length. Masks are stored at 128; the pretrained backbone was trained
 # on 224, so the mask is upsampled rather than the network being starved of
@@ -510,6 +510,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--stage2-lr", type=float, default=STAGE2_LR)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument(
+        "--split",
+        choices=("group", "session"),
+        default="group",
+        help="group: hold out whole near-duplicate clusters; session: hold out a recording session",
+    )
     parser.add_argument("--no-pretrained", action="store_true", help="start from scratch, for the ablation")
     parser.add_argument(
         "--smoke",
@@ -524,7 +530,10 @@ def main(argv: list[str] | None = None) -> int:
     else:
         records = read_manifest(args.manifest)
 
-    result = split(records, seed=args.seed)
+    if args.split == "group":
+        result = split_groups(records)
+    else:
+        result = split(records, seed=args.seed)
     audit = audit_split(result)
     print(format_audit(audit))
     if not audit.ok:
