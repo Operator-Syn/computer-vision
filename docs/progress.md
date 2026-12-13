@@ -68,25 +68,27 @@ and early stopping cost accuracy in every trial where it fired.
 per-epoch history is saved in `runs/real-gpu/run.json`; a figure has not been drawn
 from it, so nothing is linked here yet.
 
-**Current metrics** (one run, seed 0, `--device cuda`, torch 2.14.1+cu126):
+**Current metrics** (two runs, seed 0, same split and recipe, differing only in device
+and the torch build that device requires):
 
-| Metric | Train | Val | Test |
-|--------|-------|-----|------|
-| Loss | 0.252 at epoch 15 | 0.252 | see run record |
-| Accuracy | 0.943 | 0.910 | **0.924** |
-| Macro-F1 | not recorded | not recorded | **0.924** |
+| Run | Torch | Train time | Best val | Test accuracy | Test macro-F1 |
+|-----|-------|-----------|----------|---------------|---------------|
+| `runs/real-01` | 2.15.0+cpu | 538 s (36.6 s/epoch) | 0.9153 | 0.9150 | 0.9147 |
+| `runs/real-gpu` | 2.14.1+cu126 | 102 s (7.0 s/epoch) | 0.9100 | **0.9239** | **0.9243** |
 
-The reference points are the ones the report must quote beside this number: the
+The reference points are the ones the report must quote beside these numbers: the
 always-the-largest-class baseline is 0.273, and on 447 test frames two runs must
-differ by 6.6 points before the difference means anything. Stage 1 (frozen
-backbone, 5 epochs) reached 0.720 validation; stage 2 (last four blocks unfrozen,
-10 epochs) reached 0.910. The test set was scored once, after all settings were
-fixed, and the whole run took 1 minute 52 seconds on the GPU against more than
-half an hour unfinished on CPU.
+differ by 6.6 points before the difference means anything. The two runs differ by
+0.89 points on test, which is inside that floor — so the device and the torch version
+change the cost by 5.3 times and do not change the result. That is worth stating
+explicitly rather than presenting the higher of the two as the finding.
 
-This is a single run. It is not a repeated measurement, and the spread across
-seeds has not been measured, so it should be read as one draw rather than as a
-stable figure.
+Stage 1 (frozen backbone, 5 epochs) reached 0.720 validation on the GPU run; stage 2
+(last four blocks unfrozen, 10 epochs) reached 0.910. The test set was scored once per
+run, after all settings were fixed.
+
+Neither run is a repeated measurement: seed 0 only, and the spread across seeds has
+not been measured. Two devices agreeing is not the same as two seeds agreeing.
 
 The reported metrics for this task are accuracy, macro-F1 and per-class recall, with a confusion matrix. Mean average precision does not apply: the model performs single-label classification on one silhouette, not object detection.
 
