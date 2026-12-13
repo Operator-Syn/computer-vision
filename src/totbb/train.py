@@ -15,9 +15,12 @@ few are specific to the task. With a few thousand training frames, opening more 
 trainable parameters, and so room to memorise, without adding information, and it costs
 time. The depth of 4 of 13 blocks is a judgement: it has not been swept here.
 
-**The optimiser is not tuned.** Adam is fixed. A test set of a few hundred frames can only
-resolve a difference of several points (447 frames resolve 6.6), so a change of optimiser
-would have to be large to be seen, and the effort goes into the data and the split instead.
+**The optimiser is an axis, not a decision to skip.** Adam is the default. The choice is
+available as `--optimizer` (`adam`, `adamw`, `sgd`, `rmsprop`) and belongs in a trial grid
+with the unfreeze depth and the learning rate, because a fine-tuning procedure that never
+varies the optimiser has not checked the axis it inherited. One caveat on reading it: a test
+set of a few hundred frames can only resolve a difference of several points (447 frames
+resolve 6.6), so a small optimiser gap will sit inside the noise and cannot be ranked.
 
 Two traps. Early stopping on a small fixed epoch budget can fire on an ordinary dip and cut
 the only training that will happen, so the full budget runs and the best checkpoint is kept.
@@ -344,17 +347,32 @@ def set_head_dropout(model: nn.Module, p: float) -> None:
         layer.p = p
 
 
-def _make_optimizer(parameters, lr: float, weight_decay: float) -> torch.optim.Optimizer:
-    """Return Adam, or AdamW when weight decay is requested.
+OPTIMIZERS = ("adam", "adamw", "sgd", "rmsprop")
 
-    AdamW is chosen over Adam's own weight_decay argument because Adam folds the
-    decay into the gradient, where the adaptive scaling distorts it; AdamW applies
-    it to the weights directly. With zero decay the two are not different, so the
-    original Adam is kept and existing runs reproduce exactly.
+
+def _make_optimizer(
+    parameters, lr: float, weight_decay: float, name: str = "adam"
+) -> torch.optim.Optimizer:
+    """Return the optimiser named, at the learning rate given.
+
+    ``adam`` is the default and returns exactly what this module always returned, so
+    existing runs reproduce. ``adamw`` is used instead when a weight decay is
+    requested, because Adam folds the decay into the gradient where the adaptive
+    scaling distorts it; AdamW applies it to the weights directly. ``sgd`` carries
+    momentum 0.9 and ``rmsprop`` the PyTorch defaults, since those are the two the
+    fine-tuning trial grid compares against Adam.
     """
-    if weight_decay > 0:
+    if name == "adam":
+        if weight_decay > 0:
+            return torch.optim.AdamW(parameters, lr=lr, weight_decay=weight_decay)
+        return torch.optim.Adam(parameters, lr=lr)
+    if name == "adamw":
         return torch.optim.AdamW(parameters, lr=lr, weight_decay=weight_decay)
-    return torch.optim.Adam(parameters, lr=lr)
+    if name == "sgd":
+        return torch.optim.SGD(parameters, lr=lr, momentum=0.9, weight_decay=weight_decay)
+    if name == "rmsprop":
+        return torch.optim.RMSprop(parameters, lr=lr, weight_decay=weight_decay)
+    raise ValueError(f"optimizer must be one of {OPTIMIZERS}, got {name!r}")
 
 
 def _make_stage2_scheduler(optimizer: torch.optim.Optimizer, schedule: str, epochs: int):
@@ -594,6 +612,7 @@ def fine_tune(
     stage1_epochs: int = STAGE1_EPOCHS,
     stage2_epochs: int = STAGE2_EPOCHS,
     stage2_lr: float = STAGE2_LR,
+    optimizer: str = "adam",
     batch_size: int = 32,
     device: str = "cpu",
     pretrained: bool = True,
@@ -622,6 +641,8 @@ def fine_tune(
         stage1_epochs: head-only epochs.
         stage2_epochs: fine-tuning epochs.
         stage2_lr: learning rate for stage 2.
+        optimizer: torch optimiser for both stages: adam (the default), adamw, sgd
+            with momentum 0.9, or rmsprop. Varying it is part of a trial grid.
         batch_size: samples per step.
         device: torch device string.
         pretrained: whether to start from ImageNet weights.
@@ -689,7 +710,7 @@ def fine_tune(
     if head_dropout is not None:
         set_head_dropout(model, head_dropout)
     stage1_optimizer = _make_optimizer(
-        [p for p in model.parameters() if p.requires_grad], STAGE1_LR, weight_decay
+        [p for p in model.parameters() if p.requires_grad], STAGE1_LR, weight_decay, optimizer
     )
 
     best_accuracy = -1.0
@@ -725,7 +746,7 @@ def fine_tune(
             parameter.requires_grad = True
 
     stage2_optimizer = _make_optimizer(
-        [p for p in model.parameters() if p.requires_grad], stage2_lr, weight_decay
+        [p for p in model.parameters() if p.requires_grad], stage2_lr, weight_decay, optimizer
     )
     stage2_scheduler = _make_stage2_scheduler(stage2_optimizer, stage2_schedule, stage2_epochs)
 
@@ -800,6 +821,7 @@ def fine_tune(
             "backbone": "mobilenet_v3_small",
             "pretrained": pretrained,
             "unfreeze_blocks": unfreeze_blocks,
+            "optimizer": optimizer,
             "label_smoothing": label_smoothing,
             "weight_decay": weight_decay,
             "head_dropout": head_dropout,
