@@ -11,7 +11,7 @@
 | Dataset Preparation | Complete | 4,800 public frames ingested, grouped and split |
 | Initial Training | Complete | Four GPU seeds and one CPU run on the single split: 0.909 mean, sd 0.011 |
 | Baseline Evaluation | Not started | The four hand-crafted descriptors have no numbers yet; the comparison the project is named for is still to do |
-| Model Fine-tuning | In progress | Eight recipes compared on five folds; a confirmation on fresh seeds is running |
+| Model Fine-tuning | Complete | Eight recipes compared on five folds and the best one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own |
 
 ## 1. Dataset progress
 
@@ -131,11 +131,22 @@ first frame. `totbb.purge` removes them (see `docs/method/03-data-cleaning.md`),
 - **Regularisation barely moves anything.** Only the combined recipe has an interval that excludes zero, and its gain is 0.39 points. None of the single changes is distinguishable from the baseline. The clean train-to-validation gap is already small: 1.97 points for the baseline, so the model is not strongly overfit.
 - **Training longer is the largest effect and is not conclusive.** Twenty epochs gains 0.72 points and wins 4 of 5 folds, but its interval reaches -0.03. Validation shows the same ordering (+0.53 points for 20 epochs, t = 2.49), so the two agree on direction, neither on proof.
 - **The near-twin leak was not inflating the score.** The same baseline without the purge scores 0.9185 over all 4,800 frames, 0.12 points above the purged 0.9173. The two numbers are scored on different frames, so this is a consistency check and not a controlled comparison.
-- **Limits.** The paired intervals treat the five folds as independent, but their training sets overlap, so they are optimistic. Six recipes were compared against one baseline, which raises the chance that one looks better by luck. The recipes were compared on the test folds, so the test number of whichever recipe is chosen is biased upward: the headline stays the baseline's 0.917, and a chosen recipe needs fresh seeds before it is quoted.
+- **Limits.** The paired intervals treat the five folds as independent, but their training sets overlap, so they are optimistic. Six recipes were compared against one baseline, which raises the chance that one looks better by luck. The recipes were compared on the test folds, so the test number of whichever recipe is chosen is biased upward: so the sweep's own number for the baseline (0.917, seed 0) is not the headline. The confirmation below used fresh seeds, and the headline is the baseline's three-seed mean of 0.915.
 
-**Throughput.** An epoch of 3,059 frames took 3.01 s, of which 2.09 s was the CPU preparing samples and 0.72 s was GPU work, run one after the other with the GPU near 10% utilisation. Caching decoded masks and normalising on the GPU brought a warm epoch from 2.48 s to 1.32 s (1.9 times) and GPU utilisation to 68%, with output bit-identical to the old pipeline (checked against the previous trainer, on CUDA, and on a real GPU fold). A background prefetch thread is also in and is exact on the CPU and on a real GPU fold; its real GPU speed-up is not measured yet. Detail and the estimate that was wrong are in the experiment log, section F.
+**Throughput.** An epoch of 3,059 frames took 3.01 s, of which 2.09 s was the CPU preparing samples and 0.72 s was GPU work, run one after the other with the GPU near 10% utilisation. Caching decoded masks and normalising on the GPU brought a warm epoch from 2.48 s to 1.32 s (1.9 times) and GPU utilisation to 68%, with output bit-identical to the old pipeline (checked against the previous trainer, on CUDA, and on a real GPU fold). A background prefetch thread is also in and is exact on the CPU and on a real GPU fold; on an idle GPU it takes a warm epoch from 1.32 s to 1.08 s (1.23 times), still 68% above the 0.64 s the GPU needs on its own. Detail and the estimate that was wrong are in the experiment log, section F.
 
-**Confirmation on fresh seeds: running.** `scripts/cv_confirm.sh` runs the baseline, 20 epochs and the combined recipe on seeds 1 and 2, which the selection sweep never used, on the same folds and purge. No result is recorded here yet. Until it finishes, the headline stays the baseline's 0.917 and no recipe is called better.
+**Confirmation on fresh seeds.** `scripts/cv_confirm.sh` ran the baseline, 20 epochs and the combined recipe on seeds 1 and 2, which the selection sweep never used, on the same five folds and the same purge. Each cell is the mean of the five fold accuracies; the difference column pairs the folds and averages the two seeds within a fold.
+
+| Recipe | Seed 0 (the sweep) | Seed 1 | Seed 2 | Mean of three seeds | Difference from baseline, seeds 1 and 2 | 95% interval | Folds better |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| baseline | 0.9173 | 0.9136 | 0.9128 | 0.9146 | | | |
+| 20 stage-2 epochs | 0.9245 | 0.9197 | 0.9280 | 0.9241 | +1.06 points | -0.82 to +2.95 | 4 of 5 |
+| all four together | 0.9212 | 0.9230 | 0.9237 | 0.9226 | +1.02 points | -0.58 to +2.61 | 4 of 5 |
+
+- **The direction held on fresh seeds.** Twenty epochs beat the baseline in all three seeds (+0.72, +0.61 and +1.52 points), so the sweep's winner was not a seed-0 accident. Averaged over three seeds the gap is about one point.
+- **It is still not proven.** On seeds 1 and 2 the paired interval runs from -0.82 to +2.95, because one fold (fold 3) moved by 2.5 and 5.0 points. With five folds and a spread that wide, no single comparison clears the noise.
+- **The extra regularisers add nothing.** The combined recipe gains 1.02 points against 1.06 for 20 epochs alone. Whatever helps is the longer training; label smoothing, weight decay and the cosine schedule contribute nothing measurable.
+- **What is reported.** The baseline recipe's 0.915 (mean over three seeds) is the headline. The 20-epoch recipe is reported beside it as about one point better, replicated in direction in three of three seeds and without a significant interval.
 
 The reported metrics for this task are accuracy, macro-F1 and per-class recall, with a confusion matrix. Mean average precision does not apply: the model performs single-label classification on one silhouette, not object detection.
 
@@ -202,7 +213,7 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 | A cross-check rejected correct runs | Resolved | It compared accuracy at 1e-9 but the trainer rounds to 4 decimals; found on the first real fold, fixed with a test |
 | The GPU was idle most of each epoch | Mitigated | 70% of an epoch was CPU data preparation; a mask cache, device-side normalisation and a prefetch thread, all bit-identical |
 | A running sweep script was edited by a bulk rename | Resolved | Restored in place with no damage; an in-use check now runs before bulk edits and long jobs run from a frozen checkout |
-| Recipes were compared on the test folds | Open | The winner's test number is biased upward; a confirmation on fresh seeds is running |
+| Recipes were compared on the test folds | Mitigated | The winner's number was selected on test; fresh seeds 1 and 2 kept the direction (+1.06 points) but not a significant interval, so the baseline stays the headline |
 | The four hand-crafted descriptors have no numbers | Open | Only the network is scored, so the comparison the project is named for is not done |
 | Dataset provenance is thin | Open | The IEEE record is the citable source; the Kaggle copy credits a stock photo in its acknowledgement. Stated in the proposal |
 
@@ -215,8 +226,8 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 - [x] Run `python -m totbb.audit` on the real manifest (baseline 0.273; 447 test frames resolve 6.6 points)
 - [x] Train MobileNetV3-Small and score the test set once (four seeds, mean 0.909)
 - [x] Remove near-twin leakage and compare recipes on five group folds
-- [ ] Finish the confirmation of the best recipe on seeds 1 and 2 (running)
-- [ ] Measure the prefetch thread on the GPU and decide whether worker processes are worth building
+- [x] Confirm the best recipe on seeds 1 and 2 (direction held; interval still includes zero)
+- [x] Measure the prefetch thread on the GPU (1.23 times; worker processes judged not worth building now)
 - [ ] Evaluate the four hand-crafted descriptors on the identical test frames and folds
 - [ ] Run the adaptation sweep and plot accuracy against N (values of N not yet fixed)
 - [ ] Write the training curves and the confusion matrix to `docs/images/` and link them above
