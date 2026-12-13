@@ -98,7 +98,7 @@ def record_take(
     deadline = time.perf_counter() + countdown
     while time.perf_counter() < deadline:
         frame = camera.read()
-        remaining = max(0, int(round(deadline - time.perf_counter())))
+        remaining = max(0, round(deadline - time.perf_counter()))
         preview = frame.copy()
         _annotate(preview, [pose, f"recording in {remaining}s", "hold the pose"], PROMPT_COLOUR)
         cv2.imshow(WINDOW, preview)
