@@ -10,15 +10,15 @@
 #
 # Run with JOBS=2 after the leaders' confirmation finishes:
 #
-#     JOBS=2 nohup scripts/cv_confirm_dose.sh > runs/cv-confirm-dose.log 2>&1 &
+#     mkdir -p runs/confirm-dose/logs && JOBS=2 nohup scripts/cv_confirm_dose.sh > runs/confirm-dose/logs/run.log 2>&1 &
 
 set -u
 cd "$(dirname "$0")/.."
 
 JOBS=${JOBS:-1}
-RUNS=${RUNS:-runs}
+RUNS=${RUNS:-runs/confirm-dose}
 MIN_FREE_MB=${MIN_FREE_MB:-2500}
-mkdir -p "$RUNS"
+mkdir -p "$RUNS/logs"
 
 free_mb() { awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo; }
 
@@ -34,7 +34,7 @@ run() {
     echo "=== $name: $*"
     PYTHONPATH=src .venv-gpu/bin/python -m totbb.crossval \
         --manifest captures/manifest.csv --k 5 --seeds 1 2 --device cuda \
-        --out "$RUNS/cv-$name" --resume "$@" >> "$RUNS/cv-$name.log" 2>&1
+        --out "$RUNS/cv-$name" --resume "$@" >> "$RUNS/logs/cv-$name.log" 2>&1
     echo "    exit $? ($name)"
 }
 
@@ -45,4 +45,4 @@ launch doseconf-half    --purge 0.85 --aug-rotation-deg 4 --aug-zoom 0.04 --aug-
 
 wait
 
-PYTHONPATH=src .venv/bin/python scripts/paired_cv_diff.py "$RUNS" --match "doseconf-*" --baseline doseconf-default | tee "$RUNS/cv-confirm-dose-summary.txt"
+PYTHONPATH=src .venv/bin/python scripts/paired_cv_diff.py "$RUNS" --match "doseconf-*" --baseline doseconf-default | tee "$RUNS/summary.txt"
