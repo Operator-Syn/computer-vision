@@ -75,8 +75,8 @@ through each take put validation frames exactly one frame (67 ms at 15 fps) from
 frames. Measured by script on the split the old code produced: nearest train-to-validation gap
 1 frame, mean 1.6; pool-to-test gap 1, mean 1.0. A model could score well by recognising the previous frame.
 The fix carves each take into contiguous blocks with 10 discarded frames between them
-(`76301d0`). The leak was found by reading how two earlier fine-tuning projects split
-their data, not by a test that failed.
+(`76301d0`). The leak was found by reading the split code against how the frames are
+sampled in time, not by a test that failed, and then confirmed by measuring the gaps.
 
 **B2. A run that looked like learning was memorisation.** On 48 synthetic frames the
 trainer reached training accuracy 1.000 by epoch 2 while validation stayed at 0.250. A
@@ -97,21 +97,24 @@ author's reading that augmentation makes training non-deterministic was correcte
 augmentation is drawn from a seeded generator, and two seeded runs produced identical
 epoch histories and confusion matrices.
 
-**B5. What was taken from the two reference projects.** Two earlier projects were mined
-for lessons, with the first given priority where they disagreed. The following is as
-reported from their notebooks and was not re-run here:
+**B5. The reasoning behind the recipe.** The recipe was worked out before the first real
+run from how fine-tuning behaves on a few thousand images, and it was not tuned. Each
+choice has a reason, and the later results are where the reasons were checked
+(`b14b79b`, `90f7f3c`; the full list is in `05-training-process.md`, section 6):
 
-- one trial is noise, so results are repeated over seeds (the reference project reran
-  identical settings to measure this);
-- the best validation score did not pick the best test score (0.904 validation gave 0.913
-  test, 0.898 gave 0.922);
-- a frozen-backbone warm-up alone reached 0.882, and unfreezing 30 of 156 layers plateaued
-  at 0.898 to 0.900, so unfreezing everything was not worth its cost;
-- Adam scored 0.898 to 0.900, RMSprop 0.891, SGD 0.889;
-- early stopping cost accuracy in every trial where it fired.
-
-These became the two-stage recipe, the shallow unfreeze and the decision not to use early
-stopping (`b14b79b`, `90f7f3c`).
+- **Repeat over seeds.** One run is one draw from a random process, so one number can be
+  lucky. This held: four seeds of the same recipe ranged from 0.899 to 0.924.
+- **Do not rank close candidates by validation.** Validation picks checkpoints, so it is
+  optimistic, and on a few hundred frames it is noisy. This held too: seed 2 had the best
+  validation score and seed 0 the best test score.
+- **Train the head alone first, then open only the top blocks.** A head that starts from
+  random weights sends large wrong gradients into good pretrained features, and early
+  blocks are generic. Stage 1 reached 0.720 validation and stage 2 took it to 0.910. The
+  depth of 4 blocks was not swept and remains a judgement.
+- **No early stopping.** With a small fixed budget a patience rule can fire on a dip and
+  truncate the only training there is. In a real fold a patience of two epochs would have
+  stopped at epoch 8 of 10 with the best score still to come, and runs warn that validation
+  loss is still falling at the last epoch.
 
 ## Phase C. The public dataset and the first results (12-13)
 
