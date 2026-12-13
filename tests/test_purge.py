@@ -81,7 +81,7 @@ def test_pair_below_threshold_survives(tmp_path):
     factory = Factory(tmp_path)
     split = base_split(factory)
     half = factory.record("standing", 0, width=8)
-    split = dataclasses.replace(split, test=split.test + (half,))
+    split = dataclasses.replace(split, test=(*split.test, half))
 
     purged, _ = purge_split(split)
 
@@ -118,9 +118,9 @@ def test_no_neighbour_at_or_above_threshold_remains(tmp_path, drop):
     # Cells 0, 4 and 8 are each a train frame's cell, so each added frame has a train twin.
     split = dataclasses.replace(
         split,
-        validation=split.validation + (factory.record("sitting", 0),),
-        adaptation_pool=split.adaptation_pool + (factory.record("bending", 4),),
-        test=split.test + (factory.record("lying", 8),),
+        validation=(*split.validation, factory.record("sitting", 0)),
+        adaptation_pool=(*split.adaptation_pool, factory.record("bending", 4)),
+        test=(*split.test, factory.record("lying", 8)),
     )
 
     purged, _ = purge_split(split, drop=drop)
@@ -144,7 +144,7 @@ def test_survivors_keep_their_order(tmp_path):
     split = base_split(factory, {"standing": 63})
     # Put the twin first so removal from the middle of the tuple is exercised.
     twin = standing_twin(split)
-    reordered = (twin,) + tuple(r for r in split.test if r is not twin)
+    reordered = (twin, *(r for r in split.test if r is not twin))
     split = dataclasses.replace(split, test=reordered)
 
     purged, _ = purge_split(split)
@@ -195,7 +195,7 @@ def test_lower_threshold_never_removes_fewer(tmp_path):
     graded = tuple(factory.record("standing", 0, width=w) for w in (16, 12, 8))
     split = dataclasses.replace(
         split,
-        train=split.train + (factory.record("standing", 0),),
+        train=(*split.train, factory.record("standing", 0)),
         test=split.test + graded,
     )
 
@@ -301,7 +301,7 @@ def test_heldout_twins_counts_test_frames_with_a_validation_or_pool_twin_and_rem
     split = base_split(factory, {"standing": 63})
     validation_twin = factory.record("sitting", 16 + 4)  # same cell as a validation frame, no train frame there
     pool_twin = factory.record("bending", 32 + 8)
-    split = dataclasses.replace(split, test=split.test + (validation_twin, pool_twin))
+    split = dataclasses.replace(split, test=(*split.test, validation_twin, pool_twin))
 
     purged, report = purge_split(split)
 
@@ -316,7 +316,7 @@ def test_heldout_twins_is_measured_in_train_mode_too_and_serialises(tmp_path):
 
     factory = Factory(tmp_path)
     split = base_split(factory)
-    split = dataclasses.replace(split, test=split.test + (factory.record("lying", 16 + 12),))
+    split = dataclasses.replace(split, test=(*split.test, factory.record("lying", 16 + 12)))
 
     _, report = purge_split(split, drop="train")
 
@@ -330,7 +330,7 @@ def test_an_empty_mask_is_refused_with_its_path(tmp_path):
     split = base_split(factory)
     blank = factory.record("standing", 0)
     cv2.imwrite(str(blank.path), np.zeros((128, 128), np.uint8))
-    split = dataclasses.replace(split, test=split.test + (blank,))
+    split = dataclasses.replace(split, test=(*split.test, blank))
 
     with pytest.raises(ValueError, match=str(blank.path).replace("\\", "\\\\")):
         purge_split(split)
