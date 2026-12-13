@@ -56,6 +56,7 @@ from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
 from .audit import audit_split, format_audit
+from .augment import MAX_ROTATION_DEG, MAX_SHIFT, MAX_ZOOM, MORPH_CHANCE, augment_mask
 from .dataset import POSES, Record, read_manifest, split, split_groups
 
 # Input side length. Masks are stored at 128; the pretrained backbone was trained
@@ -236,6 +237,10 @@ class MaskDataset(Dataset[tuple[torch.Tensor, int]]):
         cache: MaskCache | None = None,
         raw: bool = False,
         packed: bool = False,
+        aug_rotation_deg: float = MAX_ROTATION_DEG,
+        aug_zoom: float = MAX_ZOOM,
+        aug_shift: float = MAX_SHIFT,
+        aug_morph_chance: float = MORPH_CHANCE,
     ):
         if packed and not raw:
             raise ValueError("packed items are single-channel and need raw=True")
@@ -246,14 +251,26 @@ class MaskDataset(Dataset[tuple[torch.Tensor, int]]):
         self.cache = cache
         self.raw = raw
         self.packed = packed
+        self.aug_rotation_deg = aug_rotation_deg
+        self.aug_zoom = aug_zoom
+        self.aug_shift = aug_shift
+        self.aug_morph_chance = aug_morph_chance
+
+    def _augment(self, pixels: np.ndarray) -> np.ndarray:
+        return augment_mask(
+            pixels,
+            self.rng,
+            max_rotation_deg=self.aug_rotation_deg,
+            max_zoom=self.aug_zoom,
+            max_shift=self.aug_shift,
+            morph_chance=self.aug_morph_chance,
+        )
 
     def __len__(self) -> int:
         return len(self.records)
 
     def __getitem__(self, index: int) -> tuple[torch.Tensor, int]:
         record = self.records[index]
-
-        from .augment import augment_mask
 
         if self.packed:
             # uint8 all the way to the device: no float32 copies on the CPU. The old path ran
@@ -265,7 +282,7 @@ class MaskDataset(Dataset[tuple[torch.Tensor, int]]):
             else:
                 pixels = MaskCache._load(str(record.path), self.size)
             if self.augment:
-                pixels = augment_mask(pixels, self.rng)
+                pixels = self._augment(pixels)
             elif not pixels.flags.writeable:
                 pixels = pixels.copy()  # a cached mask is read-only; a tensor may not alias it
             return torch.from_numpy(np.ascontiguousarray(pixels)).unsqueeze(0), record.label
@@ -281,7 +298,7 @@ class MaskDataset(Dataset[tuple[torch.Tensor, int]]):
             # different variant of each mask on every pass. The augmentation keeps
             # the mask binary and the class unchanged.
             pixels = (image * 255.0).astype(np.uint8)
-            image = augment_mask(pixels, self.rng).astype(np.float32) / 255.0
+            image = self._augment(pixels).astype(np.float32) / 255.0
 
         tensor = torch.from_numpy(image).unsqueeze(0)
         if self.raw:
@@ -635,6 +652,10 @@ def fine_tune(
     stage2_epochs: int = STAGE2_EPOCHS,
     stage2_lr: float = STAGE2_LR,
     optimizer: str = "adam",
+    augment: bool = True,
+    aug_rotation_deg: float = MAX_ROTATION_DEG,
+    aug_zoom: float = MAX_ZOOM,
+    aug_shift: float = MAX_SHIFT,
     batch_size: int = 32,
     device: str = "cpu",
     pretrained: bool = True,
@@ -707,6 +728,12 @@ def fine_tune(
         raise ValueError(f"stage2_schedule must be one of {STAGE2_SCHEDULES}, got {stage2_schedule!r}")
     if prefetch < 0:
         raise ValueError(f"prefetch must be >= 0, got {prefetch}")
+    if aug_rotation_deg < 0:
+        raise ValueError(f"aug_rotation_deg must be >= 0, got {aug_rotation_deg}")
+    if not 0.0 <= aug_zoom < 1.0:
+        raise ValueError(f"aug_zoom must be in [0, 1), got {aug_zoom}")
+    if not 0.0 <= aug_shift <= 0.5:
+        raise ValueError(f"aug_shift must be in [0, 0.5], got {aug_shift}")
 
     seed_everything(seed)
     out_dir = Path(out_dir)
@@ -716,7 +743,17 @@ def fine_tune(
     if cache_masks:
         cache = mask_cache if mask_cache is not None else MaskCache()
 
-    train_dataset = MaskDataset(train_records, augment=True, seed=seed, cache=cache, raw=True, packed=True)
+    train_dataset = MaskDataset(
+        train_records,
+        augment=augment,
+        seed=seed,
+        cache=cache,
+        raw=True,
+        packed=True,
+        aug_rotation_deg=aug_rotation_deg,
+        aug_zoom=aug_zoom,
+        aug_shift=aug_shift,
+    )
     val_dataset = MaskDataset(val_records, cache=cache, raw=True, packed=True)
     test_dataset = MaskDataset(test_records, cache=cache, raw=True, packed=True)
 
@@ -845,6 +882,12 @@ def fine_tune(
             "pretrained": pretrained,
             "unfreeze_blocks": unfreeze_blocks,
             "optimizer": optimizer,
+            "augment": {
+                "on": augment,
+                "rotation_deg": aug_rotation_deg,
+                "zoom": aug_zoom,
+                "shift": aug_shift,
+            },
             "label_smoothing": label_smoothing,
             "weight_decay": weight_decay,
             "head_dropout": head_dropout,
