@@ -64,12 +64,23 @@ validation fold fails this check by construction: its held-out frames are one fo
 groups, not the single split's test groups, so its record cannot describe the frames
 that replay rebuilds.
 
-The run record holds the recipe and the scores, but it does not name the split mode or
-the purge setting. Replay therefore rebuilds the documented single group split with its
-default fractions and no purge, and treats the record's own count and accuracy as the
-test of that assumption. A run made with the session split, or with a purge, does not
-match those frames and is refused instead of silently replayed over the wrong
-partition.
+A run now writes a split record beside its run record. It names the split mode, the
+seed, the purge setting, the manifest the dataset was read from and a hash of that
+file's contents, and it counts the frames in each set the model trained on. When that
+record is present, the replay requires the same group split with no purge, the same
+manifest bytes and the same test frame count, and it refuses a mismatch before it loads
+any weights, naming the field that disagreed and both values.
+
+A run made before the split record existed still replays. Nothing in it names the split,
+so the two checks above are the only evidence, and a run scored on another partition of
+the same size could pass both. The record closes that gap: a run that names its split is
+checked against it, and an older run falls back to the frame count and the re-scored
+accuracy.
+
+A run that carries a split record naming another mode or a purge is refused on that
+record, before any weights are loaded. An older run has no record to read, so it is
+refused only when its frame count or its re-scored accuracy disagrees, and a run
+scored on another partition of the same size can survive both.
 
 ## What the displayed confidence is not
 
