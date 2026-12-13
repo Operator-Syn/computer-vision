@@ -385,9 +385,7 @@ def set_head_dropout(model: nn.Module, p: float) -> None:
 OPTIMIZERS = ("adam", "adamw", "sgd", "rmsprop", "nadam", "radam", "adafactor")
 
 
-def _make_optimizer(
-    parameters, lr: float, weight_decay: float, name: str = "adam"
-) -> torch.optim.Optimizer:
+def _make_optimizer(parameters, lr: float, weight_decay: float, name: str = "adam") -> torch.optim.Optimizer:
     """Return the optimiser named, at the learning rate given.
 
     ``adam`` is the default and returns exactly what this module always returned, so
@@ -415,9 +413,7 @@ def _make_optimizer(
     if name == "rmsprop":
         return torch.optim.RMSprop(parameters, lr=lr, weight_decay=weight_decay)
     if name == "nadam":
-        return torch.optim.NAdam(
-            parameters, lr=lr, weight_decay=weight_decay, decoupled_weight_decay=True
-        )
+        return torch.optim.NAdam(parameters, lr=lr, weight_decay=weight_decay, decoupled_weight_decay=True)
     if name == "radam":
         return torch.optim.RAdam(parameters, lr=lr, weight_decay=weight_decay)
     if name == "adafactor":
@@ -463,9 +459,7 @@ def _regularisation_diagnostics(gap_points: float, stage2_val_losses: list[float
             f"(threshold {OVERFIT_GAP_POINTS:.0f}). Consider label smoothing, weight decay or head dropout."
         )
     if len(stage2_val_losses) >= 2 and stage2_val_losses[-1] <= min(stage2_val_losses):
-        notes.append(
-            "still improving: validation loss was lowest at the final stage-2 epoch; consider more epochs."
-        )
+        notes.append("still improving: validation loss was lowest at the final stage-2 epoch; consider more epochs.")
     return notes
 
 
@@ -886,9 +880,7 @@ def fine_tune(
             "below a few hundred the two-stage recipe has nothing to generalise from."
         )
 
-    diagnostics.extend(
-        _regularisation_diagnostics(gap_points, [e.val_loss for e in history if e.stage == 2])
-    )
+    diagnostics.extend(_regularisation_diagnostics(gap_points, [e.val_loss for e in history if e.stage == 2]))
 
     torch.save(model.state_dict(), out_dir / "model.pt")
 
