@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import queue
 import random
 import sys
 import threading
@@ -417,8 +418,95 @@ class Epoch:
     seconds: float
 
 
-def _epoch_pass(model, loader, criterion, optimizer=None, device="cpu") -> tuple[float, float, list[int], list[int]]:
+# Tags on what the prefetch producer hands over, so a normal end and a source
+# error stay distinct from a yielded item whatever the item is.
+_PREFETCH_ITEM, _PREFETCH_END, _PREFETCH_ERROR = 0, 1, 2
+
+# Seconds a stopped producer is given to finish the item it is inside.
+PREFETCH_JOIN_SECONDS = 2.0
+
+# How often a producer blocked on a full queue re-checks its stop flag.
+_PREFETCH_POLL_SECONDS = 0.05
+
+
+def prefetch(iterable, depth: int = 2):
+    """Yield `iterable`'s items in order, produced ahead by one background thread.
+
+    The source is consumed by exactly one daemon thread, sequentially, so any
+    random draw the source makes happens in the same order as without the thread.
+    The source iterator is created on the consuming thread, when iteration starts,
+    so draws made at iterator creation (a DataLoader's base seed) also keep their
+    place. An exception in the source is re-raised in the consumer at the position
+    it occurred, with its traceback. If the consumer stops early, the producer is
+    signalled and joined within `PREFETCH_JOIN_SECONDS`.
+
+    Args:
+        iterable: anything iterable. Its items are passed through unchanged.
+        depth: how many items may be produced ahead. Zero returns `iterable` as is
+            and starts no thread.
+
+    Raises:
+        ValueError: if depth is negative.
+    """
+    if depth < 0:
+        raise ValueError(f"prefetch depth must be >= 0, got {depth}")
+    if depth == 0:
+        return iterable
+    return _prefetch_items(iterable, depth)
+
+
+def _prefetch_items(iterable, depth: int):
+    # A generator body runs on first next(), so the source is created on the
+    # consuming thread and the producer starts only once iteration has begun.
+    source = iter(iterable)
+    buffer = queue.Queue(maxsize=depth)
+    stop = threading.Event()
+
+    def hand_over(message) -> bool:
+        # put with a timeout in a loop, so a producer waiting on a full queue
+        # notices a stop request instead of blocking forever.
+        while not stop.is_set():
+            try:
+                buffer.put(message, timeout=_PREFETCH_POLL_SECONDS)
+                return True
+            except queue.Full:
+                continue
+        return False
+
+    def produce() -> None:
+        try:
+            for item in source:
+                if not hand_over((_PREFETCH_ITEM, item)):
+                    return
+            hand_over((_PREFETCH_END, None))
+        except BaseException as exc:  # re-raised by the consumer at this position
+            hand_over((_PREFETCH_ERROR, exc))
+
+    worker = threading.Thread(target=produce, name="prefetch", daemon=True)
+    worker.start()
+    try:
+        while True:
+            tag, payload = buffer.get()
+            if tag == _PREFETCH_ITEM:
+                yield payload
+            elif tag == _PREFETCH_END:
+                return
+            else:
+                raise payload
+    finally:
+        stop.set()
+        worker.join(PREFETCH_JOIN_SECONDS)
+
+
+def _epoch_pass(
+    model, loader, criterion, optimizer=None, device="cpu", prefetch_depth: int = 0
+) -> tuple[float, float, list[int], list[int]]:
     """Run one epoch of training (optimizer given) or evaluation (None).
+
+    Args:
+        prefetch_depth: batches the loader may produce ahead of the step, in a
+            background thread. Zero runs the loader inline, as before. The thread
+            only builds CPU tensors; the device transfer stays on this thread.
 
     Returns:
         (mean loss, accuracy, predictions, targets)
@@ -435,7 +523,7 @@ def _epoch_pass(model, loader, criterion, optimizer=None, device="cpu") -> tuple
     # are done here, on the compute device.
     raw_inputs = getattr(loader.dataset, "raw", False)
 
-    for inputs, labels in loader:
+    for inputs, labels in prefetch(loader, prefetch_depth):
         inputs = normalise_batch(inputs, device) if raw_inputs else inputs.to(device)
         labels = labels.to(device)
 
@@ -477,6 +565,7 @@ def fine_tune(
     stage2_schedule: str = "constant",
     cache_masks: bool = True,
     mask_cache: MaskCache | None = None,
+    prefetch: int = 2,
 ) -> dict[str, Any]:
     """Run the two-stage recipe and return the run record.
 
@@ -511,6 +600,9 @@ def fine_tune(
             that runs many fine-tunes in one process (cross-validation folds)
             reads each mask once. Its hit and miss counts are cumulative over
             everything that used it.
+        prefetch: batches each loader may produce ahead of the training step, in
+            one background thread. Changes speed only, never a number; zero runs
+            the loaders inline.
 
     Returns:
         The run record, also written to `out_dir/run.json`. `diagnostics_clean`
@@ -530,6 +622,8 @@ def fine_tune(
         raise ValueError(f"head_dropout must be in [0, 1), got {head_dropout}")
     if stage2_schedule not in STAGE2_SCHEDULES:
         raise ValueError(f"stage2_schedule must be one of {STAGE2_SCHEDULES}, got {stage2_schedule!r}")
+    if prefetch < 0:
+        raise ValueError(f"prefetch must be >= 0, got {prefetch}")
 
     seed_everything(seed)
     out_dir = Path(out_dir)
@@ -565,9 +659,9 @@ def fine_tune(
     for epoch in range(1, stage1_epochs + 1):
         started = time.perf_counter()
         train_loss, train_accuracy, _, _ = _epoch_pass(
-            model, train_loader, criterion, stage1_optimizer, device
+            model, train_loader, criterion, stage1_optimizer, device, prefetch_depth=prefetch
         )
-        val_loss, val_accuracy, _, _ = _epoch_pass(model, val_loader, criterion, None, device)
+        val_loss, val_accuracy, _, _ = _epoch_pass(model, val_loader, criterion, None, device, prefetch_depth=prefetch)
         history.append(
             Epoch(1, epoch, train_loss, train_accuracy, val_loss, val_accuracy, time.perf_counter() - started)
         )
@@ -599,9 +693,9 @@ def fine_tune(
     for epoch in range(1, stage2_epochs + 1):
         started = time.perf_counter()
         train_loss, train_accuracy, _, _ = _epoch_pass(
-            model, train_loader, criterion, stage2_optimizer, device
+            model, train_loader, criterion, stage2_optimizer, device, prefetch_depth=prefetch
         )
-        val_loss, val_accuracy, _, _ = _epoch_pass(model, val_loader, criterion, None, device)
+        val_loss, val_accuracy, _, _ = _epoch_pass(model, val_loader, criterion, None, device, prefetch_depth=prefetch)
         history.append(
             Epoch(2, epoch, train_loss, train_accuracy, val_loss, val_accuracy, time.perf_counter() - started)
         )
@@ -621,14 +715,19 @@ def fine_tune(
     # so it understates how well the model fits the training set. Re-score the
     # selected checkpoint on clean inputs. Test is not touched here.
     clean_train_accuracy = _epoch_pass(
-        model, DataLoader(MaskDataset(train_records, cache=cache, raw=True), batch_size=batch_size), criterion, None, device
+        model,
+        DataLoader(MaskDataset(train_records, cache=cache, raw=True), batch_size=batch_size),
+        criterion,
+        None,
+        device,
+        prefetch_depth=prefetch,
     )[1]
-    clean_val_accuracy = _epoch_pass(model, val_loader, criterion, None, device)[1]
+    clean_val_accuracy = _epoch_pass(model, val_loader, criterion, None, device, prefetch_depth=prefetch)[1]
     gap_points = (clean_train_accuracy - clean_val_accuracy) * 100
 
     # Score the selected checkpoint on the held-out set, once.
     test_loss, test_accuracy, test_predictions, test_targets = _epoch_pass(
-        model, test_loader, criterion, None, device
+        model, test_loader, criterion, None, device, prefetch_depth=prefetch
     )
     matrix = confusion_matrix(test_predictions, test_targets)
 
@@ -693,6 +792,7 @@ def fine_tune(
             "cache_masks": cache is not None,
             "cache_hits": cache.hits if cache is not None else 0,
             "cache_misses": cache.misses if cache is not None else 0,
+            "prefetch": prefetch,
         },
     }
 
@@ -781,6 +881,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--purge-drop", choices=("heldout", "train"), default="heldout")
     parser.add_argument("--device", default="cpu")
     parser.add_argument(
+        "--prefetch",
+        type=int,
+        default=2,
+        help="batches the loader may build ahead of the training step, in a background thread (0 = off)",
+    )
+    parser.add_argument(
         "--split",
         choices=("group", "session"),
         default="group",
@@ -795,6 +901,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not 0.0 <= args.purge <= 1.0:
         parser.error(f"--purge must be between 0 and 1 (0 = off), got {args.purge}")
+    if args.prefetch < 0:
+        parser.error(f"--prefetch must be >= 0 (0 = off), got {args.prefetch}")
 
     if args.smoke:
         records = synthetic_records(per_class=30)
@@ -842,6 +950,7 @@ def main(argv: list[str] | None = None) -> int:
         weight_decay=args.weight_decay,
         head_dropout=args.head_dropout,
         stage2_schedule=args.stage2_schedule,
+        prefetch=args.prefetch,
     )
     if purge_report is not None:
         # Kept beside the run record, so a result always says which frames it was scored on.
