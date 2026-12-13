@@ -16,7 +16,7 @@
 # Run from anywhere; it changes into the repository root. JOBS=2 runs two configurations at
 # once. Start it in the background:
 #
-#     JOBS=2 nohup scripts/cv_p1_grid.sh > runs/cv-grid.log 2>&1 &
+#     JOBS=2 nohup scripts/cv_trial_grid.sh > runs/cv-grid.log 2>&1 &
 #
 # Every configuration is called with --resume, so a killed grid restarts cheaply.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A second trial grid: the optimisers that did not exist when the inherited recipe was written.
 #
-# The first grid (scripts/cv_p1_grid.sh) puts the recipe's own optimisers on trial: Adam, SGD and
+# The first grid (scripts/cv_trial_grid.sh) puts the recipe's own optimisers on trial: Adam, SGD and
 # RMSprop, plus the unfreeze depth and the learning rate. That list is 2014-era. This one runs the
 # current generation on the same folds — NAdamW, RAdam and Adafactor — at learning rates moved to
 # where each of them actually works, because a shared rate ranks the hyperparameter, not the
@@ -14,7 +14,7 @@
 #
 # Run with JOBS=2 after the first grid finishes:
 #
-#     JOBS=2 nohup scripts/cv_p1_grid2_optimizers.sh > runs/cv-grid2.log 2>&1 &
+#     JOBS=2 nohup scripts/cv_optimizer_grid.sh > runs/cv-grid2.log 2>&1 &
 
 set -u
 cd "$(dirname "$0")/.."
