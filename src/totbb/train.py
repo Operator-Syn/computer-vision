@@ -168,6 +168,25 @@ class MaskCache:
         return mask
 
 
+_UNIT_TABLES: dict[str, torch.Tensor] = {}
+
+
+def _unit_table(device: torch.device) -> torch.Tensor:
+    """256 float32 values, `level / 255` as numpy computes them, on `device`.
+
+    A table and not `x.float() / 255.0` on the device: PyTorch's CUDA division by a CPU
+    scalar may multiply by the reciprocal, which can differ in the last bit from the
+    division the CPU path performed. Indexing a table built by numpy's own division is
+    exact by construction, on any device.
+    """
+    key = str(device)
+    table = _UNIT_TABLES.get(key)
+    if table is None:
+        table = torch.from_numpy(np.arange(256, dtype=np.float32) / 255.0).to(device)
+        _UNIT_TABLES[key] = table
+    return table
+
+
 def normalise_batch(batch: torch.Tensor, device: str | torch.device = "cpu") -> torch.Tensor:
     """Repeat a (N,1,H,W) [0,1] batch to three channels and apply ImageNet normalisation.
 
@@ -176,6 +195,10 @@ def normalise_batch(batch: torch.Tensor, device: str | torch.device = "cpu") -> 
     to the old per-sample tensor.
     """
     batch = batch.to(device)
+    if batch.dtype == torch.uint8:
+        # Packed items travel as uint8 (a quarter of the bytes) and become the same float32
+        # values the per-sample path produced, by table lookup.
+        batch = _unit_table(batch.device)[batch.long()]
     mean = torch.tensor(IMAGENET_MEAN, device=batch.device).view(1, 3, 1, 1)
     std = torch.tensor(IMAGENET_STD, device=batch.device).view(1, 3, 1, 1)
     return (batch.repeat(1, 3, 1, 1) - mean) / std
@@ -205,13 +228,17 @@ class MaskDataset(Dataset[tuple[torch.Tensor, int]]):
         seed: int = 0,
         cache: MaskCache | None = None,
         raw: bool = False,
+        packed: bool = False,
     ):
+        if packed and not raw:
+            raise ValueError("packed items are single-channel and need raw=True")
         self.records = list(records)
         self.size = size
         self.augment = augment
         self.rng = np.random.default_rng(seed)
         self.cache = cache
         self.raw = raw
+        self.packed = packed
 
     def __len__(self) -> int:
         return len(self.records)
@@ -220,6 +247,21 @@ class MaskDataset(Dataset[tuple[torch.Tensor, int]]):
         record = self.records[index]
 
         from .augment import augment_mask
+
+        if self.packed:
+            # uint8 all the way to the device: no float32 copies on the CPU. The old path ran
+            # the mask through float32 and back before augmenting; that round trip is the
+            # identity for every grey level (pinned by a test), so it is skipped, and
+            # `normalise_batch` restores the float values exactly on the device.
+            if self.cache is not None:
+                pixels = self.cache.get(record.path, self.size)
+            else:
+                pixels = MaskCache._load(str(record.path), self.size)
+            if self.augment:
+                pixels = augment_mask(pixels, self.rng)
+            elif not pixels.flags.writeable:
+                pixels = pixels.copy()  # a cached mask is read-only; a tensor may not alias it
+            return torch.from_numpy(np.ascontiguousarray(pixels)).unsqueeze(0), record.label
 
         if self.cache is not None:
             mask = self.cache.get(record.path, self.size)
@@ -633,9 +675,9 @@ def fine_tune(
     if cache_masks:
         cache = mask_cache if mask_cache is not None else MaskCache()
 
-    train_dataset = MaskDataset(train_records, augment=True, seed=seed, cache=cache, raw=True)
-    val_dataset = MaskDataset(val_records, cache=cache, raw=True)
-    test_dataset = MaskDataset(test_records, cache=cache, raw=True)
+    train_dataset = MaskDataset(train_records, augment=True, seed=seed, cache=cache, raw=True, packed=True)
+    val_dataset = MaskDataset(val_records, cache=cache, raw=True, packed=True)
+    test_dataset = MaskDataset(test_records, cache=cache, raw=True, packed=True)
 
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
     val_loader = DataLoader(val_dataset, batch_size=batch_size)
@@ -716,7 +758,7 @@ def fine_tune(
     # selected checkpoint on clean inputs. Test is not touched here.
     clean_train_accuracy = _epoch_pass(
         model,
-        DataLoader(MaskDataset(train_records, cache=cache, raw=True), batch_size=batch_size),
+        DataLoader(MaskDataset(train_records, cache=cache, raw=True, packed=True), batch_size=batch_size),
         criterion,
         None,
         device,
