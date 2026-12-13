@@ -72,7 +72,7 @@ got most of the accuracy, unfreezing nearly everything scored worse and took lon
 and early stopping cost accuracy in every trial where it fired.
 
 **Training curves:** not plotted yet. The first run completed on 2026-12-13 and its
-per-epoch history is saved in `runs/real-gpu/run.json`; a figure has not been drawn
+per-epoch history is saved in `runs/gpu-seed-0/run.json`; a figure has not been drawn
 from it, so nothing is linked here yet.
 
 **Current metrics.** Four GPU runs on the same split and recipe, differing only in
@@ -80,11 +80,11 @@ the seed, plus one CPU run:
 
 | Run | Seed | Torch | Train time | Best val | Test accuracy | Test macro-F1 |
 |-----|------|-------|-----------|----------|---------------|---------------|
-| `runs/real-gpu` | 0 | 2.14.1+cu126 | 102 s | 0.9100 | 0.9239 | 0.9243 |
-| `runs/seed-1` | 1 | 2.14.1+cu126 | 77 s | 0.9126 | 0.9083 | 0.9078 |
-| `runs/seed-2` | 2 | 2.14.1+cu126 | 76 s | 0.9179 | 0.9038 | 0.9038 |
-| `runs/seed-3` | 3 | 2.14.1+cu126 | 83 s | 0.9087 | 0.8993 | 0.8995 |
-| `runs/real-01` | 0 | 2.15.0+cpu | 538 s | 0.9153 | 0.9150 | 0.9147 |
+| `runs/gpu-seed-0` | 0 | 2.14.1+cu126 | 102 s | 0.9100 | 0.9239 | 0.9243 |
+| `runs/gpu-seed-1` | 1 | 2.14.1+cu126 | 77 s | 0.9126 | 0.9083 | 0.9078 |
+| `runs/gpu-seed-2` | 2 | 2.14.1+cu126 | 76 s | 0.9179 | 0.9038 | 0.9038 |
+| `runs/gpu-seed-3` | 3 | 2.14.1+cu126 | 83 s | 0.9087 | 0.8993 | 0.8995 |
+| `runs/cpu-seed-0` | 0 | 2.15.0+cpu | 538 s | 0.9153 | 0.9150 | 0.9147 |
 
 **Result: 0.909 test accuracy, standard deviation 0.011, over four seeds** (range
 0.899 to 0.924). Macro-F1 is 0.909 with the same spread. The best single run, 0.924,
