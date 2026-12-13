@@ -28,9 +28,9 @@ from __future__ import annotations
 
 import json
 import math
-from fnmatch import fnmatch
 import statistics
 import sys
+from fnmatch import fnmatch
 from pathlib import Path
 
 # Two-sided 95% critical values of Student's t by degrees of freedom (n_folds - 1).
