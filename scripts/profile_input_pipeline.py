@@ -85,7 +85,9 @@ def scaling() -> None:
 
     records = train_records()
     masks = [
-        cv2.resize(cv2.imread(str(r.path), cv2.IMREAD_GRAYSCALE), (INPUT_SIZE, INPUT_SIZE), interpolation=cv2.INTER_NEAREST)
+        cv2.resize(
+            cv2.imread(str(r.path), cv2.IMREAD_GRAYSCALE), (INPUT_SIZE, INPUT_SIZE), interpolation=cv2.INTER_NEAREST
+        )
         for r in records
     ]
     batches = [list(range(i, min(i + BATCH, len(masks)))) for i in range(0, len(masks), BATCH)]
@@ -95,7 +97,9 @@ def scaling() -> None:
 
     sequential = best_of(lambda: [work(b) for b in range(len(batches))])
     print(f"{len(masks)} masks in {len(batches)} batches of {BATCH}; {cv2.getNumberOfCPUs()} cores")
-    print(f"\naugmentation warp, one thread: {sequential:.3f} s per epoch ({1000 * sequential / len(masks):.3f} ms per sample)\n")
+    print(
+        f"\naugmentation warp, one thread: {sequential:.3f} s per epoch ({1000 * sequential / len(masks):.3f} ms per sample)\n"
+    )
     print(f"{'workers':>8s} {'threads s':>10s} {'x':>6s} {'processes s':>12s} {'x':>6s}")
     context = mp.get_context("fork")
     for workers in (2, 4, 8):
@@ -103,7 +107,9 @@ def scaling() -> None:
             threads = best_of(lambda: list(pool.map(work, range(len(batches)))))
         with context.Pool(workers) as pool:
             processes = best_of(lambda: pool.map(work, range(len(batches))))
-        print(f"{workers:8d} {threads:10.3f} {sequential / threads:6.2f} {processes:12.3f} {sequential / processes:6.2f}")
+        print(
+            f"{workers:8d} {threads:10.3f} {sequential / threads:6.2f} {processes:12.3f} {sequential / processes:6.2f}"
+        )
     print("\n'x' is speed-up over one thread; below 1.00 means slower. The process pool includes the cost of")
     print("pickling every augmented mask back to the parent, which the real loader would also pay.")
 
@@ -168,7 +174,9 @@ def components() -> None:
     floor = min(gpu_alone() for _ in range(4))
     print(f"{len(records)} training frames, {steps} batches of {BATCH}; {torch.cuda.get_device_name(0)}")
     print(f"\nGPU work alone on resident data: {floor:.3f} s per epoch\n")
-    print(f"{'pipeline':10s} {'getitem s':>10s} {'loader s':>9s} {'copy+convert s':>15s} {'epoch, no prefetch':>19s} {'epoch, prefetch 2':>18s}")
+    print(
+        f"{'pipeline':10s} {'getitem s':>10s} {'loader s':>9s} {'copy+convert s':>15s} {'epoch, no prefetch':>19s} {'epoch, prefetch 2':>18s}"
+    )
     for name in variants:
         dataset = variants[name]()
         getitem = best_of(lambda: [dataset[i] for i in range(len(dataset))])
@@ -246,7 +254,10 @@ def levers() -> None:
     def chain(source, nonblocking: bool = False, copy: bool = True):
         for inputs, labels in source:
             if copy:
-                inputs, labels = inputs.to(device, non_blocking=nonblocking), labels.to(device, non_blocking=nonblocking)
+                inputs, labels = (
+                    inputs.to(device, non_blocking=nonblocking),
+                    labels.to(device, non_blocking=nonblocking),
+                )
             step(model, optimiser, normalise_batch(inputs, device), labels)
 
     def epoch(source_factory, nonblocking: bool = False):
@@ -271,9 +282,12 @@ def levers() -> None:
 
     print("\nThe real loader, one training epoch each:")
     rows = {
-        "thread prefetch 2, pageable copy (current)": lambda: epoch(lambda: prefetch(DataLoader(dataset(), batch_size=BATCH, shuffle=True), 2)),
+        "thread prefetch 2, pageable copy (current)": lambda: epoch(
+            lambda: prefetch(DataLoader(dataset(), batch_size=BATCH, shuffle=True), 2)
+        ),
         "thread prefetch 2, pin_memory and non-blocking": lambda: epoch(
-            lambda: prefetch(DataLoader(dataset(), batch_size=BATCH, shuffle=True, pin_memory=True), 2), nonblocking=True
+            lambda: prefetch(DataLoader(dataset(), batch_size=BATCH, shuffle=True, pin_memory=True), 2),
+            nonblocking=True,
         ),
         "precomputed batches through the thread": lambda: epoch(lambda: prefetch(iter(batches), 2)),
         "precomputed batches, no thread": lambda: epoch(lambda: iter(batches)),
@@ -285,17 +299,23 @@ def levers() -> None:
     default_cv2, default_torch = cv2.getNumThreads(), torch.get_num_threads()
     for count in (default_cv2, 4, 2, 1):
         cv2.setNumThreads(count)
-        print(f"  OpenCV threads {count:2d}                                          {best(synced(rows['thread prefetch 2, pageable copy (current)'])):.3f} s")
+        print(
+            f"  OpenCV threads {count:2d}                                          {best(synced(rows['thread prefetch 2, pageable copy (current)'])):.3f} s"
+        )
     cv2.setNumThreads(default_cv2)
     for count in (4, 2):
         torch.set_num_threads(count)
-        print(f"  torch threads {count:2d}                                           {best(synced(rows['thread prefetch 2, pageable copy (current)'])):.3f} s")
+        print(
+            f"  torch threads {count:2d}                                           {best(synced(rows['thread prefetch 2, pageable copy (current)'])):.3f} s"
+        )
     torch.set_num_threads(default_torch)
 
     print("\nDataLoader worker processes, persistent, steady state (each worker holds its own random generator, so")
     print("these runs time the pipeline and are not exact):")
     for workers in (1, 2, 3):
-        loader = DataLoader(dataset(), batch_size=BATCH, shuffle=True, num_workers=workers, prefetch_factor=4, persistent_workers=True)
+        loader = DataLoader(
+            dataset(), batch_size=BATCH, shuffle=True, num_workers=workers, prefetch_factor=4, persistent_workers=True
+        )
         model_, optimiser_ = make()
 
         def one_epoch():
@@ -305,7 +325,9 @@ def levers() -> None:
         timed = synced(one_epoch)
         timed()
         timed()  # the first epochs pay for starting the workers
-        print(f"  persistent workers {workers}                                      {min(timed() for _ in range(6)):.3f} s")
+        print(
+            f"  persistent workers {workers}                                      {min(timed() for _ in range(6)):.3f} s"
+        )
         del loader
 
 
@@ -319,7 +341,16 @@ def _fold(out_dir: str) -> None:
 
     scored = purge_fold(0.85, "heldout")(group_folds(read_manifest(MANIFEST), k=5)[0])
     start = time.perf_counter()
-    record = fine_tune(scored.train, scored.validation, scored.test, Path(out_dir), seed=0, device="cuda", mask_cache=MaskCache(), prefetch=2)
+    record = fine_tune(
+        scored.train,
+        scored.validation,
+        scored.test,
+        Path(out_dir),
+        seed=0,
+        device="cuda",
+        mask_cache=MaskCache(),
+        prefetch=2,
+    )
     print(f"WALL {time.perf_counter() - start:.1f} accuracy {record['test']['accuracy']}")
 
 
