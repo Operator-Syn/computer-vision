@@ -94,9 +94,12 @@ At the 0.273 baseline, the 95% interval on 447 test frames is 0.234 to 0.316.
 ## The live camera pipeline
 
 The repository also holds a webcam pipeline: an empty-scene model, foreground
-segmentation, the largest region, and the same normaliser. It drives a small toy
-that draws the silhouette as a creature. It was built for the self-recording plan.
-It is kept as a reference and is not the data source.
+segmentation, the largest region, and the same normaliser. Its viewer,
+`python -m totbb.live`, shows the camera frame beside the extracted silhouette.
+I also planned a toy that turns the silhouette into a creature reacting to the
+player's pose; I have not built it, and no toy code is in this repository. The
+pipeline was built for the self-recording plan. It is kept as a reference and is
+not the data source.
 
 ```mermaid
 stateDiagram-v2
