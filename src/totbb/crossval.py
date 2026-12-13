@@ -40,6 +40,7 @@ from typing import Any
 
 from .audit import accuracy_interval, minimum_detectable_difference
 from .dataset import POSES, Record
+from .layout import LayoutError, require_experiment_folder
 
 # How far a fold's test class shares may sit from the dataset's before
 # `verify_folds` refuses it. Groups are dealt by frame count, which on the 4,800-frame
@@ -618,6 +619,8 @@ def cross_validate(
             `resume`, there is no `out_dir` or a stored run is not reusable.
         AssertionError: if the folds fail `verify_folds`.
     """
+    if out_dir is not None:
+        require_experiment_folder(out_dir)
     if not seeds:
         raise ValueError("seeds must name at least one seed")
     if len(set(seeds)) != len(seeds):
@@ -904,6 +907,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.out is None and not args.dry_run:
         parser.error("--out is required unless --dry-run")
+    if args.out is not None:
+        try:
+            require_experiment_folder(args.out)
+        except LayoutError as exc:
+            parser.error(str(exc))
     if not 0.0 <= args.purge <= 1.0:
         parser.error(f"--purge must be between 0 and 1 (0 = off), got {args.purge}")
 
