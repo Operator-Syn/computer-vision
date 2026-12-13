@@ -183,6 +183,9 @@ best single run (0.924) is the luckiest of the four and is not the result.
 | `gpu-seed-3` | 3 | RTX 4050, 2.14.1+cu126 | 83 s | 0.9087 | 0.8993 | 0.8995 |
 | `cpu-seed-0` | 0 | CPU, 2.15.0+cpu | 538 s | 0.9153 | 0.9150 | 0.9147 |
 
+The records behind this table were deleted when I restarted the experiments on 2026-12-13, so these
+numbers stand as recorded here and not as files. They were made with pinned kernels.
+
 Reference points: baseline (always the largest class) 0.273; smallest distinguishable
 gap on 447 test frames 6.6 points. Everything in the table sits inside that gap of
 each other, so the GPU is 5 to 7 times faster and the result is the same.
