@@ -179,7 +179,7 @@ biased number, which is why the confirmation scripts exist.
 trainer and the newest run record, and exits non-zero when a required step is missing: an axis the
 entry point does not expose, an augmentation dose fixed in a constant, a recipe field absent from the
 record, no seed list, no always-the-largest-class baseline, a test set reachable from more than one call
-site, or determinism incomplete. It reports 18 of 18 checks passing here. It exists because a procedure
+site, determinism incomplete, a loose result or file at the top of `runs/`, or a layout rule the code does not enforce. It reports 20 of 20 checks passing here. It exists because a procedure
 written only as prose was read and then not applied: the sweep that came first varied the regularisers
 and left the unfreeze depth, the optimiser and the stage-2 rate at inherited values, and nothing failed.
 
@@ -213,8 +213,32 @@ runs/trial-grid/
   summary.txt               what the script printed at the end
 ```
 
-The scripts write this layout themselves, so a new experiment gets its own folder and nothing lands at
-the top of `runs/`. Point `paired_cv_diff.py` at one experiment folder, since it compares the
+**The layout is enforced, not only defaulted.** A script default that points at the right folder does
+not stop `--out runs/cv-x` from recreating the flat layout, which is how `runs/` reached 84 entries, so
+three things hold it in place:
+
+- *The code refuses.* `totbb.layout` rejects an output directory that is `runs/` itself or sits directly
+  inside it. `python -m totbb.train`, `python -m totbb.crossval`, `fine_tune` and `cross_validate` all
+  apply it before doing any work, and the commands exit with status 2 and a message that names the shape
+  to use. The rule is narrow on purpose: only a path directly inside a folder named `runs` is refused, so
+  scratch folders and test directories are untouched.
+- *The scripts share one launcher.* All seven source `scripts/lib/grid.sh`, which holds the scheduling
+  and the layout once. A script sets `EXPERIMENT` (and `SEEDS` when it is not 0) and calls `launch`, and
+  the library refuses `RUNS=runs`. Before the library, the same code was copied into every script, and a
+  bug fixed in three of them survived in the fourth.
+- *The checker fails.* `scripts/check_training_procedure.py` reports a loose result or file at the top of
+  `runs/`, and a layout rule that the code does not enforce.
+
+A new experiment is therefore a short script:
+
+```bash
+EXPERIMENT=my-experiment
+source "$(dirname "$0")/lib/grid.sh"
+launch first-config --purge 0.85
+wait
+```
+
+Point `paired_cv_diff.py` at one experiment folder, since it compares the
 configurations inside it. `runs/` is gitignored, so reorganising it is not protected by git: moving a
 folder does not break `--resume`, because a fingerprint holds the recipe, the seed, the purge setting and
 the frames and no path, but record what you moved.
