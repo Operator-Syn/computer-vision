@@ -1113,7 +1113,7 @@ def main(argv: list[str] | None = None) -> int:
         "purge": {"threshold": args.purge, "drop": args.purge_drop} if args.purge > 0 else None,
         "manifest": None if args.smoke else args.manifest,
         "manifest_sha256": None if args.smoke else hashlib.sha256(Path(args.manifest).read_bytes()).hexdigest(),
-        # Counted after any purge, from the four sets the trainer was actually handed.
+        # Counted after any purge, from the three sets the trainer was actually handed.
         "frames": {
             "train": len(result.train),
             "validation": len(result.validation),
