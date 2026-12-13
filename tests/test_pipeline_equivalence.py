@@ -123,7 +123,7 @@ def test_warm_cache_gives_same_tensors_as_cold_cache_with_augmentation(tmp_path)
     dataset.rng = np.random.default_rng(11)
     warm = [dataset[i][0].clone() for i in range(len(records))]
     assert cache.hits == len(records)
-    assert all(torch.equal(a, b) for a, b in zip(cold, warm))
+    assert all(torch.equal(a, b) for a, b in zip(cold, warm, strict=True))
 
 
 # (c) -----------------------------------------------------------------------
