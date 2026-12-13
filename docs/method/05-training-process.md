@@ -11,13 +11,13 @@ on this repository, not copied from a paper.
 python -m totbb.public --root data/silhouettes --out captures/public --manifest captures/manifest.csv
 
 # the documented path (CPU)
-uv run --group train python -m totbb.train --manifest captures/manifest.csv --split group --out runs/<name>
+uv run --group train python -m totbb.train --manifest captures/manifest.csv --split group --out runs/single-split/<name>
 
 # the fast path (GPU)
-PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.train --manifest captures/manifest.csv --split group --device cuda --out runs/<name>
+PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.train --manifest captures/manifest.csv --split group --device cuda --out runs/single-split/<name>
 ```
 
-Each run writes `runs/<name>/model.pt` and `runs/<name>/run.json`. The run record holds
+Each run writes `runs/single-split/<name>/model.pt` and `run.json`. The run record holds
 the recipe, the seed, the per-epoch history, the confusion matrix and any diagnostics,
 so a number in the report can always be traced back to the run that produced it.
 
@@ -146,7 +146,7 @@ choice is a judgement.
 | --- | --- |
 | Two stages: head first, then a partial unfreeze | The new head starts from random weights, so its first gradients are large and mostly wrong. If the whole network trains at once, those gradients flow into pretrained features that were already good and damage them. Training the head alone first lets it settle. The top blocks are then opened at a learning rate about 14 times smaller (7e-5 against 1e-3). Both stages do real work here: validation was 0.720 after stage 1 and 0.910 after stage 2. |
 | Unfreeze only the last 4 of 13 blocks | The early blocks learn edges and textures that carry over to any image, silhouettes included, and the late blocks are the task-specific ones. With 3,059 training frames, opening more blocks adds trainable parameters, and so room to memorise, without adding information, and every extra block costs training time. The depth of 4 is a judgement: it was not swept here, and `--unfreeze-blocks` exists to test it. |
-| The optimiser is an axis, and the list inside it expires | A recipe inherited from an older project carries that project's optimiser list, which is a snapshot of the year it was written; replaying it puts three options on trial and omits every one introduced since, so the axis looks tested and is not. This run varies the optimiser at its own learning rate per candidate, over the current PyTorch set rather than the inherited one. The caveat is resolution: 447 test frames resolve 6.6 points, an optimiser gap is usually smaller than that, so an order in this table that sits inside the floor is not a ranking. |
+| The optimiser is an axis, and the list inside it expires | A recipe inherited from an older project carries that project's optimiser list, which is a snapshot of the year it was written; replaying it puts three options on trial and omits every one introduced since, so the axis looks tested and is not. This run varies the optimiser at its own learning rate per candidate, over the current PyTorch set rather than the inherited one. The caveat is resolution: the five-fold comparisons score about 4,300 frames, which separates two recipes only if they differ by about 2 points, and an optimiser gap is usually smaller, so an order that sits inside that floor is not a ranking unless the paired interval clears zero. |
 | No early stopping | The epoch budget is small and fixed (5 plus 10). A patience rule can fire on an ordinary dip and cut the only training that will happen. In one real fold, stage-2 validation accuracy went 0.865, 0.876, 0.891, 0.915, 0.919, 0.928, 0.928, 0.926, 0.932, 0.932: a patience of two epochs would have stopped at the dip at epoch 8, with the best score still to come. The run record also warned that validation loss was still falling at the last epoch, so the risk here is stopping too early, not too late. The full budget runs and the best checkpoint by validation accuracy is kept. |
 | The test set is scored once, in code | Every time a test number influences a decision, the test set becomes a second validation set and stops measuring anything. One call site scores it, after every setting is fixed, and the run record notes that it happened. |
 | Differences below the noise are ignored | With 447 test frames two runs must differ by 6.6 points to be told apart, and the same recipe moves by about 2.5 points between seeds. A smaller difference is not evidence. The audit prints that floor beside every result. |
@@ -244,9 +244,10 @@ at the inherited rate was worse (-1.06). The tables, intervals and fold counts a
 - **ResNet18 ablation.** Planned, not implemented.
 - **Adaptation sweep.** The pool is defined and held out, but the N-frames experiment has
   not been run and the values of N are not fixed.
-- **The recipe question is open, and another sweep will not close it.** On 447 test frames a gap of
-  less than 6.6 points cannot be told apart, and the candidates above differ by about one point. A
-  further sweep on the same frames adds another estimate chosen on the test folds. What would decide
+- **The recipe question is open, and another sweep will not close it.** The five-fold comparisons
+  score about 4,300 frames, and the paired intervals on fresh seeds were roughly two points wide (for
+  example -0.55 to +2.15), wider than the one-point effects being looked for. A further sweep on the
+  same frames adds another estimate chosen on the test folds. What would decide
   it is more held-out frames, or more seeds per recipe.
 - **The single-run command lacks the new options.** `python -m totbb.train` does not take `--optimizer`
   or the augmentation flags; only `crossval` does. Adding them is a few lines and has not been done.
