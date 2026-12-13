@@ -20,6 +20,7 @@ Run it as `python -m totbb.demo replay --run-dir <dir> --manifest <csv>`.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 import sys
@@ -111,14 +112,72 @@ def _read_mask(path: Path) -> np.ndarray:
     return mask
 
 
+def _check_split_record(run_dir: Path, manifest_path: str | Path, frames: Sequence[Record]) -> None:
+    """Refuse a run whose recorded split is not the one this replay rebuilds.
+
+    The record is written by `totbb.train` beside `run.json`. This replay can rebuild
+    only the group split of the manifest it was given, so every field that changes
+    which frames a score covered must agree. A missing record means an older run, and
+    is left to the count and accuracy checks in `verify_held_out`.
+
+    Args:
+        run_dir: the run directory, which may hold `split.json`.
+        manifest_path: the manifest the replay was given.
+        frames: the test frames rebuilt from that manifest.
+
+    Raises:
+        HeldOutError: if a recorded field differs from the rebuilt split. The message
+            names the field and both values, so the mismatch is actionable.
+    """
+    split_path = run_dir / "split.json"
+    if not split_path.is_file():
+        return
+    try:
+        recorded = json.loads(split_path.read_text())
+        mode = recorded["mode"]
+        purge = recorded["purge"]
+        recorded_hash = recorded["manifest_sha256"]
+        recorded_test = recorded["frames"]["test"]
+    except (KeyError, TypeError, ValueError) as error:
+        raise HeldOutError(f"{split_path} is not a usable split record: {error}") from error
+
+    if mode != "group":
+        raise HeldOutError(
+            f"the run and the replay rebuild different splits: {split_path} records mode {mode!r}, "
+            "but this replay rebuilds mode 'group'"
+        )
+    if purge is not None:
+        raise HeldOutError(
+            f"the run and the replay rebuild different splits: {split_path} records purge {purge!r}, "
+            "but this replay rebuilds purge None"
+        )
+    observed_hash = hashlib.sha256(Path(manifest_path).read_bytes()).hexdigest()
+    if recorded_hash != observed_hash:
+        raise HeldOutError(
+            f"the run and the replay rebuild different splits: {split_path} records manifest_sha256 "
+            f"{recorded_hash}, but {manifest_path} hashes to {observed_hash}"
+        )
+    if recorded_test != len(frames):
+        raise HeldOutError(
+            f"the run and the replay rebuild different splits: {split_path} records frames['test'] = "
+            f"{recorded_test}, but the group split rebuilt from {manifest_path} holds {len(frames)}"
+        )
+
+
 def verify_held_out(run_dir: str | Path, manifest_path: str | Path) -> tuple[nn.Module, tuple[Record, ...]]:
     """Rebuild the run's test frames and prove the loaded model was scored on them.
 
-    A run record holds the recipe but not the split: it does not name `--split`,
-    the purge settings or the manifest. Replay therefore rebuilds the documented
-    single-split configuration and treats the record's own numbers as the test of
-    that assumption. The frame count must equal the sum of the recorded confusion
-    matrix, and the re-scored accuracy must agree to within `TOLERANCE_FRAMES`.
+    A run made after the split record was added holds `split.json` beside `run.json`:
+    it names the split mode, the seed, the purge settings, the manifest and its
+    SHA-256, and the frame counts that were trained on. When that file exists, the
+    replay requires the group split with no purge, the same manifest bytes and the
+    same test frame count, and refuses before any weights are loaded when a field
+    differs.
+
+    An older run has no split record. Replay then rebuilds the documented single
+    split and treats the record's own numbers as the test of that assumption: the
+    frame count must equal the sum of the recorded confusion matrix, and the
+    re-scored accuracy must agree to within `TOLERANCE_FRAMES`.
 
     Args:
         run_dir: directory holding `run.json` and `model.pt`.
@@ -128,8 +187,9 @@ def verify_held_out(run_dir: str | Path, manifest_path: str | Path) -> tuple[nn.
         (the loaded model, the rebuilt test frames)
 
     Raises:
-        HeldOutError: if the record lacks the numbers needed, the counts differ, or
-            the accuracy differs by more than the tolerance.
+        HeldOutError: if the split record differs from the rebuilt split, the record
+            lacks the numbers needed, the counts differ, or the accuracy differs by
+            more than the tolerance.
     """
     run_path, record = _read_record(run_dir)
     try:
@@ -142,6 +202,7 @@ def verify_held_out(run_dir: str | Path, manifest_path: str | Path) -> tuple[nn.
         ) from error
 
     frames = rebuild_test_frames(manifest_path)
+    _check_split_record(run_path.parent, manifest_path, frames)
     if len(frames) != expected_count:
         raise HeldOutError(
             f"the model and the frames do not belong together: {run_path} scored "
