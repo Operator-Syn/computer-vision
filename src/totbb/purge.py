@@ -11,8 +11,12 @@ which would make the split meaningless. Purging avoids both problems: nothing is
 merged, and each frame is judged only by its single nearest neighbour on the
 other side of the boundary.
 
-The similarity is the 32x32 binary-signature IoU that grouping already uses, so
-"twin" means the same thing in both places.
+The similarity is the 32x32 binary-signature IoU that grouping uses, but the two
+do not compare it identically: `public.group_frames` joins a pair only when the
+IoU is strictly greater than its threshold, computed in float32, while the purge
+removes a frame when the IoU is greater than or equal to the threshold, computed
+in float64. The two agree except for a pair at exactly the threshold, which
+grouping leaves apart and the purge treats as a twin.
 """
 
 from __future__ import annotations
@@ -48,6 +52,13 @@ class PurgeReport:
         before: frames per set before the purge.
         after: frames per set after the purge.
         removed_per_class: for each set, the number of removed frames per pose.
+        heldout_twins: after the purge, the number of test frames whose nearest
+            validation or adaptation-pool frame is at or above the threshold.
+            Measured and reported, never removed: with `drop="heldout"` only
+            held-out versus train is compared, and a twin between two held-out
+            sets does not leak training data. It does bias checkpoint selection
+            (a test frame with a validation twin) and the adaptation experiment
+            (a test frame with a pool twin), which is why it is worth reporting.
     """
 
     threshold: float
@@ -55,6 +66,7 @@ class PurgeReport:
     before: dict[str, int]
     after: dict[str, int]
     removed_per_class: dict[str, dict[str, int]]
+    heldout_twins: int
 
     def summary(self) -> dict[str, object]:
         """Return the report as plain dicts, ready for `json.dumps`."""
@@ -64,6 +76,7 @@ class PurgeReport:
             "before": dict(self.before),
             "after": dict(self.after),
             "removed_per_class": {name: dict(counts) for name, counts in self.removed_per_class.items()},
+            "heldout_twins": self.heldout_twins,
         }
 
 
@@ -118,6 +131,39 @@ def _nearest_iou(queries: np.ndarray, references: np.ndarray) -> np.ndarray:
     return best
 
 
+def reference_nearest_iou(queries: np.ndarray, references: np.ndarray, budget: int = 1 << 25) -> np.ndarray:
+    """Return, per query row, the highest IoU against any reference row, the slow obvious way.
+
+    An independent implementation of what `_nearest_iou` computes: boolean
+    arrays, explicit `np.logical_and` / `np.logical_or` over a broadcast
+    (queries x references x pixels), counts summed, float64 division. It shares no
+    code with `_nearest_iou`, so a bug in one does not hide in the other.
+
+    Args:
+        queries: (n, d) boolean masks.
+        references: (m, d) boolean masks.
+        budget: most elements of the broadcast block held at once; bounds memory.
+
+    Returns:
+        (n,) float64 array; zeros when `references` is empty. A pair whose union
+        is empty counts as IoU 0.
+    """
+    queries = np.asarray(queries, dtype=bool)
+    references = np.asarray(references, dtype=bool)
+    best = np.zeros(len(queries), np.float64)
+    if len(references) == 0 or len(queries) == 0:
+        return best
+    rows = max(1, budget // (len(references) * queries.shape[1]))
+    for start in range(0, len(queries), rows):
+        block = queries[start : start + rows][:, None, :]
+        both = np.logical_and(block, references[None, :, :]).sum(axis=2).astype(np.float64)
+        either = np.logical_or(block, references[None, :, :]).sum(axis=2).astype(np.float64)
+        iou = np.zeros_like(both)
+        np.divide(both, either, out=iou, where=either > 0)
+        best[start : start + rows] = iou.max(axis=1)
+    return best
+
+
 def _check_arguments(threshold: float, drop: str) -> None:
     if drop not in DROP_MODES:
         raise ValueError(f"drop must be one of {DROP_MODES}, got {drop!r}")
@@ -145,7 +191,10 @@ def purge_split(split: Split, threshold: float = 0.85, drop: str = "heldout") ->
         The purged split, with survivors in their original order, and a report.
 
     Raises:
-        ValueError: if `drop` is unknown, if `threshold` is outside (0, 1], or if
+        ValueError: if `drop` is unknown, if `threshold` is outside (0, 1], if any
+            record's mask is empty (the message names its path: two empty masks have
+            a union of 0 and are never twins, so an empty silhouette is a data defect
+            and not something to compare), or if
             the purge would remove every frame of a class from a set that had
             that class. The message names the class and the set. Test and
             validation are checked in both modes; train is checked too, because
@@ -161,6 +210,10 @@ def purge_split(split: Split, threshold: float = 0.85, drop: str = "heldout") ->
         "test": split.test,
     }
     signatures = {name: _signatures(records) for name, records in sets.items()}
+    for name, records in sets.items():
+        for record, area in zip(records, signatures[name].sum(axis=1)):
+            if area == 0:
+                raise ValueError(f"mask {record.path} ({name}) is empty at the 32x32 grouping size; it cannot be compared")
     heldout_names = HELDOUT_SETS
 
     if drop == "heldout":
@@ -190,21 +243,50 @@ def purge_split(split: Split, threshold: float = 0.85, drop: str = "heldout") ->
                     f"{pose!r} with no frames in {name}"
                 )
 
+    # Test frames against the validation and pool frames that survived. Reported,
+    # not removed: see `PurgeReport.heldout_twins`.
+    kept_signatures = {
+        name: signatures[name] if name not in removing else signatures[name][~removing[name]] for name in sets
+    }
+    others = np.concatenate([kept_signatures["validation"], kept_signatures["adaptation_pool"]])
+    heldout_twins = int((_nearest_iou(kept_signatures["test"], others) >= threshold).sum())
+
     report = PurgeReport(
         threshold=threshold,
         drop=drop,
         before={name: len(records) for name, records in sets.items()},
         after={name: len(records) for name, records in kept.items()},
         removed_per_class=removed_per_class,
+        heldout_twins=heldout_twins,
     )
     return Split(kept["train"], kept["validation"], kept["adaptation_pool"], kept["test"]), report
+
+
+def _boolean_masks(records: tuple[Record, ...]) -> np.ndarray:
+    """Load masks straight from disk as (n, size*size) booleans, with no shared code.
+
+    Threshold and resize are written out here on purpose, so this does not depend
+    on `_signatures` or `public.signature_of`.
+    """
+    rows = []
+    for record in records:
+        mask = cv2.imread(str(record.path), cv2.IMREAD_GRAYSCALE)
+        if mask is None:
+            raise FileNotFoundError(f"cannot read mask {record.path}")
+        small = cv2.resize(mask, (GROUPING_SIZE, GROUPING_SIZE), interpolation=cv2.INTER_AREA)
+        rows.append((small > 127).ravel())
+    if not rows:
+        return np.zeros((0, GROUPING_SIZE * GROUPING_SIZE), bool)
+    return np.stack(rows)
 
 
 def residual_neighbour_iou(split: Split, drop: str = "heldout") -> float:
     """Return the highest cross-boundary IoU left in a split.
 
-    A fresh measurement from the mask files, independent of the purge that
-    produced the split, so it can be asserted against the threshold.
+    A fresh measurement from the mask files that shares no code with the purge:
+    masks are loaded and thresholded here, and IoU is taken by explicit boolean
+    broadcasting (`reference_nearest_iou`), not by `_signatures` and `_nearest_iou`.
+    A bug in the purge's comparator therefore cannot also blind its own check.
 
     Args:
         split: the split to measure.
@@ -218,11 +300,12 @@ def residual_neighbour_iou(split: Split, drop: str = "heldout") -> float:
 
     Raises:
         ValueError: if `drop` is unknown.
+        FileNotFoundError: if a mask file cannot be read.
     """
     if drop not in DROP_MODES:
         raise ValueError(f"drop must be one of {DROP_MODES}, got {drop!r}")
     heldout = split.validation + split.adaptation_pool + split.test
-    nearest = _nearest_iou(_signatures(heldout), _signatures(split.train))
+    nearest = reference_nearest_iou(_boolean_masks(heldout), _boolean_masks(split.train))
     return float(nearest.max()) if len(nearest) else 0.0
 
 
@@ -264,6 +347,9 @@ def main(argv: list[str] | None = None) -> int:
             raise AssertionError(f"drop={drop!r} left a neighbour at IoU {residual:.4f} >= {args.threshold}")
         rows.append((f"drop={drop}", result, report))
         print(f"drop={drop}: highest remaining cross-boundary IoU {residual:.4f} (threshold {args.threshold})")
+        print(
+            f"drop={drop}: test frames with a validation or pool twin (measured, not removed): {report.heldout_twins}"
+        )
 
     print()
     print(_format_table(rows, original))
