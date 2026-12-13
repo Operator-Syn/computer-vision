@@ -200,7 +200,7 @@ accuracy on a webcam.
 | Week | Deliverable |
 | --- | --- |
 | 1 | Camera, empty-scene model, silhouette extraction, preview and headless probe (complete) |
-| 2 | Public dataset ingested, grouped and split; training pipeline and 86 passing tests (complete) |
+| 2 | Public dataset ingested, grouped and split; training pipeline and its tests (complete) |
 | 3 | Training runs, four descriptors evaluated on the same test frames, adaptation sweep |
 | 4 | Comparison analysis, report and recorded demo |
 
