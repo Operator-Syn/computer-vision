@@ -18,7 +18,7 @@ fine-tuned convolutional classifier improves on hand-crafted shape descriptors
 when both are applied to a binary silhouette, and where each approach fails.
 
 The four postures are standing, sitting, bending and lying. The silhouettes come
-from a public corpus, so the experiment does not depend on any camera. The
+from a public dataset, so the experiment does not depend on any camera. The
 repository also holds a webcam pipeline built for an earlier plan to record our
 own data. That plan was abandoned, and the pipeline is a reference only. The
 project does not report webcam deployment accuracy.
@@ -48,9 +48,9 @@ a 128 by 128 mask is cheap enough to run on the CPU.
 10.21227/9c9b-3j44, licensed CC BY 4.0. It is also mirrored on Kaggle as
 `mexwell/silhouettes-for-human-posture-recognition`. The project first planned to
 record its own webcam data with one participant. The author cannot film himself,
-so the public corpus replaced that plan.
+so the public dataset replaced that plan.
 
-**Classes.** Standing, sitting, bending and lying. The corpus holds 4,800 JPEGs at
+**Classes.** Standing, sitting, bending and lying. The dataset holds 4,800 JPEGs at
 512 by 512, with 1,200 frames per class. The figure is dark on a white background.
 
 **Ingestion.** `src/totbb/public.py` thresholds the figure as dark, crops it to its
@@ -61,7 +61,7 @@ binarised again, keeping a pixel when at least half of it was figure.
 **Grouping.** Frames are grouped by near-duplicate similarity at IoU 0.85, using a
 32 by 32 signature. The 4,800 frames fall into 3,455 groups: standing 749,
 sitting 884, bending 754 and lying 1,068. At IoU 0.80 most sampled frames are
-still in their own group, so the corpus is varied and not one silhouette repeated.
+still in their own group, so the dataset is varied and not one silhouette repeated.
 Frames per group average between 1.3 and 1.5.
 
 **Split.** Group-disjoint, in `split_groups` in `src/totbb/dataset.py`. 20% of the
@@ -69,7 +69,7 @@ groups are held out. The held-out set is split into an adaptation pool and a tes
 half. Validation is 20% of the remaining groups, chosen by the same stride so each
 class stays in proportion.
 
-| Set | Frames | Share of corpus | Groups |
+| Set | Frames | Share of dataset | Groups |
 | --- | --- | --- | --- |
 | Train | 3,059 | 64% | 2,211 |
 | Validation | 767 | 16% | 553 |
@@ -77,21 +77,21 @@ class stays in proportion.
 | Test | 447 | 9% | 345 |
 
 The split is **64 / 16 / 11 / 9**. Inside the training portion it is 80 / 20 (train
-against validation); the held-out portion is 20% of the corpus, split about evenly
+against validation); the held-out portion is 20% of the dataset, split about evenly
 into the adaptation pool and the test half.
 
-The held-out axis is the near-duplicate group, not a person. The corpus carries no
+The held-out axis is the near-duplicate group, not a person. The dataset carries no
 subject or session metadata. This is a weaker claim than a person-disjoint split,
 and it is reported as one. No claim is made about a body the model has never seen.
 
-**Acquisition.** The corpus is downloaded from IEEE DataPort or the Kaggle mirror
+**Acquisition.** The dataset is downloaded from IEEE DataPort or the Kaggle mirror
 and ingested by `public.py`, which writes the masks and a manifest. The loader
 rebuilds the split from the manifest, so every run sees the same partition.
 
 ## 5. Technical Approach
 
 ```
-public corpus (512x512 JPEG, dark figure on white)
+public dataset (512x512 JPEG, dark figure on white)
       |
       v
 threshold -> crop to bbox -> pad to square -> resize 128x128 binary
@@ -172,7 +172,7 @@ experiment.
 
 ## 6. Expected Challenges & Mitigations
 
-**No subject or session metadata.** The corpus does not say who is in each image
+**No subject or session metadata.** The dataset does not say who is in each image
 or when it was taken. The held-out axis is therefore a near-duplicate group, not a
 person. Holding out groups stops a frame's twin from reaching the test set, but it
 does not test an unseen body, and the same person may appear on both sides of the
@@ -187,7 +187,7 @@ and not assumed: at IoU 0.80 most sampled frames are still in their own group.
 confusion matrix will show whether they are confused, and the report records what
 it finds.
 
-**No webcam claim.** The classifier is trained and tested on the public corpus
+**No webcam claim.** The classifier is trained and tested on the public dataset
 only. The live camera pipeline still works, but nothing in the report may claim
 accuracy on a webcam.
 
@@ -196,7 +196,7 @@ accuracy on a webcam.
 | Week | Deliverable |
 | --- | --- |
 | 1 | Camera, empty-scene model, silhouette extraction, preview and headless probe (complete) |
-| 2 | Public corpus ingested, grouped and split; training pipeline and 86 passing tests (complete) |
+| 2 | Public dataset ingested, grouped and split; training pipeline and 86 passing tests (complete) |
 | 3 | Training runs, four descriptors evaluated on the same test frames, adaptation sweep |
 | 4 | Comparison analysis, report and recorded demo |
 
@@ -213,5 +213,5 @@ as the source. Provenance is thin. The IEEE record is the citable source. The
 Kaggle copy credits a stock photo in its acknowledgement, and the original
 photographs and their subjects are not documented. The project cannot confirm who
 appears in the images or what consent was given. The images are binary
-silhouettes, so no face or identifying detail is visible. The corpus is used only
+silhouettes, so no face or identifying detail is visible. The dataset is used only
 for posture classification. No data from any person was recorded for this project.
