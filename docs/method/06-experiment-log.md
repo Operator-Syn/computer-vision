@@ -431,6 +431,15 @@ cost more than they look.
   checkout of the exact commit so that edits cannot reach them. These did not, and I committed
   documentation and scripts while they ran. The in-use check was clean when I renamed files later, but
   the rule was followed afterwards and not during.
+- *I quoted the wrong resolution floor for the grids.* I wrote that the folds resolve 6.6 points,
+  which is the figure for the single 447-frame split. The five-fold comparisons score about 4,300
+  frames and pool to about 2.2 points, and the paired interval across folds is the test that matters.
+  The conclusions did not change, since the candidates differ by about one point and the fresh-seed
+  intervals were about two points wide, but the stated reason was the wrong one and the docs now say so.
+- *`runs/` had grown to 84 flat entries across eight experiments.* Every script wrote `cv-<name>` and its
+  log straight into it. It is now one folder per experiment with the same shape inside, the scripts write
+  that layout themselves, and the move was checked file by file (664 files and the same byte count before
+  and after, the paired comparison and a real resume reproducing the earlier numbers from the new place).
 - *Two script names carried a private shorthand.* The two grid scripts had names built on an
   abbreviation that means nothing to a reader, so they were renamed (`cv_trial_grid.sh` and
   `cv_optimizer_grid.sh`) before they could be documented.
