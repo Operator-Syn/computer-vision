@@ -14,7 +14,7 @@ Run it from the repository root. The manifest stores mask paths exactly as `--ou
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--root` | `data/silhouettes` | corpus root, one directory per class |
+| `--root` | `data/silhouettes` | dataset folder, one directory per class |
 | `--out` | `captures/public` | where masks are written |
 | `--manifest` | `captures/manifest.csv` | manifest to write |
 | `--threshold` | 0.85 | grouping intersection over union (IoU) |
@@ -46,7 +46,7 @@ Details that matter when reading the code:
 
 ## A first-pass bug
 
-The first similarity measurement assumed a bright figure. In this corpus 76% to 90% of each frame is above 127, so it compared background with background and produced meaningless numbers. Looking at the images and the pixel statistics (mean 193 to 230, 76% to 90% of pixels above 127) exposed it. Lesson: look at the data before trusting a metric.
+The first similarity measurement assumed a bright figure. In this dataset 76% to 90% of each frame is above 127, so it compared background with background and produced meaningless numbers. Looking at the images and the pixel statistics (mean 193 to 230, 76% to 90% of pixels above 127) exposed it. Lesson: look at the data before trusting a metric.
 
 ## Near-duplicate grouping
 
@@ -56,11 +56,11 @@ How `group_frames` works:
 
 - The first frame of a group is its representative.
 - A new frame is compared with every representative, and it joins the most similar one if the IoU is strictly above the threshold. Otherwise it starts a new group. (The docstring says "the first group it is similar enough to"; the code takes the best match.)
-- Order matters, so the importer sorts files first. The result is deterministic for a given corpus.
+- Order matters, so the importer sorts files first. The result is deterministic for a given dataset.
 - Grouping runs separately for each class, so a group cannot hold two classes by construction. The "0 groups with more than one class" figure below is therefore true by design. It does not test whether two classes share near-identical silhouettes across the class boundary.
 - Group ids are numbered across classes in scan order (standing, sitting, bending, lying) and stored in the manifest as `g000000`, `g000001`, and so on.
 
-Measured on this corpus:
+Measured on this dataset:
 
 | Measurement | Value |
 | --- | --- |
