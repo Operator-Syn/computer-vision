@@ -130,11 +130,16 @@ they do not show that it is useless, because the estimate leans towards helping.
 untested: the inputs are already cropped, centred binary masks, so flips and small warps add little the
 pretrained network has not already seen.
 
-Augmentation does not make a run irreproducible. Two seeded runs of this pipeline produced identical
-epoch histories with augmentation enabled. A run repeats exactly when three things hold: the seed is
-set, deterministic kernels are requested, and the input pipeline is built inside each run and not
-built once and reused. Seeding without the kernels breaks it, and so does a pipeline that carries its
-shuffle order from one run into the next.
+Runs are not exactly repeatable by default, and I want that. `fine_tune` seeds Python, NumPy and
+Torch, so the new layers start from the same weights and the shuffle order is the same, but it leaves
+the GPU kernels free to vary, as an ordinary training run does. The same recipe and the same seed then
+finish in slightly different places. I measured it: three runs of the base recipe on seed 0 scored
+0.9060, 0.9239 and 0.9239 on the 447 test frames, a spread of 1.8 points from the kernels alone, and
+their validation losses part company from the second epoch. That spread is why a recipe is judged by
+repeats and a mean, never by one run. `--deterministic` (or `deterministic=True`) asks Torch for
+deterministic kernels, and then a rerun repeats exactly: two such runs matched in every epoch loss and
+in the confusion matrix. I use it only in the tests, to compare two code paths bit for bit, because it
+removes the run-to-run variation the spread is meant to show.
 
 ## 6. Why each choice was made
 
@@ -157,14 +162,13 @@ choice is a judgement.
 | Held-out data is not used to choose settings | The adaptation pool is there to be spent on the adaptation experiment, and the test set is there to be scored once. Choosing settings on either would make the final number optimistic. Validation chooses checkpoints and settings. |
 | Validation and test are reported apart | Validation was used to pick checkpoints, so it is the optimistic number and test is the estimate. Neither is quoted as the other. The seeds show why: seed 2 had the best validation score (0.9179) and seed 0 the best test score (0.9239). |
 
-**A fixed seed is not enough for reproducibility on its own, and this run relies on three
-conditions together.** The seed is set before the model or the data are built; `seed_everything`
-also asks PyTorch for deterministic algorithms (a warning, not an error, where none exists);
-and the input pipeline is constructed inside each training run rather than built once and
-reused. The third is the one that is easy to lose: a loader built once advances its own shuffle
-order between runs, so the next run sees a different order under the same seed. The check is
-empirical. Seed 1 was trained twice on the GPU and gave the same test accuracy, confusion matrix
-and per-epoch losses (section 7).
+**A fixed seed does not make a run repeat, and the procedure does not depend on it.** The seed is set
+before the model or the data are built, so the starting point is the same. The GPU kernels are not
+forced to be deterministic, so small rounding differences in the backward pass add up over the epochs
+and the same recipe lands at a slightly different accuracy each time (section 7). The procedure copes
+by repeating every recipe and quoting the mean with its spread, and it compares recipes by the
+per-fold paired difference, which carries that run-to-run variation inside its interval. Deterministic
+kernels are an opt-in switch and are off unless asked for.
 
 ## 7. Measured results
 
@@ -187,8 +191,10 @@ Two facts about randomness, measured here:
 
 - **Training is random.** One recipe has a spread of accuracies (0.899 to 0.924 across
   four seeds), not one number.
-- **A fixed seed repeats exactly.** Seed 1 was run twice on the GPU: identical test
-  accuracy, identical confusion matrix, identical per-epoch losses.
+- **A fixed seed does not repeat by default.** The five runs in the table were made with
+  deterministic kernels on, before the switch existed, so each is one exactly repeatable draw per
+  seed. With the kernels free, three repeats of seed 0 scored 0.9060, 0.9239 and 0.9239, and with
+  them pinned two repeats were identical in every epoch.
 
 Validation did not pick the winner: seed 2 had the highest validation score (0.9179)
 and seed 0 the highest test score (0.9239). Ranking close candidates by validation is
