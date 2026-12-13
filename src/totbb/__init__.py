@@ -1,5 +1,6 @@
-"""Think Outside the Bounding Box: a webcam silhouette toy, plus the descriptor
-study behind it.
+"""Think Outside the Bounding Box: pose recognition from silhouettes, comparing
+hand-crafted shape descriptors with a fine-tuned CNN. A webcam silhouette toy was
+planned on top of it and is not built; only the camera pipeline and its viewer exist.
 
 The name is the method. A silhouette has to be compared by pose, not by position
 or size, so the bounding box is precisely what the descriptors must reason
