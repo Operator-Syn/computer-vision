@@ -121,3 +121,9 @@ The cross-validation record stores the descriptor's name and every parameter wit
 - Descriptor 4 uses only the outer contour, so fore-aft detail and interior shape are lost.
 - None of the descriptors is rotation-invariant through descriptor 1 or 2, and descriptor 4 is not mirror-invariant.
 - I score the test frames once, at the end. I made every choice above from a stated rule or checked it on the validation half, and I did not score the test half while building them.
+
+## Results
+
+The five-fold scores, the paired comparison with the network and the adaptation curve are in
+`docs/course/02-progress.md`, section 2, "Baseline and adaptation". They were produced once, after every
+setting above was fixed.
