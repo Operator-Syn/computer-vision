@@ -252,6 +252,24 @@ def test_optimizer_axis_selects_the_torch_class():
         _make_optimizer(params, 1e-3, 0.0, "lamb")
 
 
+def test_current_generation_optimizers_are_wired():
+    """The option set must not stop at the 2014 optimisers.
+
+    NAdam is wired with decoupled weight decay, because plain NAdam's weight decay is the
+    coupled form the AdamW argument rules out, and NAdamW is the family current benchmark
+    suites use as their baseline.
+    """
+    params = [torch.nn.Parameter(torch.zeros(1))]
+
+    nadam = _make_optimizer(params, 1e-3, 0.01, "nadam")
+    assert type(nadam) is torch.optim.NAdam
+    assert nadam.defaults["decoupled_weight_decay"] is True
+    assert nadam.defaults["weight_decay"] == 0.01
+
+    assert type(_make_optimizer(params, 1e-3, 0.0, "radam")) is torch.optim.RAdam
+    assert type(_make_optimizer(params, 1e-3, 0.0, "adafactor")) is torch.optim.Adafactor
+
+
 def test_optimizer_reaches_the_recorded_run(tmp_path):
     """A record says which optimiser trained it, so the grid row is readable later."""
     record = _run(tmp_path, optimizer="sgd")
