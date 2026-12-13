@@ -471,5 +471,33 @@ that the schema does not have, and a `minimum_detectable_difference` key that `c
 The record was correct the whole time — `recipe` holds the requested overrides and `effective_recipe`
 holds the resolved recipe with every value — so the data was never in doubt, only my reading of it.
 
-**Still running.** The augmentation-dose grid and, behind it, a three-arm confirmation of both
-candidates on seeds 1 and 2. Nothing above is a confirmed result until that returns.
+**What the augmentation-dose grid showed.** Four doses on the same folds, paired against the dose
+every earlier run used:
+
+| Dose against the default (8° / 8% / 4%) | Difference | 95% interval | Folds better | Verdict |
+| --- | --- | --- | --- | --- |
+| Half (4° / 4% / 2%) | +0.49 points | +0.26 to +0.71 | 5/5 | distinguishable, better |
+| Double (16° / 16% / 8%) | -0.12 points | -0.80 to +0.57 | 3/5 | not distinguishable |
+| Off | -0.74 points | -1.93 to +0.46 | 1/5 | not distinguishable |
+
+Two things follow, and the second is the uncomfortable one.
+
+The default dose is mildly too strong: halving every range gains half a point on all five folds with
+an interval clear of zero, while doubling changes nothing measurable. That is a small, cheap
+correction, and it is the kind of thing the frozen constant had been hiding.
+
+**Turning augmentation off completely is not distinguishable from leaving it on.** The estimate is
+0.74 points in augmentation's favour, and the interval runs from 1.93 points against to 0.46 points
+for. So the honest statement is that this experiment cannot show that augmentation helps on this data,
+at any dose it tried. It does not show that augmentation is worthless either, and the two readings are
+not interchangeable. What it does show is that the claim "augmentation is what makes a small dataset
+work here" was never measured; it was inherited along with the constant, and the first attempt to
+measure it came back inside the noise.
+
+A plausible reason, stated as a possibility and not a finding: the inputs are already binary masks
+with the subject cropped and centred, so flips and small warps may be adding little that the
+pretrained backbone has not already seen. That would be worth testing with a wider dose than the ones
+here, or on the harder classes rather than in aggregate.
+
+**Still running.** A three-arm confirmation of the two recipe candidates on seeds 1 and 2, and then
+the same for the half dose. Nothing above is a confirmed result until those return.
