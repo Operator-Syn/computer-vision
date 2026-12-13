@@ -555,3 +555,144 @@ def test_the_cnn_command_refuses_another_split_and_writes_nothing(adaptation_set
 
     assert code == 1
     assert not (out / "curve.json").exists()
+
+
+# ------------------------------------------------- which frames, and which weights, a command uses
+
+
+def _paths(records) -> frozenset[Path]:
+    return frozenset(record.path for record in records)
+
+
+@pytest.mark.parametrize("half", ["validation", "test"])
+def test_the_descriptor_command_scores_the_half_it_was_asked_for_and_draws_from_the_pool(
+    manifest_with_groups, tmp_path, monkeypatch, half
+):
+    """`--on validation` is how every setting is chosen, so it must never score the test half.
+
+    The sizes of the two halves can coincide, so the check compares the frames themselves. The same
+    spy checks that the templates are the training frames and the draws come from the pool, which a
+    count in the record cannot show: the record would say 'pool' whichever set was passed.
+    """
+    manifest, _ = manifest_with_groups
+    split = split_groups(read_manifest(manifest))
+    seen: dict[str, frozenset[Path]] = {}
+    real = adapt_module.run_descriptor
+
+    def spy(train, pool, scored, *args, **kwargs):
+        seen.update(train=_paths(train), pool=_paths(pool), scored=_paths(scored))
+        return real(train, pool, scored, *args, **kwargs)
+
+    monkeypatch.setattr(adapt_module, "run_descriptor", spy)
+
+    code = main(
+        [
+            "descriptors",
+            "--manifest",
+            str(manifest),
+            "--out",
+            str(tmp_path / "runs" / "adaptation" / "descriptors"),
+            "--descriptor",
+            "raw_iou",
+            "--on",
+            half,
+            "--n",
+            "1",
+            "--draws",
+            "1",
+        ]
+    )
+
+    assert code == 0
+    assert seen["scored"] == _paths(split.validation if half == "validation" else split.test)
+    assert seen["pool"] == _paths(split.adaptation_pool)
+    assert seen["train"] == _paths(split.train)
+    assert seen["scored"].isdisjoint(seen["pool"] | seen["train"])
+
+
+@pytest.mark.parametrize("half", ["validation", "test"])
+def test_the_cnn_command_scores_the_half_it_was_asked_for_and_draws_from_the_pool(
+    adaptation_set, tmp_path, monkeypatch, half
+):
+    """The network path takes its scored set and its pool from the split, whichever half is asked for."""
+    seen: dict[str, frozenset[Path]] = {}
+    real = adapt_module.run_cnn
+
+    def spy(base_run, manifest, scored, pool, *args, **kwargs):
+        seen.update(scored=_paths(scored), pool=_paths(pool))
+        return real(base_run, manifest, scored, pool, *args, **kwargs)
+
+    monkeypatch.setattr(adapt_module, "run_cnn", spy)
+
+    code = main(
+        [
+            "cnn",
+            "--base-run",
+            str(adaptation_set.base_run),
+            "--manifest",
+            str(adaptation_set.manifest),
+            "--out",
+            str(tmp_path / "runs" / "adaptation" / "cnn"),
+            "--on",
+            half,
+            "--n",
+            "4",
+            "--draws",
+            "1",
+            "--epochs",
+            "1",
+            "--unfreeze-blocks",
+            "1",
+        ]
+    )
+
+    split = adaptation_set.split
+    assert code == 0
+    assert seen["scored"] == _paths(split.validation if half == "validation" else split.test)
+    assert seen["pool"] == _paths(split.adaptation_pool)
+    assert seen["scored"].isdisjoint(seen["pool"])
+
+
+def test_a_cell_after_an_adapted_one_starts_from_the_base_not_from_the_adapted_weights(adaptation_set, monkeypatch):
+    """Reload at the start is not enough: what the next cell scores must be untouched base weights at N=0.
+
+    The sweep runs an adapted cell first and the N=0 cell second. If any state carried over, the
+    N=0 model would differ from the base, because the first cell did change weights.
+    """
+    base = {name: value.detach().clone() for name, value in load_model(adaptation_set.base_run).state_dict().items()}
+    scored: list[dict[str, torch.Tensor]] = []
+    real = adapt_module.score_model
+
+    def spy(model, records, **options):
+        scored.append({name: value.detach().clone() for name, value in model.state_dict().items()})
+        return real(model, records, **options)
+
+    monkeypatch.setattr(adapt_module, "score_model", spy)
+    _cnn_sweep(adaptation_set, n_values=(4, 0), draws=1)
+
+    adapted, untouched = scored
+    assert any(not torch.equal(adapted[name], base[name]) for name in base), "the adapted cell did not change"
+    assert all(torch.equal(untouched[name], base[name]) for name in base), "the N=0 cell did not start from the base"
+
+
+def test_batch_norm_statistics_stay_at_the_base_values_during_adaptation(adaptation_set, monkeypatch):
+    """Batch statistics from a handful of frames must not leak into the running statistics.
+
+    A normalisation layer updates its running mean and variance on every forward pass in training
+    mode, whether or not its weights are open. The base values must survive a whole cell.
+    """
+    base = load_model(adaptation_set.base_run).state_dict()
+    scored: list[dict[str, torch.Tensor]] = []
+    real = adapt_module.score_model
+
+    def spy(model, records, **options):
+        scored.append({name: value.detach().clone() for name, value in model.state_dict().items()})
+        return real(model, records, **options)
+
+    monkeypatch.setattr(adapt_module, "score_model", spy)
+    _cnn_sweep(adaptation_set, n_values=(4,), draws=1)
+
+    running = [name for name in base if name.endswith(("running_mean", "running_var"))]
+    assert running, "the model has no batch-norm statistics to check"
+    for name in running:
+        assert torch.equal(scored[0][name], base[name]), f"{name} moved during adaptation"
