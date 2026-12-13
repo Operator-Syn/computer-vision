@@ -37,7 +37,9 @@ The dry run prints each relative path and the total, and writes nothing.
 The script refuses a `--runs` or `--out` that resolves outside the folder it is run from. It resolves symlinks
 and `..` before deciding, and it does not follow a symlink inside `runs/` that points elsewhere. That way a
 record outside the results tree cannot be copied in by mistake, and a link cannot make the script read or
-write somewhere it was not pointed at.
+write somewhere it was not pointed at. If a folder cannot be written, for example because it is read-only,
+the command prints one line naming the file it could not copy and the reason, exits with status 2, and leaves
+no half-written record behind.
 
 ## Regenerating the figures
 
@@ -55,16 +57,20 @@ the missing path and exits with status 2. Running it again overwrites the six fi
 
 | File | Record it reads | What it shows |
 | --- | --- | --- |
-| `confusion-network.png` | `runs/confirm-crossed/cv-conf-e20-u8-adam-1e4/cv.json`, key `pooled_confusion_matrix` | Pooled confusion matrix of the final network recipe, rows the true pose and columns the predicted one. Colour is the share of the true pose, each cell also shows the raw count, and the title says how many frames were scored. |
-| `confusion-raw-iou.png` | `runs/descriptors/cv-raw_iou/cv.json` | The same matrix for raw pixel IoU. |
-| `confusion-turning-dtw.png` | `runs/descriptors/cv-turning_dtw/cv.json` | The same matrix for the turning-angle signature, aligned by dynamic time warping. |
-| `adaptation-curves.png` | `runs/adaptation/cnn-a-lr1e-5-u1-test/curve.json`, `runs/adaptation/cnn-b-lr1e-4-u8-test/curve.json`, `runs/adaptation/descriptors-test/curve.json` | Mean accuracy against the number of adaptation frames N, for the two network recipes and the four descriptors. The band around each line is one sample standard deviation over the draws. |
-| `recipe-ranking.png` | `runs/crossed-grid/cv-*/cv.json`, key `accuracy_mean` | The cross-validated recipes ranked by mean accuracy, best first. The inherited recipe is drawn in a second colour and labelled. |
+| `confusion-network.png` | `runs/confirm-crossed/cv-conf-e20-u8-adam-1e4/cv.json`, key `pooled_confusion_matrix` | Pooled confusion matrix of the final network recipe, rows the true pose and columns the predicted one. Colour is the share of the true pose and each cell also shows the raw count. The title names the method and the recipe it read from the record: stage-2 epochs, open blocks, optimiser and learning rate. Under the title come the frame count and, where the record pools several seeds, the seed count and the prediction total. |
+| `confusion-raw-iou.png` | `runs/descriptors/cv-raw_iou/cv.json` | The same matrix for raw pixel IoU. The title calls it a descriptor and gives the descriptor's name from the record, then the frame count. |
+| `confusion-turning-dtw.png` | `runs/descriptors/cv-turning_dtw/cv.json` | The same matrix for the turning-angle signature, aligned by dynamic time warping. Its title gives that descriptor's name from the record. |
+| `adaptation-curves.png` | `runs/adaptation/cnn-a-lr1e-5-u1-test/curve.json`, `runs/adaptation/cnn-b-lr1e-4-u8-test/curve.json`, `runs/adaptation/descriptors-test/curve.json` | Two panels. The left one shows mean accuracy against the number of adaptation frames N, for the two network recipes and the four descriptors, with a band of one sample standard deviation over the draws. The right one repeats only the two network curves, with the y axis zoomed to their values and a margin; its title says the axis is zoomed. The full range hides how much the two network recipes differ, and the narrow panel shows it. |
+| `recipe-ranking.png` | `runs/crossed-grid/cv-*/cv.json`, key `accuracy_mean` | One dot per recipe, ranked by mean accuracy with the best at the top. The inherited recipe is drawn in a second colour and labelled. The x axis starts just below the lowest mean rather than at zero, because the recipes lie in a narrow band and a zero-based axis would draw them as a row of identical bars; the axis label states the value the axis starts at, taken from the data. |
 | `training-curve.png` | `runs/single-split/final/run.json`, key `history` | Training and validation accuracy per epoch for the final model. A dashed line marks where the backbone was unfrozen. |
 
 Reading the data and drawing it are separate steps in the script. The reading functions return the series and
 can be checked without touching a canvas; the drawing functions take the series and a path. A test can
-therefore assert that a plotted mean equals the value in the record.
+therefore assert that a plotted mean equals the value in the record. Each figure is also held to its own
+record: the tests build one synthetic record for every source, with different values in each, and each test
+changes a single source record to prove that one figure and no other changes. The confusion titles and the
+ranking axis label are built by their own functions, so a test can read the text the figure will carry
+without inspecting the image.
 
 ## Why the figures compute nothing
 
