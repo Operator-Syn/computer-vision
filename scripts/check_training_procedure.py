@@ -90,7 +90,7 @@ def check_capabilities(trainer) -> None:
 
 def check_augmentation_is_a_parameter(repo: Path) -> None:
     """A dose frozen in module constants cannot be swept."""
-    sources = [p for p in repo.glob("src/*/augment.py")]
+    sources = list(repo.glob("src/*/augment.py"))
     if not sources:
         record("UNKNOWN", "augmentation module", "no src/*/augment.py found")
         return
