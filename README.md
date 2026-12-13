@@ -76,12 +76,16 @@ The held-out axis is the near-duplicate group. The corpus has no subject or
 session metadata, so it is not a person. Generalisation to an unseen body is
 untested and is not claimed.
 
-| Set | Frames | Groups |
-| --- | --- | --- |
-| Train | 3,059 | 2,211 |
-| Validation | 767 | 553 |
-| Adaptation pool | 527 | 346 |
-| Test | 447 | 345 |
+| Set | Frames | Share of corpus | Groups |
+| --- | --- | --- | --- |
+| Train | 3,059 | 64% | 2,211 |
+| Validation | 767 | 16% | 553 |
+| Adaptation pool | 527 | 11% | 346 |
+| Test | 447 | 9% | 345 |
+
+The split is **64 / 16 / 11 / 9**. Inside the training portion it is 80 / 20 (train
+against validation); the held-out portion is 20% of the corpus, split about evenly
+into the adaptation pool and the test half.
 
 Always predicting the largest class scores 0.273 on the test set. With 447 test
 frames, two runs must differ by at least 6.6 accuracy points to be told apart.
