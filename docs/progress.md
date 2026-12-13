@@ -26,12 +26,16 @@ background.
 - **Groups:** frames are grouped by near-duplicate similarity at IoU 0.85 on a 32 by 32 signature. The 4,800 frames fall into 3,455 groups: standing 749, sitting 884, bending 754 and lying 1,068. At IoU 0.80 most sampled frames are still in their own group, so the corpus is varied and not one silhouette duplicated. Frames per group average between 1.3 and 1.5.
 - **Split:** group-disjoint, by `split_groups` in `src/totbb/dataset.py`. 20% of groups are held out, and that set is divided into an adaptation pool and a test half. Validation is 20% of the remaining groups, chosen by the same stride so each class stays in proportion.
 
-| Set | Frames | Groups |
-| --- | --- | --- |
-| Train | 3,059 | 2,211 |
-| Validation | 767 | 553 |
-| Adaptation pool | 527 | 346 |
-| Test | 447 | 345 |
+| Set | Frames | Share of corpus | Groups |
+| --- | --- | --- | --- |
+| Train | 3,059 | 64% | 2,211 |
+| Validation | 767 | 16% | 553 |
+| Adaptation pool | 527 | 11% | 346 |
+| Test | 447 | 9% | 345 |
+
+The split is **64 / 16 / 11 / 9**. Inside the training portion it is 80 / 20 (train
+against validation); the held-out portion is 20% of the corpus, split about evenly
+into the adaptation pool and the test half.
 
 **What the held-out set can resolve.** Always predicting the largest class scores
 0.273 on the test set, and that baseline is quoted beside every result. With 447
@@ -72,27 +76,42 @@ and early stopping cost accuracy in every trial where it fired.
 per-epoch history is saved in `runs/real-gpu/run.json`; a figure has not been drawn
 from it, so nothing is linked here yet.
 
-**Current metrics** (two runs, seed 0, same split and recipe, differing only in device
-and the torch build that device requires):
+**Current metrics.** Four GPU runs on the same split and recipe, differing only in
+the seed, plus one CPU run:
 
-| Run | Torch | Train time | Best val | Test accuracy | Test macro-F1 |
-|-----|-------|-----------|----------|---------------|---------------|
-| `runs/real-01` | 2.15.0+cpu | 538 s (36.6 s/epoch) | 0.9153 | 0.9150 | 0.9147 |
-| `runs/real-gpu` | 2.14.1+cu126 | 102 s (7.0 s/epoch) | 0.9100 | **0.9239** | **0.9243** |
+| Run | Seed | Torch | Train time | Best val | Test accuracy | Test macro-F1 |
+|-----|------|-------|-----------|----------|---------------|---------------|
+| `runs/real-gpu` | 0 | 2.14.1+cu126 | 102 s | 0.9100 | 0.9239 | 0.9243 |
+| `runs/seed-1` | 1 | 2.14.1+cu126 | 77 s | 0.9126 | 0.9083 | 0.9078 |
+| `runs/seed-2` | 2 | 2.14.1+cu126 | 76 s | 0.9179 | 0.9038 | 0.9038 |
+| `runs/seed-3` | 3 | 2.14.1+cu126 | 83 s | 0.9087 | 0.8993 | 0.8995 |
+| `runs/real-01` | 0 | 2.15.0+cpu | 538 s | 0.9153 | 0.9150 | 0.9147 |
 
-The reference points are the ones the report must quote beside these numbers: the
-always-the-largest-class baseline is 0.273, and on 447 test frames two runs must
-differ by 6.6 points before the difference means anything. The two runs differ by
-0.89 points on test, which is inside that floor — so the device and the torch version
-change the cost by 5.3 times and do not change the result. That is worth stating
-explicitly rather than presenting the higher of the two as the finding.
+**Result: 0.909 test accuracy, standard deviation 0.011, over four seeds** (range
+0.899 to 0.924). Macro-F1 is 0.909 with the same spread. The best single run, 0.924,
+was the luckiest of the four and is not the result.
 
-Stage 1 (frozen backbone, 5 epochs) reached 0.720 validation on the GPU run; stage 2
-(last four blocks unfrozen, 10 epochs) reached 0.910. The test set was scored once per
-run, after all settings were fixed.
+How to read it:
 
-Neither run is a repeated measurement: seed 0 only, and the spread across seeds has
-not been measured. Two devices agreeing is not the same as two seeds agreeing.
+- The baseline is 0.273 (always the largest class). The model is far above it.
+- Two runs on 447 test frames must differ by 6.6 points to be told apart. The seed
+  spread is 2.5 points, so seed-to-seed differences are noise, and so is the 0.9
+  point gap between CPU and GPU.
+- The best validation score did not pick the best test score: seed 2 had the highest
+  validation (0.9179) and seed 0 the highest test (0.9239). At this size, choosing a
+  checkpoint or a recipe on a half-point of validation is not reliable.
+- Training is random, so one recipe has a spread of accuracies, not one number. With
+  the seed fixed it repeats exactly: seed 1 was run twice on the GPU and gave the same
+  test accuracy, the same confusion matrix and the same per-epoch losses.
+- The test set was scored once per run, after all settings were fixed.
+
+**Where it fails.** The largest error is standing read as sitting (9 of 120 in the
+seed-0 run). Frames whose outline is least like anything in training score lowest:
+0.880 when the nearest training frame is below 0.70 IoU, against 0.916 over the 275
+test frames with no training neighbour above 0.80. Twins crossing the split are not
+what is lifting the score. They exist, though: 73 test frames (16%) have a training
+frame at or above 0.85 IoU, because grouping compares a frame only with each group's
+first frame. Purging those frames from the held-out sets is not implemented yet.
 
 The reported metrics for this task are accuracy, macro-F1 and per-class recall, with a confusion matrix. Mean average precision does not apply: the model performs single-label classification on one silhouette, not object detection.
 
