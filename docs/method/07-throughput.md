@@ -41,9 +41,13 @@ Reading it: the loader fell from 2.8 s to 0.36 s per epoch (about 7.7 times) and
 epoch from about 3.1 s to about 1.2 s (2.5 to 2.7 times). A prefetched epoch is now 1.4 to
 1.5 times the GPU-only time, where the original was about 3.7 times it. The loader, at 0.36
 s, is shorter than the GPU's work plus the copy (about 0.95 s), so the CPU is no longer the
-bottleneck. About 0.2 to 0.3 s of the remaining gap is not explained by any measured part; the
-likely cause is the producer thread and the training loop contending for the interpreter
-lock, which was not measured.
+bottleneck. The remaining gap is the loader's own work failing to overlap with training, and it
+is now measured: the same epoch with its batches precomputed, so no decoding and no
+augmentation, takes 0.90 s against 1.38 s for the real pipeline. A thread carrying no work at
+all costs about 0.01 s, so the thread is not the expense; the producer's work is, and almost
+none of it is hidden behind the GPU. Worker processes, which would escape the shared
+interpreter, did not improve it (1.16 to 1.28 s with one to three persistent workers), and
+neither did changing the OpenCV or PyTorch thread counts (1.24 to 1.30 s at every setting).
 
 **The absolute seconds move between sessions; the ratios hold.** An earlier session measured
 the GPU alone at 0.64 s and a packed prefetched epoch at 0.90 s against 3.01 s for the
@@ -121,13 +125,30 @@ the measurement says there is nothing to gain. GPU augmentation cannot be exact,
 
 ## What is left, and what was not tried
 
-- The host-to-device copy plus conversion costs about 0.10 s per epoch. Pinned host memory
-  with non-blocking copies could overlap it with compute and would be exact. Not tried.
-- The GPU's own work, 0.83 to 0.86 s per epoch, is the floor for this model and batch size.
-- The unexplained 0.2 s above. Not measured.
-- At the current speed a 15-epoch fold trains in about 20 s, so a five-fold, eight-recipe
-  sweep is minutes of compute. Further speed-ups are not where the project's remaining work
-  is: the four hand-crafted descriptors still have no numbers.
+The `levers` mode of the profiling script takes one epoch apart with the batches precomputed,
+so each remaining step is priced on its own (seconds per epoch, 3,059 frames, one run):
+
+| Step | Time | What it adds |
+| --- | --- | --- |
+| GPU work on one fixed random batch | 0.80 | the floor |
+| uint8 table conversion, data already on the device | 0.85 | 0.05 |
+| plus a pageable host-to-device copy | 0.95 | 0.11 |
+| pinned memory, non-blocking copy | 0.95 | no gain |
+
+Read beside the real pipeline's 1.38 s, that leaves about 0.43 s of the loader's work running in
+series with training.
+
+- **Pinned memory was measured twice and the two runs disagree.** In the first it made the epoch
+  slower (1.25 s against 1.18 s); in the second it made it faster (1.27 against 1.38). The sign
+  is not stable, so it is not a lever worth adopting here, and neither figure is quoted as a
+  gain.
+- **The GPU's own work, 0.80 to 0.86 s per epoch, is the floor** for this model and batch size.
+- **The loader's un-overlapped work is the only remaining gap**, about 0.43 s. Hiding it needs
+  the augmentation to stop competing with the training loop, which threads and worker processes
+  both failed to do. Left alone deliberately: at the current speed a 15-epoch fold trains in
+  about 20 s, so a five-fold, eight-recipe sweep is minutes of compute. Further speed-ups are not
+  where the project's remaining work is: the four hand-crafted descriptors still have no
+  numbers.
 
 ## Limits of these measurements
 
