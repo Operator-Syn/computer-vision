@@ -164,7 +164,8 @@ docs/
 ├── proposal.md       CSC173 project proposal
 ├── progress.md       CSC173 progress report
 ├── pose-guide.md     reference for the live camera pipeline, not the data source
-└── recording-plan.md reference for the live camera pipeline, not the data source
+├── recording-plan.md reference for the live camera pipeline, not the data source
+└── training-process.md how a run works, and where each choice came from
 ```
 
 Before a training run, `python -m totbb.audit` reports what the split can
