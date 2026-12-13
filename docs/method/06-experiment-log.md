@@ -412,8 +412,8 @@ question I had been asked rather than the procedure that was wanted, and had to 
 **A gate, and what it caught.** Prose procedures get read and then not applied, which is how the
 three gaps above survived a full sweep. There is now a checker, `scripts/check_training_procedure.py`, that inspects the trainer and the
 recorded runs and exits non-zero when a required capability, record field, seed list, baseline,
-single test-scoring site or determinism condition is missing. Against this repository it reports 18
-of 18. On its first run it reported three failures: two were its own bugs, an over-narrow path glob
+single test-scoring site or determinism condition is missing. Against this repository it reported 18
+of 18 then, and reports 20 of 20 now that it also checks the layout of `runs/`. On its first run it reported three failures: two were its own bugs, an over-narrow path glob
 that inspected a run from before the optimiser axis existed, and a search for a counter word where
 this repository's guard is a single call site at line 849. The third made me confirm the guard, which
 is the only reason the third was worth having.
@@ -437,9 +437,16 @@ cost more than they look.
   The conclusions did not change, since the candidates differ by about one point and the fresh-seed
   intervals were about two points wide, but the stated reason was the wrong one and the docs now say so.
 - *`runs/` had grown to 84 flat entries across eight experiments.* Every script wrote `cv-<name>` and its
-  log straight into it. It is now one folder per experiment with the same shape inside, the scripts write
-  that layout themselves, and the move was checked file by file (664 files and the same byte count before
-  and after, the paired comparison and a real resume reproducing the earlier numbers from the new place).
+  log straight into it. It is now one folder per experiment with the same shape inside, and the move was
+  checked file by file (664 files and the same byte count before and after, the paired comparison and a
+  real resume reproducing the earlier numbers from the new place).
+- *Tidying the files was not fixing the design.* After the move, the scripts merely defaulted to the new
+  folders. `--out runs/cv-x` still worked, so the flat layout could have come straight back, and the
+  launcher code was copied into seven scripts with seven separate ideas of where results go. The layout is
+  now refused by the code itself, held in one shared launcher, and checked by the procedure checker. I
+  confirmed the refusal on the real command lines, confirmed the checker fails on a scratch repository
+  built to look like the old mess, and confirmed all 33 configurations the seven scripts launch are
+  unchanged by the refactor apart from an unbuffered-output flag that every script now uses.
 - *Two script names carried a private shorthand.* The two grid scripts had names built on an
   abbreviation that means nothing to a reader, so they were renamed (`cv_trial_grid.sh` and
   `cv_optimizer_grid.sh`) before they could be documented.
