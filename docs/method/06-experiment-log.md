@@ -303,11 +303,24 @@ device with a 256-entry table built by numpy's own division (CUDA division by a 
 can multiply by a reciprocal and differ in the last bit). The belief that the round trip
 could lose a grey level, which would have made skipping it inexact, was also wrong: it is the
 identity for all 256 levels, and an exhaustive test now records that premise (`584c5ba`).
-Result on the idle GPU: the loader pass fell from 0.695 s to 0.276 s, a warm epoch from 1.08
-s to 0.90 s (and from 3.01 s at the start), and a real fold's training from 68.5 s to 18.9 s,
-with the history, test metrics and checkpoint selection identical to the stored run. The
-producer now takes 0.28 s against 0.90 s for the epoch, so the CPU is no longer the
-bottleneck; the rest is the host-to-device copy, the table lookup and the GPU's own 0.64 s.
+Result on the idle GPU in that session: the loader pass fell from 0.695 s to 0.276 s, a warm
+epoch from 1.08 s to 0.90 s (and from 3.01 s at the start), and a real fold's training from
+68.5 s to 18.9 s, with the history, test metrics and checkpoint selection identical to the
+stored run. The producer takes 0.28 s against 0.90 s for the epoch, so the CPU is no longer
+the bottleneck; the rest is the host-to-device copy, the table lookup and the GPU's own
+0.64 s.
+
+**F9. The numbers were reproduced by a script, and they moved.** The measurements above
+were run inline. Turned into a committed script (`scripts/profile_input_pipeline.py`) and
+run twice later, the GPU alone took 0.83 to 0.86 s, not 0.64 s, and a prefetched epoch went
+from about 3.1 s to about 1.2 s (2.5 to 2.7 times, not 3.3). The GPU is a laptop part and
+was idling at 210 MHz of 3,105 MHz before the run, so its clock state shifts absolute times
+by about 30%. Relative to the GPU-only time measured in the same run the new pipeline sits
+1.4 to 1.5 times above it in both sessions, so the ratios hold and the absolute seconds do
+not. The script also corrected two of this document's own claims: collation is not free
+(0.23 to 0.29 s per epoch for float32 batches against 0.08 to 0.09 s for uint8), and
+process pools were slower than one thread in every run. Everything is tabulated in
+[`07-throughput.md`](07-throughput.md).
 
 ## Retractions
 
@@ -320,7 +333,8 @@ bottleneck; the rest is the host-to-device copy, the table lookup and the GPU's 
 | Held-out distance tests generalisation | it tests the camera | scale is normalised away |
 | Augmentation makes training non-deterministic | it is seeded and reproduces exactly | it draws from a seeded generator |
 | The fold check certified 960 frames, 0 skew | 788 to 855 frames, up to 4.8 points skew once the purge is applied | the purge ran after the check |
-| The cache will make an epoch 4 to 5 times faster | 1.9 times, then 3.3 times overall after F8 | the first estimate rested on a loaded benchmark |
+| The cache will make an epoch 4 to 5 times faster | 1.9 times, then 2.5 to 2.7 times overall (3.3 times in one session) | the first estimate rested on a loaded benchmark, and the GPU clock state moves absolute times by about 30% |
+| The pipeline's epoch is 0.90 s | about 1.2 s when a script reproduced it | that session's GPU was in a faster clock state; compare with the same run's GPU-only time |
 | The remaining CPU cost is the augmentation | the warp is 0.176 s of 0.66 s; the rest was redundant float conversion | measured part by part on an idle machine |
 | The thread hides only part of the augmentation because OpenCV releases the lock in part | the producer was mostly doing redundant conversion work | the inference was never tested |
 | The float round trip can lose a grey level | it is the identity for all 256 levels | checked exhaustively; the claim came from a worker's note and was repeated unchecked |
