@@ -98,7 +98,8 @@ def scaling() -> None:
     sequential = best_of(lambda: [work(b) for b in range(len(batches))])
     print(f"{len(masks)} masks in {len(batches)} batches of {BATCH}; {cv2.getNumberOfCPUs()} cores")
     print(
-        f"\naugmentation warp, one thread: {sequential:.3f} s per epoch ({1000 * sequential / len(masks):.3f} ms per sample)\n"
+        f"\naugmentation warp, one thread: {sequential:.3f} s per epoch "
+        f"({1000 * sequential / len(masks):.3f} ms per sample)\n"
     )
     print(f"{'workers':>8s} {'threads s':>10s} {'x':>6s} {'processes s':>12s} {'x':>6s}")
     context = mp.get_context("fork")
@@ -175,7 +176,8 @@ def components() -> None:
     print(f"{len(records)} training frames, {steps} batches of {BATCH}; {torch.cuda.get_device_name(0)}")
     print(f"\nGPU work alone on resident data: {floor:.3f} s per epoch\n")
     print(
-        f"{'pipeline':10s} {'getitem s':>10s} {'loader s':>9s} {'copy+convert s':>15s} {'epoch, no prefetch':>19s} {'epoch, prefetch 2':>18s}"
+        f"{'pipeline':10s} {'getitem s':>10s} {'loader s':>9s} {'copy+convert s':>15s} "
+        f"{'epoch, no prefetch':>19s} {'epoch, prefetch 2':>18s}"
     )
     for name in variants:
         dataset = variants[name]()
@@ -300,13 +302,15 @@ def levers() -> None:
     for count in (default_cv2, 4, 2, 1):
         cv2.setNumThreads(count)
         print(
-            f"  OpenCV threads {count:2d}                                          {best(synced(rows['thread prefetch 2, pageable copy (current)'])):.3f} s"
+            f"  OpenCV threads {count:2d}                                          "
+            f"{best(synced(rows['thread prefetch 2, pageable copy (current)'])):.3f} s"
         )
     cv2.setNumThreads(default_cv2)
     for count in (4, 2):
         torch.set_num_threads(count)
         print(
-            f"  torch threads {count:2d}                                           {best(synced(rows['thread prefetch 2, pageable copy (current)'])):.3f} s"
+            f"  torch threads {count:2d}                                           "
+            f"{best(synced(rows['thread prefetch 2, pageable copy (current)'])):.3f} s"
         )
     torch.set_num_threads(default_torch)
 
@@ -326,7 +330,8 @@ def levers() -> None:
         timed()
         timed()  # the first epochs pay for starting the workers
         print(
-            f"  persistent workers {workers}                                      {min(timed() for _ in range(6)):.3f} s"
+            f"  persistent workers {workers}                                      "
+            f"{min(timed() for _ in range(6)):.3f} s"
         )
         del loader
 
@@ -375,7 +380,9 @@ def concurrency() -> None:
     def wall(count: int):
         start = time.perf_counter()
         outputs = [p.communicate()[0] for p in [launch(n) for n in range(count)]]
-        return time.perf_counter() - start, [[l for l in o.splitlines() if l.startswith("WALL")][-1] for o in outputs]
+        return time.perf_counter() - start, [
+            [line for line in o.splitlines() if line.startswith("WALL")][-1] for o in outputs
+        ]
 
     try:
         one, one_lines = wall(1)
