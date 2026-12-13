@@ -128,9 +128,10 @@ excluded: a mask edge carries no texture, and blur followed by re-binarisation e
 does nothing or thickens the outline. Brightness and colour are excluded because the
 input is binary.
 
-Augmentation does not make a run non-reproducible. Two runs of this pipeline with
-the same seed produced identical epoch histories, identical confusion matrices and
-identical loss, with augmentation enabled throughout.
+Augmentation is seeded, and the runs are not forced to repeat exactly. With the GPU
+kernels left free, three runs of one recipe and one seed scored 0.9060, 0.9239 and 0.9239, so a
+recipe is reported as the mean over repeats with its spread. Deterministic kernels are an opt-in
+switch used only to compare two code paths bit for bit.
 
 **Training.** Two stages, cross-entropy loss, no early stopping. Stage 1 trains
 only a new head with the backbone frozen, using Adam at 1e-3 for 5 epochs. Stage 2
