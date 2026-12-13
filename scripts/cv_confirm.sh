@@ -23,10 +23,10 @@ cd "$(dirname "$0")/.."
 # RUNS and CV_EXTRA exist so the scheduling can be tested on a scratch directory with a tiny
 # recipe (for example CV_EXTRA="--stage1-epochs 1 --stage2-epochs 1"); leave them unset.
 JOBS=${JOBS:-1}
-RUNS=${RUNS:-runs}
+RUNS=${RUNS:-runs/regularisation-confirm}
 CV_EXTRA=${CV_EXTRA:-}
 MIN_FREE_MB=${MIN_FREE_MB:-2500}
-mkdir -p "$RUNS"
+mkdir -p "$RUNS/logs"
 
 free_mb() { awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo; }
 
@@ -44,7 +44,7 @@ run() {
     echo "=== $name: $*"
     PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.crossval \
         --manifest captures/manifest.csv --k 5 --seeds 1 2 --device cuda --purge 0.85 \
-        --out "$RUNS/cv-$name" --resume $CV_EXTRA "$@" >> "$RUNS/cv-$name.log" 2>&1
+        --out "$RUNS/cv-$name" --resume $CV_EXTRA "$@" >> "$RUNS/logs/cv-$name.log" 2>&1
     echo "    exit $? ($name)"
 }
 
