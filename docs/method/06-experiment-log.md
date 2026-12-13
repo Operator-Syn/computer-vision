@@ -499,5 +499,25 @@ with the subject cropped and centred, so flips and small warps may be adding lit
 pretrained backbone has not already seen. That would be worth testing with a wider dose than the ones
 here, or on the harder classes rather than in aggregate.
 
-**Still running.** A three-arm confirmation of the two recipe candidates on seeds 1 and 2, and then
-the same for the half dose. Nothing above is a confirmed result until those return.
+**What the fresh-seed confirmation showed.** Both candidates were re-run on seeds 1 and 2, with the
+inherited recipe as the anchor on those same seeds (0.9132):
+
+| Candidate against the anchor, on unseen seeds | Difference | 95% interval | Folds better | Verdict |
+| --- | --- | --- | --- | --- |
+| Adam, stage 2 at 1e-4 | +0.87 points | -1.20 to +2.95 | 3/5 | not distinguishable |
+| Adafactor, stage 2 at 1e-2 | +0.80 points | -0.55 to +2.15 | 4/5 | not distinguishable |
+
+Neither correction survived. Adafactor's margin shrank from 1.11 points on the selection seeds to 0.80
+on unseen ones, and both intervals widened to include zero. The direction held in both, and Adafactor
+still won four of five folds, which is the same shape the twenty-epoch recipe produced earlier:
+direction replicated, significance not.
+
+Three separate looks now agree that raising the stage-2 rate from the inherited 7e-5 helps a little,
+and none of them establishes how much. That is a weaker claim than either grid appeared to make, and it
+is the one the evidence supports. It is also exactly what selecting on the test folds does: the 1.11
+was not fabricated, it was a biased estimate of a real but small effect, and fresh seeds are the thing
+that separates a biased estimate from a false one. The anchor also moved between the two seed sets,
+0.9173 on seed 0 against 0.9132 on seeds 1 and 2, which is a reminder that the recipe's own score is a
+draw too.
+
+**Still running.** The dose confirmation, two arms on seeds 1 and 2.
