@@ -219,9 +219,9 @@ describe the live preview only.
 
 ## Plan
 
-The pipeline and training tooling are complete, with 285 passing tests. The
-public dataset is ingested and split, and the network is trained. The recipe search is being
-rerun from scratch with the GPU kernels left free and three seeds per recipe, so the earlier
-recipe comparisons are provisional; the numbers and what changed are in
-[`docs/course/02-progress.md`](docs/course/02-progress.md). Still to do are the
-four hand-crafted descriptors on the same test frames, and the comparison and report.
+The pipeline and training tooling are complete, with 350 passing tests. The public dataset is ingested and
+split, and the network is trained. I reran the recipe search with the GPU kernels left free and three seeds
+per recipe, confirmed its leader on seeds the search never used, scored the four hand-crafted descriptors on
+the same folds, and ran the adaptation sweep; the numbers and what changed are in
+[`docs/course/02-progress.md`](docs/course/02-progress.md). Still to do are the figures, the written analysis
+and the report.
