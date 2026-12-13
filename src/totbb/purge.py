@@ -211,7 +211,7 @@ def purge_split(split: Split, threshold: float = 0.85, drop: str = "heldout") ->
     }
     signatures = {name: _signatures(records) for name, records in sets.items()}
     for name, records in sets.items():
-        for record, area in zip(records, signatures[name].sum(axis=1)):
+        for record, area in zip(records, signatures[name].sum(axis=1), strict=True):
             if area == 0:
                 raise ValueError(
                     f"mask {record.path} ({name}) is empty at the 32x32 grouping size; it cannot be compared"
@@ -233,9 +233,9 @@ def purge_split(split: Split, threshold: float = 0.85, drop: str = "heldout") ->
         if flags is None:
             kept[name] = records
             continue
-        kept[name] = tuple(r for r, gone in zip(records, flags) if not gone)
+        kept[name] = tuple(r for r, gone in zip(records, flags, strict=True) if not gone)
         removed_per_class[name] = {
-            pose: sum(1 for r, gone in zip(records, flags) if gone and r.pose == pose) for pose in POSES
+            pose: sum(1 for r, gone in zip(records, flags, strict=True) if gone and r.pose == pose) for pose in POSES
         }
         before_counts, after_counts = _counts(records), _counts(kept[name])
         for pose in POSES:
