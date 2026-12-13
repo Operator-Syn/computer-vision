@@ -137,6 +137,7 @@ def _canonical(record):
     record["recipe"].pop("torch", None)
     record["recipe"].pop("optimizer", None)   # added after the baseline commit
     record["recipe"].pop("augment", None)     # added after the baseline commit
+    record["recipe"].pop("deterministic", None)   # added after the baseline commit
     return json.dumps(record, sort_keys=True)
 
 
@@ -144,7 +145,7 @@ def _fine_tune_run(tmp_path, name, **kwargs):
     train_records, val, test = _split_records(tmp_path / name / "masks")
     record = fine_tune(
         train_records, val, test, tmp_path / name / "out", seed=0, stage1_epochs=2, stage2_epochs=1,
-        pretrained=False, device="cpu", **kwargs,
+        pretrained=False, device="cpu", **{"deterministic": True, **kwargs},
     )
     state = torch.load(tmp_path / name / "out" / "model.pt", weights_only=True)
     return record, state
