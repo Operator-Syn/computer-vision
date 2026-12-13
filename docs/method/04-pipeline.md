@@ -129,9 +129,9 @@ PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.crossval \
 - **Run long jobs from a frozen checkout.** Start them from a `git worktree` of the exact commit with `captures/`, `runs/` and `.venv-gpu` linked in, so editing the working tree cannot reach a running job, and so the job's numbers map to one commit:
 
 ```bash
-git worktree add ~/.hermes/cache/scratch/run-<name> HEAD
-ln -s "$PWD/captures" "$PWD/runs" "$PWD/.venv-gpu" ~/.hermes/cache/scratch/run-<name>/
-cd ~/.hermes/cache/scratch/run-<name> && bash scripts/cv_confirm.sh    # in the background
+git worktree add ../run-<name> HEAD
+ln -s "$PWD/captures" "$PWD/runs" "$PWD/.venv-gpu" ../run-<name>/
+cd ../run-<name> && bash scripts/cv_confirm.sh    # in the background
 ```
 
 ## Run record
