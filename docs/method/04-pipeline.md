@@ -1,7 +1,7 @@
 # Pipeline
 
 This is the whole path from download to run record, with the exact command for each stage.
-In: the public corpus as JPEGs (see [data-acquisition.md](02-data-acquisition.md)).
+In: the public dataset as JPEGs (see [data-acquisition.md](02-data-acquisition.md)).
 Out: `runs/<name>/model.pt` and `runs/<name>/run.json`, one per training run.
 
 ```text
@@ -29,7 +29,7 @@ The split is not a separate command. `audit` and `train` both call `dataset.spli
 
 | Directory | Holds | In git |
 | --- | --- | --- |
-| `data/` | raw downloads and extracted corpora | no |
+| `data/` | raw downloads and extracted datasets | no |
 | `captures/` | canonical masks and `manifest.csv`, which the model consumes | no |
 | `runs/` | model weights and run records | no |
 
