@@ -367,3 +367,59 @@ point in all three seeds, without a significant interval. The leak that
 was measured did not inflate the score. What is not done is the comparison the project is
 named for: the four hand-crafted descriptors have no numbers yet, and generalisation to an
 unseen person is untested because the dataset carries no subject metadata.
+
+## Phase G. Following the procedure (12-13, evening)
+
+The recipe had been treated as settled while only its regularisation was ever varied. This phase is
+what happened when I held it against the procedure it was supposed to follow, and most of it is
+mistakes.
+
+**The axes that were never tested.** The eight-recipe sweep varied label smoothing, weight decay,
+head dropout and the schedule. It held the unfreeze depth at 4 blocks, the optimiser at Adam and the
+stage-2 learning rate at 7e-5, which are the three axes a fine-tuning grid is normally built around.
+So the sweep tested the regularisation tail of the recipe while the head went unexamined, and no row
+in it could say whether the inherited values were right. The trainer also carried the line "the
+optimiser is not tuned. Adam is fixed" as though that were a decision; it was an untested inheritance
+written down as a conclusion. Retracted: the earlier claim that the recipe had been compared fairly.
+
+**The optimiser list had expired.** The list offered Adam, RMSprop and SGD, and the library in use
+ships NAdam, RAdam, Adafactor and Muon as well. Wiring it took a few lines each, so the cost of
+leaving the axis three options wide was never a cost of work; it was the cost of not looking. Now
+available: `adam`, `adamw`, `sgd`, `rmsprop`, `nadam` (with decoupled weight decay), `radam`,
+`adafactor`. Muon and Lion are deliberately excluded and the reason is written down rather than
+implied: Muon orthogonalises 2-D matrices only and needs a hybrid with AdamW for the rest of the
+parameters, and published fine-tuning comparisons put AdamW ahead of it once the pretrained model has
+seen a large amount of data; Lion needs a learning rate an order of magnitude smaller and degrades at
+small batch. Excluding them with a reason is the point; excluding them silently would have been the
+same failure one level up.
+
+**The augmentation dose was a constant.** Every operation the inherited recipe used was present —
+horizontal flip, rotation, zoom — plus translation and a one-pixel dilate or erode. Coverage was
+therefore read as compliance, which it is not. The ranges were module constants that no function
+argument reached, so the dose could not be varied, and the training entry point had no way to switch
+augmentation off at all. On a dataset of 3,059 frames augmentation is the one lever that is genuinely
+available, and it was the one thing in the recipe nobody had measured. The ranges and an on/off flag
+are now parameters, the values are written into the run record, and three tests pin that the setting
+arrives rather than merely parses. Retracted: "augmentation is in place" as evidence that
+augmentation had been considered.
+
+**Two attempts that cost a working day and produced nothing.** First, a small edit to a 7 MB
+notebook was done by re-serialising its JSON, which reformatted 6,247 lines for a three-cell change;
+the file was reverted and the edit redone textually. Second, the SOP I wrote for this procedure was
+about reproducibility rather than about how the recipe trains, so it codified the answer to a
+question I had been asked rather than the procedure that was wanted, and had to be rewritten.
+
+**A gate, and what it caught.** Prose procedures get read and then not applied, which is how the
+three gaps above survived a full sweep. There is now a checker that inspects the trainer and the
+recorded runs and exits non-zero when a required capability, record field, seed list, baseline,
+single test-scoring site or determinism condition is missing. Against this repository it reports 18
+of 18. On its first run it reported three failures: two were its own bugs, an over-narrow path glob
+that inspected a run from before the optimiser axis existed, and a search for a counter word where
+this repository's guard is a single call site at line 849. The third made me confirm the guard, which
+is the only reason the third was worth having.
+
+**What is running, and what is not yet known.** Three grids on the same five folds: the recipe's own
+axes, the current optimiser set, and four augmentation doses including off. At the time of writing
+the first had seven of eight recipes finished and none analysed, and the other two were queued behind
+it. No result in this phase is a finding yet, and the earlier eight-recipe table stands as the only
+compared result this project has.
