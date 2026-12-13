@@ -74,3 +74,14 @@ it orders the classes for one frame but it is not a measured probability that th
 is right. The demo shows it because a label without its confidence hides how close a
 call was. The accuracy line is the only number in the window that can be compared with a
 reported result.
+
+## What I checked on the real model
+
+I ran the replay on the final single-split model. The held-out check accepted it and the viewer wrote a
+60-frame video. I then pointed the same command at a model from one cross-validation fold: it exited with
+status 1, said that the run was scored on 822 frames while the rebuilt split holds 447, and wrote no video.
+
+One thing in the drawn frame misleads. The replay cycles through the four poses so a short recording shows all of
+them, so the five frames the smoother averages belong to different poses, and the smoothed confidence reads low
+while the raw prediction is certain. Smoothing is meant for a live stream. Until I change it, read the raw line
+and the running accuracy, which is computed from raw predictions only.
