@@ -11,6 +11,7 @@ Out: the order to read them in, and the command behind each step.
 | [pipeline.md](04-pipeline.md) | every stage end to end, commands, environments, the audit gate, the live camera code |
 | [training-process.md](05-training-process.md) | the two-stage recipe, the split arithmetic, results, where each choice came from |
 | [experiment-log.md](06-experiment-log.md) | what was tried, what failed, what was retracted and what each mistake cost, in order |
+| [throughput.md](07-throughput.md) | where an epoch's time goes, what parallelism and batching did and did not help, and how to reproduce it |
 
 ## How they relate
 
