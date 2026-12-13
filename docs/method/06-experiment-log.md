@@ -19,7 +19,7 @@ the work was done, not in what the model learned.
 | --- | --- | --- |
 | 12-05 | Camera pipeline | Live segmentation and normalisation built and measured; the original plan was to record four poses on a webcam |
 | 12-12 | Recording plan | Held-out distance split, then held-out session; CAUCAFall tried and rejected; two-stage trainer and split audit written |
-| 12-13 morning | Pivot | The author could not film himself, so a public silhouette dataset replaced the recording plan |
+| 12-13 morning | Pivot | I could not film myself, so a public silhouette dataset replaced the recording plan |
 | 12-13 | First runs | One CPU run, then four GPU seeds; the first headline number was retracted |
 | 12-13 | Document review | A cross-check against the code found nine disagreements; most were real |
 | 12-13 | Leak and overfitting | Near-twin purge, group 5-fold, regularisation options, and an independent review of all three |
@@ -61,10 +61,10 @@ bodies for variety (`a88c82d`) was never built.
 (`f841b13`, `bd1986b`) let the same takes be re-segmented without recording again. The
 extraction step first appended duplicate rows when re-run and left stale mask files
 behind; that was fixed and tested (`8369903`). Floor tape was replaced by a by-eye
-framing rule (`3ca824a`), because the author did not want tape marks in the room;
+framing rule (`3ca824a`), because I did not want tape marks in the room;
 distance as a held-out axis was dropped shortly afterwards (A2).
 
-**A6. Self-recording abandoned.** On 12-13 the author said he could not film himself in
+**A6. Self-recording abandoned.** On 12-13 I found I could not film myself in
 the time available. The camera pipeline stays in the repository as a reference and is not
 the data source.
 
@@ -92,8 +92,8 @@ not 0.25. The tests were wrong, not the code.
 rotation within 8 degrees, zoom within 8%, shift within 4%, and an occasional one-pixel
 dilation or erosion, all with nearest-neighbour resampling and re-binarised to 0 and 255
 (`fc8bf50`). A Keras `RandomRotation(0.1)` is 36 degrees either side, far too much for
-postures where orientation carries the class, which is why this recipe is smaller. The
-author's reading that augmentation makes training non-deterministic was corrected:
+postures where orientation carries the class, which is why this recipe is smaller. I
+had assumed that augmentation makes training non-deterministic. It does not:
 augmentation is drawn from a seeded generator, and two seeded runs produced identical
 epoch histories and confusion matrices.
 
@@ -167,11 +167,11 @@ training frame at or above 0.85 IoU. Accuracy by nearest-training IoU was 0.880 
 0.938, 0.949, 0.960, and 0.904 at 0.85 and above. It does not rise with similarity, so the
 twins are not what is lifting the score. They are still removed from later comparisons.
 
-## Phase D. Reviewing our own documents (12-13)
+## Phase D. Reviewing my own documents (12-13)
 
-A writer produced four method documents and cross-checked them against the code; every
-disagreement was verified before anything was changed. The real ones, several of them
-mistakes in earlier drafts of this project's own text, were:
+Four method documents were cross-checked against the code, and I verified every
+disagreement before changing anything. The real ones, several of them
+mistakes in my earlier drafts, were:
 
 - **The chance interval was wrong.** The audit printed 0.455 to 0.547 as "chance" for four
   classes. That is the interval around 50% accuracy. Around the real baseline of 0.273 the
@@ -188,9 +188,9 @@ mistakes in earlier drafts of this project's own text, were:
 
 ## Phase E. Reducing the leak and overfitting (12-13)
 
-Three workers built, in separate files, a near-twin purge (`cbecb8b`), class-stratified
-group k-fold (`cbd00ce`), and regularisation options with a clean train-to-validation gap
-in every run record (`ab8ae12`). Defaults were checked against the previous trainer by
+A near-twin purge (`cbecb8b`), class-stratified group k-fold (`cbd00ce`), and
+regularisation options with a clean train-to-validation gap in every run record
+(`ab8ae12`) were built in separate files. Defaults were checked against the previous trainer by
 hashing the full history, test metrics and selection: identical.
 
 **E1. Plain round-robin made uneven folds.** Dealing groups to folds by position balanced
@@ -224,8 +224,7 @@ the leak cost 0.12 points, and training longer is the largest effect (+0.72 poin
 folds) without an interval that excludes zero. The sweep's own noise rule was wrong
 (standard deviation over the square root of the number of folds, which ignores that the
 configurations share folds), so the analysis is paired by fold and lives in
-`scripts/paired_cv_diff.py` (run it as `python3 scripts/paired_cv_diff.py runs`; it is a
-copy of the script kept in the author's `small-dataset-finetuning` skill, which owns it).
+`scripts/paired_cv_diff.py` (run it as `python3 scripts/paired_cv_diff.py runs`).
 
 **E5. A limit on the sweep.** Recipes were compared on the test folds, so the winner's
 number is selected on test and biased upward, so the sweep's 0.917 for the baseline (seed 0)
@@ -340,7 +339,7 @@ process pools were slower than one thread in every run. Everything is tabulated 
 | The pipeline's epoch is 0.90 s | about 1.2 s when a script reproduced it | that session's GPU was in a faster clock state; compare with the same run's GPU-only time |
 | The remaining CPU cost is the augmentation | the warp is 0.176 s of 0.66 s; the rest was redundant float conversion | measured part by part on an idle machine |
 | The thread hides only part of the augmentation because OpenCV releases the lock in part | the producer was mostly doing redundant conversion work | the inference was never tested |
-| The float round trip can lose a grey level | it is the identity for all 256 levels | checked exhaustively; the claim came from a worker's note and was repeated unchecked |
+| The float round trip can lose a grey level | it is the identity for all 256 levels | checked exhaustively; the claim was taken from a note and repeated without checking it |
 | Worker processes must change the random stream | they need not | the draws do not depend on the image |
 | A single recipe won the sweep | the headline stays the baseline | recipes were compared on the test folds |
 
