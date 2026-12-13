@@ -233,9 +233,13 @@ def audit_split(split: Split) -> AuditResult:
     interval = None
     min_difference = 0.0
     if test_report.frames:
-        # The interval is reported at chance, the pessimistic case a reader needs
-        # before knowing the result.
-        interval = accuracy_interval(round(test_report.frames * 0.5), test_report.frames)
+        # The interval is taken around the always-the-largest-class baseline, which
+        # is what chance scores on this test set. A reader needs to see how wide that
+        # band is before any result is quoted against it. (An earlier version centred
+        # it on 0.5, which is not chance for four classes.)
+        interval = accuracy_interval(
+            round(test_report.frames * largest_class_baseline(split.test)), test_report.frames
+        )
         min_difference = minimum_detectable_difference(test_report.frames)
 
     return AuditResult(
@@ -264,7 +268,7 @@ def format_audit(result: AuditResult) -> str:
     lines.append(f"always-the-largest-class baseline: {result.baseline:.3f}")
     if result.interval:
         lines.append(
-            "test accuracy at chance would lie in "
+            "95% interval around that baseline on this test set: "
             f"{result.interval[0]:.3f}..{result.interval[1]:.3f}"
         )
     lines.append(
@@ -314,7 +318,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         records = read_manifest(args.manifest)
 
-    if args.split == "group":
+    # Smoke records are two synthetic sessions, not near-duplicate groups, so the
+    # group split would refuse them. Smoke mode therefore always uses the session split.
+    if args.split == "group" and not args.smoke:
         divided = make_group_split(records)
     else:
         divided = make_split(records, test_session=args.test_session, seed=args.seed)
