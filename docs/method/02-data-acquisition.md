@@ -6,7 +6,7 @@ Out: 4,800 Joint Photographic Experts Group (JPEG) files under `data/silhouettes
 
 ## Why public data
 
-The author cannot film himself, so the first plan, recording his own webcam data in two sittings, was abandoned. The experiment needs labelled binary silhouettes of four postures, and a public dataset provides them. The camera code stays in the repository as a reference and is not the data source.
+I cannot film myself, so my first plan, recording my own webcam data in two sittings, was abandoned. The experiment needs labelled binary silhouettes of four postures, and a public dataset provides them. The camera code stays in the repository as a reference and is not the data source.
 
 Four options were considered:
 
@@ -33,7 +33,7 @@ The class names must match the four directory names exactly. `src/totbb/dataset.
 
 ## How it was obtained
 
-IEEE DataPort needs a free account login and the Kaggle copy needs an API token. Neither existed on the machine. The author supplied a Kaggle bearer token, stored in a file outside the repository. The token is never printed, committed or quoted in these documents.
+IEEE DataPort needs a free account login and the Kaggle copy needs an API token. Neither existed on the machine. I supplied a Kaggle bearer token, stored in a file outside the repository. The token is never printed, committed or quoted in these documents.
 
 The download was one Hypertext Transfer Protocol (HTTP) GET:
 
@@ -59,7 +59,7 @@ The `kaggle` command-line tool is not installed, so plain HTTP was used. The zip
 | --- | --- | --- |
 | bbpostures.free.fr "Human Posture Datasets" (Boulay/Belen set) | Reachable with no account. `person1.tar.gz` is 41,279,642 bytes (downloaded in 2 min 39 s) and holds seq1, seq2 and seq3 with 512, 601 and 532 colour frames at 388x284. | A sampled frame showed a ceiling-mounted surveillance view of a cluttered office with a small person. Labels are per sequence, not per frame, and the frames are not pre-segmented. Segmenting them would cost more than the rest of the project. |
 | CAUCAFall | Fall-detection videos with bounding boxes in the You Only Look Once (YOLO) format: 20,001 frames, 20,099 boxes, CC BY 4.0. 8,326,349,365 bytes. | It holds boxes, not masks, so it cannot supply silhouettes. It was fetched through a rented server because the direct route measured 0.14 MB/s against 18.9 MB/s from the server. The file was checked against its SHA-256 (Secure Hash Algorithm, 256-bit) and extracted. |
-| Self-recorded webcam data | The original plan. | The author cannot film himself. |
+| Self-recorded webcam data | The original plan. | I cannot film myself. |
 
 CAUCAFall still occupies about 7.8 GB (zip) plus 7.9 GB (extracted) under `data/`. It is a cleanup candidate and nothing reads it.
 
