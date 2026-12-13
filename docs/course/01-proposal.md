@@ -19,7 +19,7 @@ when both are applied to a binary silhouette, and where each approach fails.
 
 The four postures are standing, sitting, bending and lying. The silhouettes come
 from a public dataset, so the experiment does not depend on any camera. The
-repository also holds a webcam pipeline built for an earlier plan to record our
+repository also holds a webcam pipeline built for an earlier plan to record my
 own data. That plan was abandoned, and the pipeline is a reference only. The
 project does not report webcam deployment accuracy.
 
@@ -46,8 +46,8 @@ a 128 by 128 mask is cheap enough to run on the CPU.
 
 **Source.** "Silhouettes for Human Posture Recognition", IEEE DataPort, DOI
 10.21227/9c9b-3j44, licensed CC BY 4.0. It is also mirrored on Kaggle as
-`mexwell/silhouettes-for-human-posture-recognition`. The project first planned to
-record its own webcam data with one participant. The author cannot film himself,
+`mexwell/silhouettes-for-human-posture-recognition`. I first planned to
+record my own webcam data with one participant. I cannot film myself,
 so the public dataset replaced that plan.
 
 **Classes.** Standing, sitting, bending and lying. The dataset holds 4,800 JPEGs at
