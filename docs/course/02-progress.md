@@ -20,7 +20,7 @@ adaptation sweep are in section 2, "Baseline and adaptation".
 
 | Milestone | Status | Notes |
 |-----------|--------|-------|
-| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit, mask-safe augmentation, near-twin purge, group 5-fold, resumable sweeps and a cached input pipeline, an enforced `runs/` layout; 350 passing tests |
+| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit, mask-safe augmentation, near-twin purge, group 5-fold, resumable sweeps and a cached input pipeline, an enforced `runs/` layout; 398 tests, and the whole repository passes `ruff` and `basedpyright` |
 | Dataset Preparation | Complete | 4,800 public frames ingested, grouped and split |
 | Initial Training | Complete | Four GPU seeds and one CPU run on the single split: 0.909 mean, sd 0.011. Made with pinned kernels; the run records have since been deleted |
 | Baseline Evaluation | Complete | The four hand-crafted descriptors, scored once on the same five group folds and the same purge as the network: raw pixel IoU 0.8880, centroid-aligned IoU 0.8891, turning-angle DTW 0.7119, Hu moments 0.5249. The network is ahead of every one on all five folds (section 2, "Baseline and adaptation") |
@@ -91,9 +91,9 @@ because the epoch budget is small and fixed, and a patience rule can fire on an 
 dip and cut the only training that happens. The unfreeze depth is a judgement and was not
 swept; the reasoning for each choice is in section 6 of the training-process document.
 
-**Training curves:** not plotted yet. The first run completed on 2026-12-13 and its
-per-epoch history is saved in `runs/single-split/gpu-seed-0/run.json`; a figure has not been drawn
-from it, so nothing is linked here yet.
+**Training curves.** The first run completed on 2026-12-13 and its per-epoch history is saved in
+`runs/single-split/gpu-seed-0/run.json`; I did not draw a figure from it. The curve of the final
+single-split model is drawn under "The rerun" below.
 
 **Current metrics.** Four GPU runs on the same split and recipe, differing only in
 the seed, plus one CPU run:
@@ -273,6 +273,10 @@ difference from the inherited recipe in points.
 | 23 | 10 | 4 | Adam 7e-5 | half | 0.9199 | 0.0100 | +0.53 |
 | 24 | 10 | 4 | Adam 7e-5 | full | 0.9147 | 0.0129 | anchor |
 
+![The 24 recipes ranked by mean accuracy, with the inherited recipe marked](../images/recipe-ranking.png)
+
+Figure: the 24 recipes of the table above, one dot each, ranked by mean accuracy; the x axis starts just below the lowest mean and its label says where.
+
 Three things hold across the table. Twenty epochs beat ten in all 12 matched pairs (mean +0.66 points,
 from +0.28 to +1.24), and eight open blocks beat four in 11 of 12 (+0.43 on average). The optimiser and
 the dose barely separate: the mean over the eight recipes of each optimiser is 92.81 for Adafactor, 92.78
@@ -306,6 +310,10 @@ runs must differ by about 6.6 points before the difference means anything. I als
 that cover these frames, so the five-fold figure of 0.9364 is the one to quote. The trainer warned that
 validation loss was lowest at the last epoch, so 20 epochs had not converged; I have not tested more.
 
+![Training and validation accuracy per epoch of the final single-split model](../images/training-curve.png)
+
+Figure: training and validation accuracy per epoch of the final single-split model, with a dashed line where the backbone is unfrozen.
+
 ### Baseline and adaptation
 
 **The four descriptors.** Each descriptor is a one-nearest-neighbour rule over the training frames only,
@@ -325,6 +333,18 @@ Always predicting the largest class scores 0.273 on the single split, so the Hu 
 and a long way from useful. Raw and aligned IoU are level. The stored masks were already cropped and scaled
 when I ingested the dataset, so my alignment step had little left to fix; that is a limit of my
 preprocessing and not evidence that alignment does not matter.
+
+![Pooled confusion matrix of the final network recipe](../images/confusion-network.png)
+
+Figure: the pooled confusion matrix of the final network recipe on the five folds and the two fresh seeds, rows the true pose and columns the predicted one.
+
+![Pooled confusion matrix of raw pixel IoU](../images/confusion-raw-iou.png)
+
+Figure: the same matrix for raw pixel IoU.
+
+![Pooled confusion matrix of the turning-angle signature with DTW](../images/confusion-turning-dtw.png)
+
+Figure: the same matrix for the turning-angle signature with DTW.
 
 **Network against descriptors, fold by fold.** Each network figure is that fold's mean over the two fresh
 seeds, compared with the descriptor's score on the same fold.
@@ -397,11 +417,28 @@ show that it does. The descriptors move even less: from N=0 to N=527 raw IoU cha
 descriptor at every N. Recipe B is too, except at N=5, where its 0.8519 falls below raw IoU (0.8747) and
 aligned IoU (0.8550).
 
+![Accuracy against the number of adaptation frames for two network recipes and four descriptors](../images/adaptation-curves.png)
+
+Figure: mean accuracy on the 447 test frames against the number of adaptation frames N, with a band of one standard deviation over the draws; the right panel repeats the two network curves on a zoomed y axis.
+
 **What I do not know.** Everything here is one base model, one seed and one split. I think adaptation does
 not help because the pool comes from the same dataset as the training frames, so the model already
 generalises to it and a few frames mostly add noise, but I have not tested that. On this single split
 aligned IoU (0.8546) sits below raw IoU (0.8747), while the two are level on five folds, so I take the
 shape of the curves from this split and the comparison between methods from the five folds.
+
+### The recorded demo
+
+I recorded a replay of the final single-split model with
+`python -m totbb.demo replay --run-dir runs/single-split/final --manifest captures/manifest.csv --count 48 --fps 3 --no-window --record docs/demo/replay.mp4`.
+The video, [`docs/demo/replay.mp4`](../demo/replay.mp4), holds 48 held-out frames at 3 frames per second, 960 by 540,
+16 seconds. Each frame shows the silhouette, the true pose, the raw prediction with its confidence, right or
+wrong, and the running accuracy; no smoothed line is drawn. The command printed `played 48 held-out frames, raw
+accuracy 43/48 (0.896)`. That is the accuracy of those 48 frames only. The same model scores 0.9329 on all 447
+test frames (`runs/single-split/final/run.json`), and the 48 are interleaved by pose, so they are a short
+sample and not an estimate. Before it draws a frame the replay rebuilds the held-out frames and refuses a model
+that was not scored on them (`docs/method/09-demo.md`). The model weights are not in the repository, so the
+recording can be re-made only on a machine that has trained the model. I claim no accuracy on a webcam.
 
 ## 3. Pipeline and environment measurements
 
@@ -432,7 +469,7 @@ Reproducing the state:
 git clone https://github.com/Operator-Syn/computer-vision && cd computer-vision
 uv sync                    # runtime: camera, segmentation, normalisation
 uv sync --group train      # training
-uv run pytest              # 249 tests
+uv run pytest              # 398 tests
 uv run python -m totbb.probe --frames 90
 ```
 
@@ -475,7 +512,7 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 | A running sweep script was edited by a bulk rename | Resolved | Restored in place with no damage; an in-use check now runs before bulk edits and long jobs run from a frozen checkout |
 | Recipes were compared on the test folds | Mitigated | The winner's number was selected on test; fresh seeds 1 and 2 kept the direction (+1.06 points) but not a significant interval, so the baseline stays the headline |
 | The four hand-crafted descriptors have no numbers | Resolved | Scored once on the same folds as the network: 0.8880, 0.8891, 0.7119 and 0.5249; the network is ahead on all five folds against each |
-| The rerun's records exist only on this machine | Open | `runs/` is not in the repository. The tables in section 2 were generated from the saved records by `scripts/results_tables.py`, and the small ones (`run.json`, `cv.json`, `curve.json`) could be committed so the numbers can be re-read |
+| The rerun's records exist only on this machine | Open | `runs/` is not in the repository. The tables in section 2 were generated from the saved records by `scripts/results_tables.py`, and the small ones (`run.json`, `cv.json`, `curve.json`) could be committed so the numbers can be re-read. `scripts/export_records.py` now copies the four small record file names (`run.json`, `cv.json`, `curve.json`, `fingerprint.json`) from `runs/` into a `results/` folder with the same relative paths; I have run it but not committed the folder |
 | Dataset provenance is thin | Open | The IEEE record is the citable source; the Kaggle copy credits a stock photo in its acknowledgement. Stated in the proposal |
 
 ## 5. Next steps
@@ -496,6 +533,6 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 - [ ] Buy resolution for the recipe question: more held-out frames or more seeds per recipe, since another sweep on the same frames adds only another biased estimate
 - [x] Evaluate the four hand-crafted descriptors on the identical test frames and folds
 - [x] Run the adaptation sweep (N from 0 to 527, ten draws; done)
-- [ ] Plot the adaptation curves and the descriptor comparison
-- [ ] Write the training curves and the confusion matrix to `docs/images/` and link them above
+- [x] Plot the adaptation curves and the descriptor comparison
+- [x] Write the training curves and the confusion matrix to `docs/images/` and link them above
 - [ ] Write the report
