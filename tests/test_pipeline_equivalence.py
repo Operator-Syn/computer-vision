@@ -230,16 +230,24 @@ def _canonical(record):
         epoch.pop("seconds", None)
     record["recipe"].pop("torch", None)
     record["recipe"].pop("optimizer", None)
-    record["recipe"].pop("augment", None)   # added after the baseline commit
-    record["recipe"].pop("deterministic", None)   # added after the baseline commit
+    record["recipe"].pop("augment", None)  # added after the baseline commit
+    record["recipe"].pop("deterministic", None)  # added after the baseline commit
     return json.dumps(record, sort_keys=True)
 
 
 def _run(tmp_path, name, **kwargs):
     train, val, test = _split_records(tmp_path / name / "masks")
     return fine_tune(
-        train, val, test, tmp_path / name / "out", seed=0, stage1_epochs=1, stage2_epochs=1,
-        pretrained=False, device="cpu", **{"deterministic": True, **kwargs},
+        train,
+        val,
+        test,
+        tmp_path / name / "out",
+        seed=0,
+        stage1_epochs=1,
+        stage2_epochs=1,
+        pretrained=False,
+        device="cpu",
+        **{"deterministic": True, **kwargs},
     )
 
 
@@ -288,7 +296,9 @@ def test_fine_tune_matches_pre_change_train_py(tmp_path):
     # No -I here: the scratch copy must be importable through PYTHONPATH.
     done = subprocess.run(
         [sys.executable, str(runner), str(tmp_path / "baseline_run"), str(result_file)],
-        env=env, capture_output=True, text=True,
+        env=env,
+        capture_output=True,
+        text=True,
     )
     assert done.returncode == 0, done.stderr[-2000:]
     baseline = json.loads(result_file.read_text())
