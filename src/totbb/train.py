@@ -33,8 +33,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import sys
+import threading
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -90,6 +92,94 @@ def seed_everything(seed: int) -> None:
     torch.use_deterministic_algorithms(True, warn_only=True)
 
 
+DEFAULT_CACHE_BYTES = 512 * 1024 * 1024
+
+
+class MaskCache:
+    """A bounded, process-level cache of decoded and resized uint8 masks.
+
+    Keyed by (absolute path string, size). Stores the array exactly as the
+    dataset used to build it: `cv2.imread` grayscale, then a nearest-neighbour
+    resize when the stored size differs. Only un-augmented pixels are ever
+    cached; augmentation runs on the dataset side, per sample.
+
+    Entries are read-only, so no caller can mutate a cached mask. Once `max_bytes`
+    is reached the cache stops adding and later misses fall through to reading
+    the file, so it cannot exhaust memory.
+
+    The cache lives in one process. A DataLoader with `num_workers > 0` forks or
+    spawns workers that each hold their own copy and never share hits with the
+    parent; this project's loaders use `num_workers=0`. A lock guards the
+    bookkeeping so threads in one process can share an instance.
+
+    Attributes:
+        max_bytes: upper bound on the bytes held.
+        hits: lookups served from memory.
+        misses: lookups that read the file (stored or not).
+    """
+
+    def __init__(self, max_bytes: int = DEFAULT_CACHE_BYTES):
+        self.max_bytes = max_bytes
+        self.hits = 0
+        self.misses = 0
+        self._nbytes = 0
+        self._items: dict[tuple[str, int], np.ndarray] = {}
+        self._lock = threading.Lock()
+
+    @property
+    def nbytes(self) -> int:
+        return self._nbytes
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    @staticmethod
+    def _load(path: str, size: int) -> np.ndarray:
+        import cv2
+
+        mask = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
+        if mask is None:
+            raise FileNotFoundError(f"unreadable mask: {path}")
+        if mask.shape[:2] != (size, size):
+            mask = cv2.resize(mask, (size, size), interpolation=cv2.INTER_NEAREST)
+        return mask
+
+    def get(self, path: str | os.PathLike, size: int) -> np.ndarray:
+        """Return the decoded, resized uint8 mask; read-only when it came from or went into the cache.
+
+        Raises:
+            FileNotFoundError: if the file cannot be read. Failures are not cached.
+        """
+        key = (os.path.abspath(str(path)), size)
+        with self._lock:
+            cached = self._items.get(key)
+            if cached is not None:
+                self.hits += 1
+                return cached
+            self.misses += 1
+        mask = self._load(key[0], size)
+        with self._lock:
+            if key not in self._items and self._nbytes + mask.nbytes <= self.max_bytes:
+                mask = np.ascontiguousarray(mask)
+                mask.setflags(write=False)
+                self._items[key] = mask
+                self._nbytes += mask.nbytes
+        return mask
+
+
+def normalise_batch(batch: torch.Tensor, device: str | torch.device = "cpu") -> torch.Tensor:
+    """Repeat a (N,1,H,W) [0,1] batch to three channels and apply ImageNet normalisation.
+
+    The arithmetic matches the per-sample path exactly: `(x - mean) / std` in
+    float32 on channels repeated three times. On CPU the result is bit-identical
+    to the old per-sample tensor.
+    """
+    batch = batch.to(device)
+    mean = torch.tensor(IMAGENET_MEAN, device=batch.device).view(1, 3, 1, 1)
+    std = torch.tensor(IMAGENET_STD, device=batch.device).view(1, 3, 1, 1)
+    return (batch.repeat(1, 3, 1, 1) - mean) / std
+
+
 class MaskDataset(Dataset[tuple[torch.Tensor, int]]):
     """A split of canonical masks as tensors.
 
@@ -100,6 +190,10 @@ class MaskDataset(Dataset[tuple[torch.Tensor, int]]):
         rng: generator the augmentation draws from. Seeded by the caller so a run
             reproduces its own augmentations; shared across the dataset, so the
             generator is advanced once per sample.
+        cache: optional `MaskCache` for decoded masks; None reads every time.
+        raw: when False (default) items are 3-channel normalised tensors. When
+            True they are single-channel (1,H,W) float32 in [0,1], to be passed
+            through `normalise_batch` on the compute device.
     """
 
     def __init__(
@@ -108,36 +202,41 @@ class MaskDataset(Dataset[tuple[torch.Tensor, int]]):
         size: int = INPUT_SIZE,
         augment: bool = False,
         seed: int = 0,
+        cache: MaskCache | None = None,
+        raw: bool = False,
     ):
         self.records = list(records)
         self.size = size
         self.augment = augment
         self.rng = np.random.default_rng(seed)
+        self.cache = cache
+        self.raw = raw
 
     def __len__(self) -> int:
         return len(self.records)
 
     def __getitem__(self, index: int) -> tuple[torch.Tensor, int]:
         record = self.records[index]
-        import cv2
 
         from .augment import augment_mask
 
-        mask = cv2.imread(str(record.path), cv2.IMREAD_GRAYSCALE)
-        if mask is None:
-            raise FileNotFoundError(f"unreadable mask: {record.path}")
-        if mask.shape[:2] != (self.size, self.size):
-            mask = cv2.resize(mask, (self.size, self.size), interpolation=cv2.INTER_NEAREST)
+        if self.cache is not None:
+            mask = self.cache.get(record.path, self.size)
+        else:
+            mask = MaskCache._load(str(record.path), self.size)
 
         image = mask.astype(np.float32) / 255.0
         if self.augment:
             # A generator drawn from per sample, not per epoch, so the model sees a
             # different variant of each mask on every pass. The augmentation keeps
             # the mask binary and the class unchanged.
-            raw = (image * 255.0).astype(np.uint8)
-            image = augment_mask(raw, self.rng).astype(np.float32) / 255.0
+            pixels = (image * 255.0).astype(np.uint8)
+            image = augment_mask(pixels, self.rng).astype(np.float32) / 255.0
 
-        tensor = torch.from_numpy(image).unsqueeze(0).repeat(3, 1, 1)
+        tensor = torch.from_numpy(image).unsqueeze(0)
+        if self.raw:
+            return tensor, record.label
+        tensor = tensor.repeat(3, 1, 1)
         mean = torch.tensor(IMAGENET_MEAN).view(3, 1, 1)
         std = torch.tensor(IMAGENET_STD).view(3, 1, 1)
         return (tensor - mean) / std, record.label
@@ -332,8 +431,12 @@ def _epoch_pass(model, loader, criterion, optimizer=None, device="cpu") -> tuple
     predictions: list[int] = []
     targets: list[int] = []
 
+    # Raw datasets yield (N,1,H,W) in [0,1]; the channel repeat and normalisation
+    # are done here, on the compute device.
+    raw_inputs = getattr(loader.dataset, "raw", False)
+
     for inputs, labels in loader:
-        inputs = inputs.to(device)
+        inputs = normalise_batch(inputs, device) if raw_inputs else inputs.to(device)
         labels = labels.to(device)
 
         with torch.set_grad_enabled(training):
@@ -372,6 +475,8 @@ def fine_tune(
     weight_decay: float = 0.0,
     head_dropout: float | None = None,
     stage2_schedule: str = "constant",
+    cache_masks: bool = True,
+    mask_cache: MaskCache | None = None,
 ) -> dict[str, Any]:
     """Run the two-stage recipe and return the run record.
 
@@ -399,6 +504,13 @@ def fine_tune(
             [0, 1); None keeps the library default.
         stage2_schedule: 'constant' or 'cosine' (annealed to zero over the
             stage-2 epochs, stepped once per epoch).
+        cache_masks: keep decoded masks in memory across the train, validation,
+            test and clean-diagnostic datasets. Changes speed only, never a
+            number. False disables caching even when `mask_cache` is given.
+        mask_cache: a cache to use instead of a fresh per-call one, so a caller
+            that runs many fine-tunes in one process (cross-validation folds)
+            reads each mask once. Its hit and miss counts are cumulative over
+            everything that used it.
 
     Returns:
         The run record, also written to `out_dir/run.json`. `diagnostics_clean`
@@ -423,9 +535,13 @@ def fine_tune(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    train_dataset = MaskDataset(train_records, augment=True, seed=seed)
-    val_dataset = MaskDataset(val_records)
-    test_dataset = MaskDataset(test_records)
+    cache: MaskCache | None = None
+    if cache_masks:
+        cache = mask_cache if mask_cache is not None else MaskCache()
+
+    train_dataset = MaskDataset(train_records, augment=True, seed=seed, cache=cache, raw=True)
+    val_dataset = MaskDataset(val_records, cache=cache, raw=True)
+    test_dataset = MaskDataset(test_records, cache=cache, raw=True)
 
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
     val_loader = DataLoader(val_dataset, batch_size=batch_size)
@@ -505,7 +621,7 @@ def fine_tune(
     # so it understates how well the model fits the training set. Re-score the
     # selected checkpoint on clean inputs. Test is not touched here.
     clean_train_accuracy = _epoch_pass(
-        model, DataLoader(MaskDataset(train_records), batch_size=batch_size), criterion, None, device
+        model, DataLoader(MaskDataset(train_records, cache=cache, raw=True), batch_size=batch_size), criterion, None, device
     )[1]
     clean_val_accuracy = _epoch_pass(model, val_loader, criterion, None, device)[1]
     gap_points = (clean_train_accuracy - clean_val_accuracy) * 100
@@ -573,6 +689,11 @@ def fine_tune(
             "gap_points": round(gap_points, 2),
         },
         "diagnostics": diagnostics,
+        "pipeline": {
+            "cache_masks": cache is not None,
+            "cache_hits": cache.hits if cache is not None else 0,
+            "cache_misses": cache.misses if cache is not None else 0,
+        },
     }
 
     (out_dir / "run.json").write_text(json.dumps(record, indent=2) + "\n")
@@ -672,6 +793,8 @@ def main(argv: list[str] | None = None) -> int:
         help="run the whole pipeline on synthetic shapes instead of captures, to prove it works before recording",
     )
     args = parser.parse_args(argv)
+    if not 0.0 <= args.purge <= 1.0:
+        parser.error(f"--purge must be between 0 and 1 (0 = off), got {args.purge}")
 
     if args.smoke:
         records = synthetic_records(per_class=30)
