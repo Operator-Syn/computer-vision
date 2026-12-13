@@ -987,3 +987,41 @@ def test_the_crossval_cli_has_a_resume_flag_that_prints_reused_runs(tmp_path, mo
     assert [line for line in out.splitlines() if line.startswith("reused fold")] == [
         f"reused fold {i} seed 0 from {tmp_path / f'fold{i}' / 'seed0'}" for i in range(5)
     ]
+
+
+def test_a_trainer_that_rounds_its_report_to_four_decimals_is_accepted():
+    """The real trainer records accuracy and macro-F1 rounded to 4 decimals.
+
+    Regression: the cross-check against the matrix used a 1e-9 tolerance, so a correct
+    run reported as 0.9294 (matrix gives 0.92944...) was refused on the first real fold.
+    The fakes reported exact floats, so no test could see it.
+    """
+    records = make_records(groups_per_class=10, frames_per_group=3)
+
+    def rounding_fit(train, validation, test, out_dir, seed=0, **recipe):
+        matrix = scripted_matrix(test, 7)  # 7 wrong frames out of the fold: not a round fraction
+        correct = sum(matrix[i][i] for i in range(len(POSES)))
+        return {
+            "test": {
+                "accuracy": round(correct / len(test), 4),
+                "macro_f1": round(reference_macro_f1(matrix), 4),
+                "confusion_matrix": matrix,
+            }
+        }
+
+    result = cross_validate(records, rounding_fit, k=5, seeds=(0,))
+
+    assert len(result.runs) == 5
+
+
+def test_a_discrepancy_larger_than_rounding_is_still_refused():
+    """The tolerance is for 4-decimal rounding, not for a trainer that disagrees with itself."""
+    records = make_records(groups_per_class=10, frames_per_group=3)
+
+    def off_by_a_thousandth(train, validation, test, out_dir, seed=0, **recipe):
+        result = perfect_fit(train, validation, test, out_dir)
+        result["test"]["accuracy"] = 0.999
+        return result
+
+    with pytest.raises(ValueError, match="reported accuracy"):
+        cross_validate(records, off_by_a_thousandth, k=5, seeds=(0,))
