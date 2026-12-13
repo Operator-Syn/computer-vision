@@ -18,6 +18,8 @@ from totbb.dataset import POSES, split  # noqa: E402
 from totbb.train import (  # noqa: E402
     STAGE1_LR,
     STAGE2_LR,
+    MaskCache,
+    MaskDataset,
     _make_optimizer,
     _make_stage2_scheduler,
     _regularisation_diagnostics,
@@ -281,6 +283,44 @@ def test_optimizer_reaches_the_recorded_run(tmp_path):
 def test_optimizer_default_stays_adam(tmp_path):
     """The default must not move, or every earlier run stops reproducing."""
     assert _run(tmp_path)["recipe"]["optimizer"] == "adam"
+
+
+def test_augmentation_strength_reaches_the_dataset(tmp_path):
+    """The ranges must be settable per run, not frozen in the augmentation module.
+
+    Same seed, same frames, so the random draws match and the only difference is the
+    strength. If the setting were ignored the two datasets would agree everywhere.
+    """
+    result = split(synthetic_records(per_class=12, root=tmp_path / "masks"))
+    weak = MaskDataset(
+        result.train, augment=True, seed=0, raw=True, packed=True,
+        aug_rotation_deg=0.0, aug_zoom=0.0, aug_shift=0.0,
+    )
+    strong = MaskDataset(
+        result.train, augment=True, seed=0, raw=True, packed=True,
+        aug_rotation_deg=45.0, aug_zoom=0.5, aug_shift=0.3,
+    )
+
+    pairs = [(weak[i][0], strong[i][0]) for i in range(len(weak))]
+    assert any(not torch.equal(a, b) for a, b in pairs), "the strength setting changed nothing"
+
+
+def test_augmentation_off_is_the_clean_mask(tmp_path):
+    """`augment=False` hands back the stored mask untouched, so ablating it is meaningful."""
+    result = split(synthetic_records(per_class=12, root=tmp_path / "masks"))
+    off = MaskDataset(result.train, augment=False, raw=True, packed=True)
+
+    for index, record in enumerate(result.train):
+        clean = MaskCache._load(str(record.path), off.size)
+        assert torch.equal(off[index][0], torch.from_numpy(clean).unsqueeze(0)), record.path
+
+
+def test_augmentation_settings_are_recorded(tmp_path):
+    """A run says how much augmentation trained it, or the grid row cannot be re-read."""
+    record = _run(tmp_path, aug_rotation_deg=12.0)
+
+    assert record["recipe"]["augment"]["on"] is True
+    assert record["recipe"]["augment"]["rotation_deg"] == 12.0
 
 
 def test_head_dropout_sets_p_and_default_leaves_it():
