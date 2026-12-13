@@ -238,6 +238,33 @@ def test_adamw_is_used_only_when_weight_decay_is_positive(tmp_path, monkeypatch)
     assert record["recipe"]["weight_decay"] == 0.05
 
 
+def test_optimizer_axis_selects_the_torch_class():
+    """The optimiser is an axis of the trial grid, not a fixed choice."""
+    params = [torch.nn.Parameter(torch.zeros(1))]
+
+    assert type(_make_optimizer(params, 1e-3, 0.0, "adam")) is torch.optim.Adam
+    assert type(_make_optimizer(params, 1e-3, 0.0, "adamw")) is torch.optim.AdamW
+    sgd = _make_optimizer(params, 1e-3, 0.0, "sgd")
+    assert type(sgd) is torch.optim.SGD
+    assert sgd.param_groups[0]["momentum"] == 0.9
+    assert type(_make_optimizer(params, 1e-3, 0.0, "rmsprop")) is torch.optim.RMSprop
+    with pytest.raises(ValueError, match="optimizer must be one of"):
+        _make_optimizer(params, 1e-3, 0.0, "lamb")
+
+
+def test_optimizer_reaches_the_recorded_run(tmp_path):
+    """A record says which optimiser trained it, so the grid row is readable later."""
+    record = _run(tmp_path, optimizer="sgd")
+
+    assert record["recipe"]["optimizer"] == "sgd"
+    assert record["recipe"]["stage2"]["lr"] == STAGE2_LR
+
+
+def test_optimizer_default_stays_adam(tmp_path):
+    """The default must not move, or every earlier run stops reproducing."""
+    assert _run(tmp_path)["recipe"]["optimizer"] == "adam"
+
+
 def test_head_dropout_sets_p_and_default_leaves_it():
     """The existing Dropout layer takes the requested p; None leaves the library value."""
     model = build_model(0, pretrained=False)
