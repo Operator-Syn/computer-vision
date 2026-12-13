@@ -1,4 +1,4 @@
-"""Turn the public silhouette corpus into canonical masks and a manifest.
+"""Turn the public silhouette dataset into canonical masks and a manifest.
 
 The project's own camera no longer supplies the dataset. These silhouettes arrive
 pre-segmented as figures on a white background, at 512x512, 1,200 per class, so
@@ -13,7 +13,7 @@ measures memorisation. Each group gets an identifier that the manifest carries i
 its `session` column, so `dataset.split` holds out whole groups without knowing
 anything about where they came from.
 
-Grouping is measured, not assumed: `ingest` reports how many groups the corpus
+Grouping is measured, not assumed: `ingest` reports how many groups the dataset
 actually contains at the chosen threshold, and the report quotes that number.
 """
 
@@ -29,7 +29,7 @@ import numpy as np
 
 from .dataset import POSES
 
-# The figure is dark on a white background in this corpus. Live segmented frames
+# The figure is dark on a white background in this dataset. Live segmented frames
 # are the opposite, which is why polarity is explicit rather than inferred.
 FIGURE_IS_DARK = True
 
@@ -42,7 +42,7 @@ CANONICAL_SIZE = 128
 GROUPING_SIZE = 32
 
 # Two frames more similar than this are treated as one source shape. Measured on
-# this corpus, lowering it to 0.80 still leaves most frames in their own group, so
+# this dataset, lowering it to 0.80 still leaves most frames in their own group, so
 # the set is genuinely varied rather than one silhouette duplicated.
 DEFAULT_GROUP_IOU = 0.85
 
@@ -173,7 +173,7 @@ def ingest(
     manifest_path: str | Path,
     threshold: float = DEFAULT_GROUP_IOU,
 ) -> dict[str, object]:
-    """Canonicalise a public silhouette corpus and write masks plus a manifest.
+    """Canonicalise a public silhouette dataset and write masks plus a manifest.
 
     Args:
         root: directory holding one subdirectory per class, each full of images.
@@ -274,8 +274,8 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
     import json
 
-    parser = argparse.ArgumentParser(description="Canonicalise the public silhouette corpus.")
-    parser.add_argument("--root", default="data/silhouettes", help="corpus root, one directory per class")
+    parser = argparse.ArgumentParser(description="Canonicalise the public silhouette dataset.")
+    parser.add_argument("--root", default="data/silhouettes", help="dataset root, one directory per class")
     parser.add_argument("--out", default="captures/public", help="where canonical masks are written")
     parser.add_argument("--manifest", default="captures/manifest.csv", help="manifest to write")
     parser.add_argument("--threshold", type=float, default=DEFAULT_GROUP_IOU, help="duplicate grouping IoU")
