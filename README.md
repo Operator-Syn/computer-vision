@@ -5,7 +5,7 @@ sitting, bending and lying. Four hand-crafted shape descriptors are compared
 against a fine-tuned CNN on the same held-out frames.
 
 CSC173 Deep Computer Vision, MSU-IIT. The proposal is in
-[`docs/course/proposal.md`](docs/course/proposal.md).
+[`docs/course/01-proposal.md`](docs/course/01-proposal.md).
 
 The data is a public corpus, not our own recordings. The project first planned
 to film one participant, then dropped that plan. The live camera pipeline is
@@ -142,8 +142,8 @@ uv run python -m totbb.probe --frames 90
 `live` shows the camera next to the extracted silhouette. Press `c` to
 recalibrate the background with nobody in frame, and `q` to quit. `clip` and
 `extract` record raw takes and derive masks from them. They are not used for the
-experiment. [`docs/camera/recording-plan.md`](docs/camera/recording-plan.md) and
-[`docs/camera/pose-guide.md`](docs/camera/pose-guide.md) describe them and are kept as
+experiment. [`docs/camera/02-recording-plan.md`](docs/camera/02-recording-plan.md) and
+[`docs/camera/01-pose-guide.md`](docs/camera/01-pose-guide.md) describe them and are kept as
 reference.
 
 ## Layout
@@ -166,17 +166,17 @@ src/totbb/
 
 docs/
 ├── course/            what is submitted to the course
-│   ├── proposal.md    CSC173 project proposal
-│   └── progress.md    CSC173 progress report, with the measured results
+│   ├── 01-proposal.md    CSC173 project proposal
+│   └── 02-progress.md    CSC173 progress report, with the measured results
 ├── method/            how the experiment is built and run
-│   ├── method-overview.md   how the steps relate, with a diagram
-│   ├── data-acquisition.md  where the data came from and what was rejected
-│   ├── data-cleaning.md     how the corpus becomes masks, and its known leak
-│   ├── pipeline.md          end to end commands, environments and flags
-│   └── training-process.md  how a run works, and where each choice came from
+│   ├── 01-method-overview.md   how the steps relate, with a diagram
+│   ├── 02-data-acquisition.md  where the data came from and what was rejected
+│   ├── 03-data-cleaning.md     how the corpus becomes masks, and its known leak
+│   ├── 04-pipeline.md          end to end commands, environments and flags
+│   └── 05-training-process.md  how a run works, and where each choice came from
 └── camera/            the live camera pipeline, which is not the data source
-    ├── pose-guide.md
-    └── recording-plan.md
+    ├── 01-pose-guide.md
+    └── 02-recording-plan.md
 ```
 
 Before a training run, `python -m totbb.audit` reports what the split can
