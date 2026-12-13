@@ -418,8 +418,33 @@ that inspected a run from before the optimiser axis existed, and a search for a 
 this repository's guard is a single call site at line 849. The third made me confirm the guard, which
 is the only reason the third was worth having.
 
-**What is running, and what is not yet known.** Three grids on the same five folds: the recipe's own
-axes, the current optimiser set, and four augmentation doses including off. At the time of writing
-the first had seven of eight recipes finished and none analysed, and the other two were queued behind
-it. No result in this phase is a finding yet, and the earlier eight-recipe table stands as the only
-compared result this project has.
+**What the first grid showed.** All eight recipes finished at exit 0, and the anchor reproduced
+the standing baseline exactly (0.9173), which is the check that the plumbing changed nothing. Paired
+by fold, one difference is distinguishable and the rest are not:
+
+| Recipe against the anchor | Difference | 95% interval | Folds better | Verdict |
+| --- | --- | --- | --- | --- |
+| Adam at 1e-4 | +0.68 points | +0.35 to +1.02 | 5/5 | distinguishable |
+| Unfreeze 8 blocks | +0.84 points | -0.03 to +1.70 | 5/5 | not distinguishable |
+| RMSprop 3e-4 | +0.60 points | -0.95 to +2.16 | 4/5 | not distinguishable |
+| Unfreeze 13 blocks | +0.54 points | -0.08 to +1.15 | 4/5 | not distinguishable |
+| RMSprop 1e-4 | -0.11 points | -0.84 to +0.62 | 3/5 | not distinguishable |
+| SGD 1e-3 | -1.08 points | -1.92 to -0.25 | 0/5 | distinguishable, worse |
+| SGD 5e-4 | -2.44 points | -3.41 to -1.47 | 0/5 | distinguishable, worse |
+
+So the three axes were not dead weight, and they were not settled either. One learning rate mattered:
+stage 2 at 1e-4 beats the inherited 7e-5 by about two thirds of a point on every fold. The depth and
+the optimiser were reasonable choices that nobody had verified, and SGD at either rate is clearly
+worse here, which is worth knowing rather than assuming.
+
+**Three caveats that travel with that table.** The comparison was made on the test folds, so the
++0.68 was selected on the same frames it is quoted from and is biased upward; confirmation on seeds
+never used for selection is queued. The folds share most of their training data, so the intervals are
+optimistic. And seven recipes were compared against one anchor, so at 95% roughly one looking good by
+chance is expected — Adam at 1e-4 is the least likely of the seven to be that one, at five folds out
+of five and an interval well clear of zero, but the confirmation run is what settles it.
+
+**Still running.** The optimiser-set grid and the augmentation-dose grid were queued behind this one
+and had not finished when this was written. The dose grid includes an off row, which is the first
+measurement of what augmentation is worth on this data rather than an assumption imported with the
+recipe.
