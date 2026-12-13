@@ -298,12 +298,24 @@ def test_augmentation_strength_reaches_the_dataset(tmp_path):
     """
     result = split(synthetic_records(per_class=12, root=tmp_path / "masks"))
     weak = MaskDataset(
-        result.train, augment=True, seed=0, raw=True, packed=True,
-        aug_rotation_deg=0.0, aug_zoom=0.0, aug_shift=0.0,
+        result.train,
+        augment=True,
+        seed=0,
+        raw=True,
+        packed=True,
+        aug_rotation_deg=0.0,
+        aug_zoom=0.0,
+        aug_shift=0.0,
     )
     strong = MaskDataset(
-        result.train, augment=True, seed=0, raw=True, packed=True,
-        aug_rotation_deg=45.0, aug_zoom=0.5, aug_shift=0.3,
+        result.train,
+        augment=True,
+        seed=0,
+        raw=True,
+        packed=True,
+        aug_rotation_deg=45.0,
+        aug_zoom=0.5,
+        aug_shift=0.3,
     )
 
     pairs = [(weak[i][0], strong[i][0]) for i in range(len(weak))]
