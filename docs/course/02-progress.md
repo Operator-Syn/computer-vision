@@ -7,11 +7,11 @@
 
 | Milestone | Status | Notes |
 |-----------|--------|-------|
-| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit and mask-safe augmentation; 86 passing tests |
+| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit, mask-safe augmentation, near-twin purge, group 5-fold, resumable sweeps and a cached input pipeline; 249 passing tests |
 | Dataset Preparation | Complete | 4,800 public frames ingested, grouped and split |
-| Initial Training | Not started | Data and tooling are ready |
-| Baseline Evaluation | Not started | Depends on the same test frames |
-| Model Fine-tuning | Not started | After the first complete run |
+| Initial Training | Complete | Four GPU seeds and one CPU run on the single split: 0.909 mean, sd 0.011 |
+| Baseline Evaluation | Not started | The four hand-crafted descriptors have no numbers yet; the comparison the project is named for is still to do |
+| Model Fine-tuning | In progress | Eight recipes compared on five folds; a confirmation on fresh seeds is running |
 
 ## 1. Dataset progress
 
@@ -61,7 +61,9 @@ experiment.
 
 The full method — data path, split arithmetic, both stages, augmentation, and which
 choice came from which source — is in [`05-training-process.md`](../method/05-training-process.md).
-This section reports what those runs produced.
+This section reports what those runs produced. How the work got here, including what
+failed, what was retracted and what was measured and found wrong, is in
+[`06-experiment-log.md`](../method/06-experiment-log.md).
 
 **Recipe, ported and justified.** Stage 1 trains only a new head with the backbone
 frozen (1e-3, 5 epochs); stage 2 unfreezes the last 4 of 13 feature blocks (7e-5, 10
@@ -131,6 +133,10 @@ first frame. `totbb.purge` removes them (see `docs/method/03-data-cleaning.md`),
 - **The near-twin leak was not inflating the score.** The same baseline without the purge scores 0.9185 over all 4,800 frames, 0.12 points above the purged 0.9173. The two numbers are scored on different frames, so this is a consistency check and not a controlled comparison.
 - **Limits.** The paired intervals treat the five folds as independent, but their training sets overlap, so they are optimistic. Six recipes were compared against one baseline, which raises the chance that one looks better by luck. The recipes were compared on the test folds, so the test number of whichever recipe is chosen is biased upward: the headline stays the baseline's 0.917, and a chosen recipe needs fresh seeds before it is quoted.
 
+**Throughput.** An epoch of 3,059 frames took 3.01 s, of which 2.09 s was the CPU preparing samples and 0.72 s was GPU work, run one after the other with the GPU near 10% utilisation. Caching decoded masks and normalising on the GPU brought a warm epoch from 2.48 s to 1.32 s (1.9 times) and GPU utilisation to 68%, with output bit-identical to the old pipeline (checked against the previous trainer, on CUDA, and on a real GPU fold). A background prefetch thread is also in and is exact on the CPU and on a real GPU fold; its real GPU speed-up is not measured yet. Detail and the estimate that was wrong are in the experiment log, section F.
+
+**Confirmation on fresh seeds: running.** `scripts/cv_confirm.sh` runs the baseline, 20 epochs and the combined recipe on seeds 1 and 2, which the selection sweep never used, on the same folds and purge. No result is recorded here yet. Until it finishes, the headline stays the baseline's 0.917 and no recipe is called better.
+
 The reported metrics for this task are accuracy, macro-F1 and per-class recall, with a confusion matrix. Mean average precision does not apply: the model performs single-label classification on one silhouette, not object detection.
 
 ## 3. Pipeline and environment measurements
@@ -162,11 +168,11 @@ Reproducing the state:
 git clone https://github.com/Operator-Syn/computer-vision && cd computer-vision
 uv sync                    # runtime: camera, segmentation, normalisation
 uv sync --group train      # training
-uv run pytest              # 86 tests
+uv run pytest              # 249 tests
 uv run python -m totbb.probe --frames 90
 ```
 
-PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 128×128 masks through MobileNetV3-Small, where the CUDA build adds several gigabytes of NVIDIA libraries and changes no result.
+PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 128×128 masks through MobileNetV3-Small, where the CUDA build adds several gigabytes of NVIDIA libraries and changes no result. It changes the time, though: the same run took 538 s on the CPU and about 100 s on the GPU. No CUDA build of torch 2.15 exists (the CUDA 12.6 index stops at 2.14.1), so the GPU runs use a separate `.venv-gpu` with torch 2.14.1; see `docs/method/04-pipeline.md`.
 
 
 ## 4. Challenges encountered and solutions
@@ -184,6 +190,20 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 | Held-out axis is a group, not a person | Open | The corpus has no subject or session metadata. Group-disjoint splitting removes near-duplicate leakage, but generalisation to an unseen body is untested and is stated as a limitation rather than claimed |
 | Self-recording plan abandoned | Resolved | The author cannot film himself, so the plan to record one participant across two sittings was dropped and the public silhouette corpus replaced it. The camera pipeline is kept as a reference |
 | Near-duplicate frames would leak across a split | Resolved | Frames are grouped at IoU 0.85 and whole groups are held out |
+| Held-out distance measured the camera, not the classifier | Superseded | Normalisation removes scale, so the same pose at two distances comes out nearly identical (IoU above 0.95). A held-out session replaced it, then the public corpus |
+| Validation and test frames sat one frame (67 ms) from training frames | Resolved | Striding through a take put near-identical frames across the split. Held-out frames are now contiguous blocks with a 10-frame gap |
+| A run that looked like learning was memorisation | Resolved | On 48 frames training reached 1.000 by epoch 2 while validation stayed at 0.250; now a named warning in the run record |
+| The first public dataset tried was unusable | Resolved | Ceiling camera, cluttered office, small person, one sequence mixing two postures; replaced by the silhouette corpus |
+| First similarity analysis read the silhouettes inverted | Resolved | The figure is dark on white; caught by looking at the images, then redone |
+| The first headline number was the luckiest seed | Resolved | 0.924 was reported as the result; four seeds give 0.909, sd 0.011 |
+| The "chance" interval was centred on 50% | Resolved | 0.455 to 0.547 is the interval at 50% accuracy; around the 0.273 baseline it is 0.234 to 0.316 |
+| "No group spans two classes" was quoted as a label check | Resolved | Grouping runs inside each class, so it cannot fail; the real check finds 1, 4 and 128 cross-class pairs above 0.95, 0.90 and 0.85 IoU |
+| The fold check certified folds the purge then changed | Resolved | It printed 960 frames and 0.0 class skew while 788 to 855 were scored with up to 4.8 points of skew; verification now runs after the purge |
+| A cross-check rejected correct runs | Resolved | It compared accuracy at 1e-9 but the trainer rounds to 4 decimals; found on the first real fold, fixed with a test |
+| The GPU was idle most of each epoch | Mitigated | 70% of an epoch was CPU data preparation; a mask cache, device-side normalisation and a prefetch thread, all bit-identical |
+| A running sweep script was edited by a bulk rename | Resolved | Restored in place with no damage; an in-use check now runs before bulk edits and long jobs run from a frozen checkout |
+| Recipes were compared on the test folds | Open | The winner's test number is biased upward; a confirmation on fresh seeds is running |
+| The four hand-crafted descriptors have no numbers | Open | Only the network is scored, so the comparison the project is named for is not done |
 | Dataset provenance is thin | Open | The IEEE record is the citable source; the Kaggle copy credits a stock photo in its acknowledgement. Stated in the proposal |
 
 ## 5. Next steps
@@ -191,10 +211,13 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 - [x] Ingest the public corpus: 4,800 frames, 3,455 groups
 - [x] Build the group-disjoint split
 - [x] Add the split audit: independent groups, chance baseline, noise floor
-- [x] Add the two-stage trainer, exercised end to end on synthetic shapes
-- [ ] Run `python -m totbb.audit` on the real manifest and record its output here
-- [ ] Train MobileNetV3-Small and score the test set once
+- [x] Add the two-stage trainer
+- [x] Run `python -m totbb.audit` on the real manifest (baseline 0.273; 447 test frames resolve 6.6 points)
+- [x] Train MobileNetV3-Small and score the test set once (four seeds, mean 0.909)
+- [x] Remove near-twin leakage and compare recipes on five group folds
+- [ ] Finish the confirmation of the best recipe on seeds 1 and 2 (running)
+- [ ] Measure the prefetch thread on the GPU and decide whether worker processes are worth building
+- [ ] Evaluate the four hand-crafted descriptors on the identical test frames and folds
 - [ ] Run the adaptation sweep and plot accuracy against N (values of N not yet fixed)
-- [ ] Evaluate the four hand-crafted descriptors on the identical test frames
 - [ ] Write the training curves and the confusion matrix to `docs/images/` and link them above
 - [ ] Write the report
