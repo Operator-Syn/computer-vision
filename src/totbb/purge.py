@@ -213,7 +213,9 @@ def purge_split(split: Split, threshold: float = 0.85, drop: str = "heldout") ->
     for name, records in sets.items():
         for record, area in zip(records, signatures[name].sum(axis=1)):
             if area == 0:
-                raise ValueError(f"mask {record.path} ({name}) is empty at the 32x32 grouping size; it cannot be compared")
+                raise ValueError(
+                    f"mask {record.path} ({name}) is empty at the 32x32 grouping size; it cannot be compared"
+                )
     heldout_names = HELDOUT_SETS
 
     if drop == "heldout":
@@ -320,8 +322,10 @@ def _format_table(rows: list[tuple[str, Split, PurgeReport]], original: Split) -
                 f"{report.before[name] - report.after[name]:8d}  {per_class}"
             )
     lines.append("")
-    lines.append(f"{'unpurged':10s} test frames {len(original.test):5d}  smallest distinguishable gap "
-                 f"{minimum_detectable_difference(len(original.test)):.3f}")
+    lines.append(
+        f"{'unpurged':10s} test frames {len(original.test):5d}  smallest distinguishable gap "
+        f"{minimum_detectable_difference(len(original.test)):.3f}"
+    )
     for label, result, _ in rows:
         lines.append(
             f"{label:10s} test frames {len(result.test):5d}  smallest distinguishable gap "
@@ -334,7 +338,9 @@ def main(argv: list[str] | None = None) -> int:
     """Run both purge modes on a manifest and print what each would remove."""
     parser = argparse.ArgumentParser(description="Show what near-twin purging removes from the split.")
     parser.add_argument("--manifest", default="captures/manifest.csv", help="manifest written by ingestion")
-    parser.add_argument("--threshold", type=float, default=0.85, help="signature IoU at or above which a frame is a twin")
+    parser.add_argument(
+        "--threshold", type=float, default=0.85, help="signature IoU at or above which a frame is a twin"
+    )
     args = parser.parse_args(argv)
 
     original = split_groups(read_manifest(Path(args.manifest)))
