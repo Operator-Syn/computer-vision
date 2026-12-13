@@ -6,11 +6,17 @@
 # the five folds already give five draws, and the table reports their spread.
 #
 # Run from anywhere; it changes into the repository root. It uses the GPU
-# environment (.venv-gpu, see docs/pipeline.md), takes roughly 7 minutes per
+# environment (.venv-gpu, see docs/method/04-pipeline.md), takes roughly 7 minutes per
 # configuration, and writes one directory per configuration under runs/ plus
 # runs/cv-summary.txt. Start it in the background:
 #
 #     nohup scripts/cv_sweep.sh > runs/cv-sweep.log 2>&1 &
+#
+# A killed sweep is resumed by running it again. Every configuration is called
+# with --resume, which reuses a finished (fold, seed) run only when its fingerprint
+# (recipe, seed, purge, fold and the exact frames in every set) matches, so a
+# completed configuration costs seconds and a changed recipe is refused, not
+# spliced in. There is deliberately no separate skip based on cv.json.
 #
 # Read the summary against the noise floor it prints, not against the best row.
 
@@ -23,7 +29,7 @@ run() {
     echo "=== $name: $*"
     PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.crossval \
         --manifest captures/manifest.csv --k 5 --seeds 0 --device cuda \
-        --out "runs/cv-$name" "$@" > "runs/cv-$name.log" 2>&1
+        --out "runs/cv-$name" --resume "$@" >> "runs/cv-$name.log" 2>&1
     echo "    exit $?"
 }
 
