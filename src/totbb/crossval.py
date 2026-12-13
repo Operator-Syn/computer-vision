@@ -380,6 +380,12 @@ def _effective_recipe(fit: Callable[..., Any], recipe: dict[str, Any]) -> dict[s
 
 FINGERPRINT_FILE = "fingerprint.json"
 
+# The trainer records accuracy and macro-F1 rounded to 4 decimals, so a correct report can sit
+# up to 5e-5 from the value recomputed from the confusion matrix. 1e-4 admits that rounding and
+# nothing a trainer could get wrong by accident: a real disagreement is a frame or more, which
+# is at least 1/960 on a fold.
+REPORT_ROUNDING = 1e-4
+
 
 def _digest(value: Any) -> str:
     """Return the SHA-256 of `value` as canonical JSON (sorted keys, no spaces)."""
@@ -568,7 +574,7 @@ def cross_validate(
     tight bound.
 
     Every run's accuracy and macro-F1 are recomputed from its confusion matrix and
-    those values are used; a trainer whose own report differs by more than 1e-9
+    those values are used; a trainer whose own report differs by more than REPORT_ROUNDING
     is refused.
 
     Args:
@@ -690,7 +696,7 @@ def cross_validate(
             f1_value = macro_f1(matrix)
             for label, key, recomputed in (("accuracy", "accuracy", accuracy_value), ("macro-F1", "macro_f1", f1_value)):
                 reported = result.get(key)
-                if reported is not None and abs(reported - recomputed) > 1e-9:
+                if reported is not None and abs(reported - recomputed) > REPORT_ROUNDING:
                     raise ValueError(
                         f"fold {fold.index} seed {seed}: reported {label} {reported!r} but the confusion matrix "
                         f"gives {recomputed!r}"
