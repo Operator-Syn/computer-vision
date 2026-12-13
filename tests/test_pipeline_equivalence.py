@@ -218,11 +218,18 @@ def _split_records(root):
 
 
 def _canonical(record):
+    """Drop what is allowed to differ between runs; keep every number that must not.
+
+    ``optimizer`` is dropped because it was added to the record after the baseline
+    commit, and the baseline copy of the code cannot emit it. The comparison is about
+    the metrics and the weights, not about the schema growing by one honest key.
+    """
     record = json.loads(json.dumps(record))
     record.pop("pipeline", None)
     for epoch in record["history"]:
         epoch.pop("seconds", None)
     record["recipe"].pop("torch", None)
+    record["recipe"].pop("optimizer", None)
     return json.dumps(record, sort_keys=True)
 
 
