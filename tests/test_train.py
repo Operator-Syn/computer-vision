@@ -322,3 +322,15 @@ def test_regularisation_diagnostics_fire_on_their_own_thresholds():
     assert len(still) == 1 and "still improving" in still[0]
     assert len(_regularisation_diagnostics(9.0, falling)) == 2
     assert _regularisation_diagnostics(0.0, [0.5]) == [], "one epoch has no trend"
+
+
+@pytest.mark.parametrize("value", ["-0.5", "-0.0001", "1.5", "2"])
+def test_a_purge_outside_zero_to_one_is_refused_before_any_work(value, tmp_path):
+    """F13: a negative --purge used to read as 'off' and silently disable purging."""
+    from totbb.train import main
+
+    with pytest.raises(SystemExit) as raised:
+        main(["--smoke", f"--purge={value}", "--out", str(tmp_path / "run")])
+
+    assert raised.value.code == 2
+    assert not (tmp_path / "run").exists()
