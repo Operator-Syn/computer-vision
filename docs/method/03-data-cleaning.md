@@ -1,7 +1,7 @@
 # Data cleaning
 
 This step turns the raw silhouette images (Joint Photographic Experts Group, JPEG) into 128x128 binary masks, groups near-duplicate frames, and writes a manifest.
-In: `data/silhouettes/<class>/*.jpg` (see [data-acquisition.md](data-acquisition.md)).
+In: `data/silhouettes/<class>/*.jpg` (see [data-acquisition.md](02-data-acquisition.md)).
 Out: `captures/public/<class>/NNNNN.png` and `captures/manifest.csv` (comma-separated values, CSV), 4,800 rows.
 
 All of it is `src/totbb/public.py`:
