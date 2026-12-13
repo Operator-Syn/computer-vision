@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Group 5-fold sweep of regularisation settings on the public silhouette corpus.
+# Group 5-fold sweep of regularisation settings on the public silhouette dataset.
 #
 # Every configuration runs on the same five folds, so differences between rows are
 # differences between recipes and not between splits. One seed per configuration:
@@ -7,8 +7,9 @@
 #
 # Run from anywhere; it changes into the repository root. It uses the GPU
 # environment (.venv-gpu, see docs/method/04-pipeline.md), takes roughly 7 minutes per
-# configuration, and writes one directory per configuration under runs/ plus
-# runs/cv-summary.txt. Start it in the background:
+# configuration (about 3 with the cached input pipeline), and writes one directory per
+# configuration under runs/ plus runs/cv-summary.txt. JOBS=2 runs two configurations at
+# once; see the settings below. Start it in the background:
 #
 #     nohup scripts/cv_sweep.sh > runs/cv-sweep.log 2>&1 &
 #
@@ -23,37 +24,62 @@
 set -u
 cd "$(dirname "$0")/.."
 
+# Settings, all optional. JOBS is how many configurations run at once. Two at once finishes
+# sooner than one after the other and gives identical results (checked run for run), and two
+# is also the memory ceiling: a run holds about 1.8 GB and the desktop leaves roughly 4 GB
+# free. MIN_FREE_MB stops a launch when free memory is lower.
+# RUNS and CV_EXTRA exist so the scheduling can be tested on a scratch directory with a tiny
+# recipe (for example CV_EXTRA="--stage1-epochs 1 --stage2-epochs 1"); leave them unset.
+JOBS=${JOBS:-1}
+RUNS=${RUNS:-runs}
+CV_EXTRA=${CV_EXTRA:-}
+MIN_FREE_MB=${MIN_FREE_MB:-2500}
+mkdir -p "$RUNS"
+
+free_mb() { awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo; }
+
+# Start a configuration in the background, once a slot and enough memory are free.
+launch() {
+    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ] || { [ "$(jobs -rp | wc -l)" -gt 0 ] && [ "$(free_mb)" -lt "$MIN_FREE_MB" ]; }; do
+        wait -n
+    done
+    run "$@" &
+}
+
 run() {
     local name=$1
     shift
     echo "=== $name: $*"
     PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.crossval \
         --manifest captures/manifest.csv --k 5 --seeds 0 --device cuda \
-        --out "runs/cv-$name" --resume "$@" >> "runs/cv-$name.log" 2>&1
-    echo "    exit $?"
+        --out "$RUNS/cv-$name" --resume $CV_EXTRA "$@" >> "$RUNS/cv-$name.log" 2>&1
+    echo "    exit $? ($name)"
 }
 
 # The leak, measured: the same recipe with and without the near-twin purge.
-run baseline-nopurge
-run baseline --purge 0.85
+launch baseline-nopurge
+launch baseline --purge 0.85
 
 # One change at a time, all purged, all against `baseline`.
-run epochs20 --purge 0.85 --stage2-epochs 20
-run smoothing0.1 --purge 0.85 --label-smoothing 0.1
-run decay0.01 --purge 0.85 --weight-decay 0.01
-run dropout0.5 --purge 0.85 --head-dropout 0.5
-run cosine20 --purge 0.85 --stage2-epochs 20 --stage2-schedule cosine
+launch epochs20 --purge 0.85 --stage2-epochs 20
+launch smoothing0.1 --purge 0.85 --label-smoothing 0.1
+launch decay0.01 --purge 0.85 --weight-decay 0.01
+launch dropout0.5 --purge 0.85 --head-dropout 0.5
+launch cosine20 --purge 0.85 --stage2-epochs 20 --stage2-schedule cosine
 
 # Everything that helped on its own, together.
-run combined --purge 0.85 --stage2-epochs 20 --stage2-schedule cosine \
+launch combined --purge 0.85 --stage2-epochs 20 --stage2-schedule cosine \
     --label-smoothing 0.1 --weight-decay 0.01
 
-PYTHONPATH=src .venv-gpu/bin/python - <<'PY' | tee runs/cv-summary.txt
+wait  # every launched configuration, before the summary reads their results
+
+PYTHONPATH=src RUNS="$RUNS" .venv-gpu/bin/python - <<'PY' | tee "$RUNS/cv-summary.txt"
 import json
+import os
 from pathlib import Path
 
 rows = []
-for path in sorted(Path("runs").glob("cv-*/cv.json")):
+for path in sorted(Path(os.environ["RUNS"]).glob("cv-*/cv.json")):
     record = json.loads(path.read_text())
     per_fold = {}
     for run in record["runs"]:
