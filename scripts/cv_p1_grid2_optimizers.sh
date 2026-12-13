@@ -59,7 +59,14 @@ wait
 PYTHONPATH=src RUNS="$RUNS" .venv-gpu/bin/python - <<'PY' | tee "$RUNS/cv-grid2-summary.txt"
 import json
 import os
+import math
 from pathlib import Path
+
+
+def _floor(data):
+    """Minimum detectable difference from the frames actually scored."""
+    n = data.get("frames_tested")
+    return 1.96 * math.sqrt(2 * 0.25 / n) if n else None
 
 rows = []
 for path in sorted(Path(os.environ["RUNS"]).glob("cv-g2-*/cv.json")):
@@ -75,11 +82,11 @@ for path in sorted(Path(os.environ["RUNS"]).glob("cv-g2-*/cv.json")):
         min(accs),
         max(accs),
         data.get("pooled_accuracy"),
-        data.get("minimum_detectable_difference"),
+        _floor(data),
     ))
 print(f"{'config':<20}{'optim':>10}{'lr':>8}{'mean acc':>10}{'min':>8}{'max':>8}{'pooled':>8}")
 for name, opt, lr, mean, lo, hi, pooled, _ in sorted(rows, key=lambda r: -(r[3] or 0)):
-    print(f"{name:<20}{str(opt):>10}{lr if lr is None else f'{lr:g}':>8}{mean:>10.4f}{lo:>8.4f}{hi:>8.4f}"
+    print(f"{name:<20}{str(opt):>10}{('-' if lr is None else f'{lr:g}'):>8}{mean:>10.4f}{lo:>8.4f}{hi:>8.4f}"
           f"{(pooled if pooled is not None else float('nan')):>8.4f}")
 if rows:
     floor = rows[0][7]
