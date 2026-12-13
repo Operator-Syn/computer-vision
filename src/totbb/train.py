@@ -58,6 +58,7 @@ from torch.utils.data import DataLoader, Dataset
 from .audit import audit_split, format_audit
 from .augment import MAX_ROTATION_DEG, MAX_SHIFT, MAX_ZOOM, MORPH_CHANCE, augment_mask
 from .dataset import POSES, Record, read_manifest, split, split_groups
+from .layout import LayoutError, require_experiment_folder
 
 # Input side length. Masks are stored at 128; the pretrained backbone was trained
 # on 224, so the mask is upsampled rather than the network being starved of
@@ -735,6 +736,7 @@ def fine_tune(
     if not 0.0 <= aug_shift <= 0.5:
         raise ValueError(f"aug_shift must be in [0, 0.5], got {aug_shift}")
 
+    require_experiment_folder(out_dir)
     seed_everything(seed)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1026,6 +1028,10 @@ def main(argv: list[str] | None = None) -> int:
         help="run the whole pipeline on synthetic shapes instead of captures, to prove it works before recording",
     )
     args = parser.parse_args(argv)
+    try:
+        require_experiment_folder(args.out)
+    except LayoutError as exc:
+        parser.error(str(exc))
     if not 0.0 <= args.purge <= 1.0:
         parser.error(f"--purge must be between 0 and 1 (0 = off), got {args.purge}")
     if args.prefetch < 0:
