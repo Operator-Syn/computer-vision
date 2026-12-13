@@ -19,6 +19,7 @@ import tarfile
 import threading
 import time
 import traceback
+from collections.abc import Generator
 from pathlib import Path
 
 import numpy as np
@@ -101,7 +102,7 @@ def test_augmented_shuffled_loader_is_bit_identical_with_prefetch_over_two_epoch
     threaded, threaded_rng = _epochs(lambda ld: prefetch(ld, depth=2), loader, dataset)
 
     assert len(plain) == len(threaded) == 2 * 4  # 20 frames, batch 6: four batches an epoch
-    for (a_in, a_lab), (b_in, b_lab) in zip(plain, threaded):
+    for (a_in, a_lab), (b_in, b_lab) in zip(plain, threaded, strict=True):
         assert torch.equal(a_in, b_in)
         assert torch.equal(a_lab, b_lab)
     # The global generator must end in the same state, so later draws also match.
@@ -114,6 +115,7 @@ def test_dataloader_creation_draws_the_base_seed_in_the_calling_thread(tmp_path)
     loader = DataLoader(dataset, batch_size=4, shuffle=True)
     torch.manual_seed(0)
     gen = prefetch(loader, depth=2)
+    assert isinstance(gen, Generator)  # depth > 0 returns the generator, not the source
     before = torch.get_rng_state()
     next(gen)  # the source iterator is created here, on this thread
     gen.close()
@@ -274,6 +276,7 @@ def test_source_exception_on_first_item_is_raised_not_swallowed():
 def test_explicit_close_joins_the_producer_within_two_seconds():
     before = set(threading.enumerate())
     gen = prefetch(itertools.count(), depth=2)  # infinite source: the producer fills and blocks
+    assert isinstance(gen, Generator)  # depth > 0 returns the generator, not the source
     assert next(gen) == 0
     assert next(gen) == 1
     started = time.perf_counter()
@@ -323,6 +326,7 @@ def test_source_iterator_is_created_on_the_consuming_thread():
 def test_early_stop_on_a_full_queue_does_not_deadlock():
     before = set(threading.enumerate())
     gen = prefetch(itertools.count(), depth=1)
+    assert isinstance(gen, Generator)  # depth > 0 returns the generator, not the source
     next(gen)
     time.sleep(0.2)  # let the producer fill the queue and block on put
     gen.close()
