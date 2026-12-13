@@ -290,3 +290,65 @@ def test_fine_tune_matches_pre_change_train_py(tmp_path):
     print("sha256 baseline", hashlib.sha256(a.encode()).hexdigest())
     print("sha256 new     ", hashlib.sha256(b.encode()).hexdigest())
     assert a == b
+
+
+# --- packed items: uint8 on the wire, float conversion on the device ---------------
+
+
+def test_packed_path_is_bit_identical_to_legacy_over_a_full_epoch(tmp_path):
+    """uint8 items plus the lookup-table conversion equal the old float32 path exactly.
+
+    `_records` writes non-binary grey values, so the uint8 -> float32 -> uint8 round trip
+    that the old code ran per sample is exercised here, not skipped.
+    """
+    records = _records(tmp_path)
+    for augment in (False, True):
+        rng = np.random.default_rng(7)
+        packed = MaskDataset(records, augment=augment, seed=7, raw=True, packed=True, cache=MaskCache())
+        for i in list(range(len(records))) + [5, 0, 17, 5]:
+            expected, expected_label = _legacy_item(records[i], 224, augment, rng)
+            item, label = packed[i]
+            assert item.dtype == torch.uint8 and tuple(item.shape) == (1, 224, 224)
+            assert torch.equal(normalise_batch(item.unsqueeze(0), "cpu")[0], expected)
+            assert label == expected_label
+
+
+def test_the_float_round_trip_is_the_identity_for_every_grey_level():
+    """The premise that lets the packed path skip the old float32 round trip.
+
+    The old code turned a mask into float32 / 255, then back with * 255 and a uint8 cast,
+    before every augmentation. If that is the identity for all 256 grey levels, skipping it
+    changes nothing. It was assumed to lose a level for some values; checked exhaustively
+    here, it does not. If a numpy or float change ever breaks this, this test fails and the
+    packed path stops being exact.
+    """
+    levels = np.arange(256, dtype=np.uint8)
+    round_trip = ((levels.astype(np.float32) / 255.0) * 255.0).astype(np.uint8)
+    assert np.array_equal(round_trip, levels)
+
+
+def test_unit_lookup_table_equals_numpy_float32_division():
+    """Dividing on the device by a scalar can multiply by a reciprocal; the table cannot."""
+    values = torch.arange(256, dtype=torch.uint8).reshape(1, 1, 16, 16)
+    got = normalise_batch(values, "cpu")[0, 0]  # channel 0 of the normalised batch
+    unit = (np.arange(256, dtype=np.float32) / 255.0).reshape(16, 16)
+    mean = torch.tensor(IMAGENET_MEAN).view(3, 1, 1)[0]
+    std = torch.tensor(IMAGENET_STD).view(3, 1, 1)[0]
+    assert torch.equal(got, (torch.from_numpy(unit) - mean) / std)
+
+
+def test_packed_batches_are_a_quarter_the_size(tmp_path):
+    records = _records(tmp_path)
+    packed = MaskDataset(records, raw=True, packed=True, cache=MaskCache())[0][0]
+    unpacked = MaskDataset(records, raw=True, cache=MaskCache())[0][0]
+    assert packed.nbytes * 4 == unpacked.nbytes
+
+
+def test_packed_without_raw_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="packed"):
+        MaskDataset(_records(tmp_path), raw=False, packed=True)
+
+
+def test_fine_tune_with_packed_input_equals_the_previous_trainer(tmp_path):
+    """`fine_tune` now ships uint8; its history, metrics and selection must not move."""
+    test_fine_tune_matches_pre_change_train_py(tmp_path)
