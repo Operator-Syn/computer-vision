@@ -240,7 +240,7 @@ def test_fine_tune_cache_on_equals_cache_off(tmp_path):
     assert _canonical(on) == _canonical(off)
     assert on["pipeline"]["cache_masks"] is True
     assert on["pipeline"]["cache_hits"] > 0 and on["pipeline"]["cache_misses"] > 0
-    assert off["pipeline"] == {"cache_masks": False, "cache_hits": 0, "cache_misses": 0}
+    assert off["pipeline"] == {"cache_masks": False, "cache_hits": 0, "cache_misses": 0, "prefetch": 2}
 
 
 def test_fine_tune_uses_a_given_mask_cache(tmp_path):
