@@ -173,7 +173,7 @@ docs/
 │   ├── 02-data-acquisition.md  where the data came from and what was rejected
 │   ├── 03-data-cleaning.md     how the dataset becomes masks, and its known leak
 │   ├── 04-pipeline.md          end to end commands, environments and flags
-│   ├── 05-training-process.md  how a run works, and where each choice came from
+│   ├── 05-training-process.md  how a run works, and why each choice was made
 │   ├── 06-experiment-log.md    what was tried, what failed and what was retracted
 │   └── 07-throughput.md        where an epoch's time goes, and what parallelism did not help
 └── camera/            the live camera pipeline, which is not the data source
