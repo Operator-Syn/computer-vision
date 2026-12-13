@@ -520,4 +520,26 @@ that separates a biased estimate from a false one. The anchor also moved between
 0.9173 on seed 0 against 0.9132 on seeds 1 and 2, which is a reminder that the recipe's own score is a
 draw too.
 
-**Still running.** The dose confirmation, two arms on seeds 1 and 2.
+**What the dose confirmation showed.** The half dose was re-run on seeds 1 and 2 with the default dose
+as the anchor on those same seeds:
+
+| Candidate, on unseen seeds | Difference | 95% interval | Folds better | Verdict |
+| --- | --- | --- | --- | --- |
+| Half dose (4° / 4% / 2%) | +0.59 points | -0.75 to +1.94 | 3/5 | not distinguishable |
+
+The half dose behaved like the other two candidates: the estimate stayed positive and even edged up,
+from +0.49 to +0.59, but the interval that had cleared zero on the selection seeds now spans it, and
+it won three folds of five where it had won all five. Direction replicated, size unestablished. The two confirmation runs also agree where they should: the
+inherited recipe, re-run as the anchor in each, scored 0.9132 both times on the same seeds and folds, so
+nothing about the plumbing moved between them.
+
+**Where this leaves the recipe.** Three separate changes were found by looking at the test folds, and
+none survived fresh seeds as a distinguishable effect: the stage-2 rate at 1e-4, Adafactor at 1e-2, and
+the half augmentation dose. All three kept their sign. So the supportable summary is that the inherited
+recipe is a reasonable place to be, that a higher stage-2 rate and a lighter augmentation dose each
+probably help a little, and that this test set, at 447 frames resolving 6.6 points, cannot say how
+much. The headline stays the inherited recipe's score, and none of the candidates replaces it.
+
+What would decide it is resolution, not another sweep: more held-out frames, or more seeds per
+recipe. A fifth comparison on the same frames would add another selection-biased estimate rather
+than another answer.
