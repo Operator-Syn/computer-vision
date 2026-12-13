@@ -530,7 +530,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         records = read_manifest(args.manifest)
 
-    if args.split == "group":
+    # Smoke records are two synthetic sessions, not near-duplicate groups, so the
+    # group split would refuse them. Smoke mode therefore always uses the session split.
+    if args.split == "group" and not args.smoke:
         result = split_groups(records)
     else:
         result = split(records, seed=args.seed)
