@@ -91,6 +91,59 @@ Always predicting the largest class scores 0.273 on the test set. With 447 test
 frames, two runs must differ by at least 6.6 accuracy points to be told apart.
 At the 0.273 baseline, the 95% interval on 447 test frames is 0.234 to 0.316.
 
+## Results
+
+Every number below is in [`docs/course/02-progress.md`](docs/course/02-progress.md), which holds the tables
+and the caveats. Each figure is drawn from a saved record by `scripts/make_figures.py`.
+
+![Training and validation accuracy per epoch of the final model](docs/images/training-curve.png)
+
+Training and validation accuracy per epoch of the final single-split model, with a dashed line where the backbone is unfrozen.
+
+![The 24 recipes ranked by mean accuracy](docs/images/recipe-ranking.png)
+
+The 24 recipes of the crossed grid, one dot each, ranked by mean accuracy, with the inherited recipe marked.
+
+![Pooled confusion matrix of the final network recipe](docs/images/confusion-network.png)
+
+The pooled confusion matrix of the final network recipe on the confirmation seeds.
+
+![Pooled confusion matrix of raw pixel IoU](docs/images/confusion-raw-iou.png)
+
+The same matrix for the raw pixel IoU descriptor, which with aligned IoU is the strongest of the four.
+
+![Pooled confusion matrix of the turning-angle descriptor](docs/images/confusion-turning-dtw.png)
+
+The same matrix for the turning-angle signature with dynamic time warping.
+
+![Accuracy against the number of adaptation frames](docs/images/adaptation-curves.png)
+
+Mean accuracy against the number of adaptation frames N for two network recipes and the four descriptors, with a zoomed panel for the two network recipes.
+
+On five group folds the final recipe (20 stage-2 epochs, 8 open blocks, Adam at 1e-4) scores 0.9364 on seeds
+the search never used, against 0.9180 for the inherited recipe, and the four descriptors score 0.8880 (raw
+pixel IoU), 0.8891 (aligned IoU), 0.7119 (turning-angle DTW) and 0.5249 (Hu moments). The network is ahead of
+each descriptor on all five folds, by about 5 points over the strongest. Fine-tuning on frames from the
+held-out pool lowers the network's accuracy when it adapts the usual way, and a gentle recipe stays within
+0.7 points of the unadapted model, which is inside what the 447 test frames can resolve.
+
+## Demo
+
+```bash
+uv run python -m totbb.demo replay --run-dir runs/single-split/final --manifest captures/manifest.csv \
+  --count 48 --fps 3 --no-window --record docs/demo/replay.mp4
+```
+
+[`docs/demo/replay.mp4`](docs/demo/replay.mp4) is that recording: 48 held-out frames at 3 frames per second,
+960 by 540, 16 seconds. Each frame shows the silhouette, the true pose, the raw predicted pose with its
+confidence, right or wrong, and the running accuracy. The command printed `played 48 held-out frames, raw
+accuracy 43/48 (0.896)`. That is the accuracy of those 48 frames only. The same model scores 0.9329 on all 447
+test frames, and the 48 are interleaved by pose, so they are a short sample and not an estimate. The replay
+first rebuilds the held-out frames and refuses a model that was not scored on them, as
+[`docs/method/09-demo.md`](docs/method/09-demo.md) describes. The model weights are not in the repository
+(`runs/` is git-ignored), so the video can be re-made only on a machine that has trained the model. I claim no
+accuracy on a webcam.
+
 ## The live camera pipeline
 
 The repository also holds a webcam pipeline: an empty-scene model, foreground
@@ -149,26 +202,39 @@ experiment. [`docs/camera/02-recording-plan.md`](docs/camera/02-recording-plan.m
 [`docs/camera/01-pose-guide.md`](docs/camera/01-pose-guide.md) describe them and are kept as
 reference.
 
+Two scripts turn the saved records into the figures and the `results/` folder; their commands and what they
+read are in [`docs/method/11-results-records.md`](docs/method/11-results-records.md):
+
+```bash
+uv run --group figures python scripts/make_figures.py --root . --out docs/images
+uv run python scripts/export_records.py --runs runs --out results
+```
+
 ## Layout
 
 ```
 src/totbb/
-├── public.py      ingest the public dataset: threshold, crop, pad, resize, group
-├── dataset.py     manifest reading, the session split and the group-disjoint split
-├── purge.py       remove near-twin frames that straddle the train and held-out boundary
-├── augment.py     mask-safe augmentation: nearest-neighbour warp, rebinarise
-├── audit.py       effective sample size, chance baseline, the noise floor
-├── train.py       two-stage fine-tuning, one-shot test, run record
-├── crossval.py    group k-fold cross-validation, resumable, one run per fold and seed
-├── layout.py      refuses an output folder placed directly inside runs/
-├── normalise.py   crop, pad and resize to the canonical 128x128 mask
-├── capture.py     camera, warm-up, measured rate (live pipeline)
-├── background.py  empty-scene model and foreground segmentation (live pipeline)
-├── silhouette.py  largest-blob extraction (live pipeline)
-├── clip.py        record raw video takes (live pipeline)
-├── extract.py     derive masks from clips offline (live pipeline)
-├── live.py        interactive preview (live pipeline)
-└── probe.py       headless rate and segmentation measurement (live pipeline)
+├── public.py       ingest the public dataset: threshold, crop, pad, resize, group
+├── dataset.py      manifest reading, the session split and the group-disjoint split
+├── purge.py        remove near-twin frames that straddle the train and held-out boundary
+├── augment.py      mask-safe augmentation: nearest-neighbour warp, rebinarise
+├── audit.py        effective sample size, chance baseline, the noise floor
+├── train.py        two-stage fine-tuning, one-shot test, run record and split record
+├── crossval.py     group k-fold cross-validation, resumable, one run per fold and seed
+├── layout.py       refuses an output folder placed directly inside runs/
+├── normalise.py    crop, pad and resize to the canonical 128x128 mask
+├── descriptors.py  the four hand-made shape descriptors, each a distance between two masks
+├── classical.py    one-nearest-neighbour pose classification over the four descriptors
+├── adapt.py        adaptation cost: fine-tune on N held-out frames, score on unseen groups
+├── predict.py      load a saved run and score one silhouette frame with it
+├── demo.py         replay a saved run over its own held-out frames, refusing a mismatch
+├── capture.py      camera, warm-up, measured rate (live pipeline)
+├── background.py   empty-scene model and foreground segmentation (live pipeline)
+├── silhouette.py   largest-blob extraction (live pipeline)
+├── clip.py         record raw video takes (live pipeline)
+├── extract.py      derive masks from clips offline (live pipeline)
+├── live.py         interactive preview (live pipeline)
+└── probe.py        headless rate and segmentation measurement (live pipeline)
 
 scripts/
 ├── lib/grid.sh                the one launcher every sweep script sources; owns the runs/ layout
@@ -176,24 +242,39 @@ scripts/
 ├── cv_trial_grid.sh, cv_optimizer_grid.sh    unfreeze depth, optimiser and stage-2 rate
 ├── cv_aug_doses.sh                           augmentation off, half, default and double
 ├── cv_confirm_leaders.sh, cv_confirm_dose.sh the recipe candidates again on fresh seeds
+├── cv_crossed_grid.sh         the crossed grid: epochs, depth, optimiser and dose, 24 recipes
+├── cv_confirm_crossed.sh      the crossed grid's leaders again on seeds the grid never used
+├── adapt_select.sh            choose the adaptation recipe on the validation half only
+├── adapt_final.sh             the adaptation curves on the test half, scored once
 ├── paired_cv_diff.py          per-fold paired comparison with an interval
+├── results_tables.py          the progress report's tables, built from the saved records
+├── make_figures.py            draw the six figures in docs/images/ from the saved records
+├── export_records.py          copy the four small record file names from runs/ into results/
 ├── check_training_procedure.py  exits non-zero when a required step or layout rule is missing
 └── profile_input_pipeline.py  where an epoch's time goes
 
 runs/                  results, git-ignored: one folder per experiment (see 04-pipeline.md)
+results/               generated: the small records copied out of runs/ by scripts/export_records.py;
+                       it does not exist until that script is run
 
 docs/
 ├── course/            what is submitted to the course
 │   ├── 01-proposal.md    CSC173 project proposal
 │   └── 02-progress.md    CSC173 progress report, with the measured results
 ├── method/            how the experiment is built and run
-│   ├── 01-method-overview.md   how the steps relate, with a diagram
-│   ├── 02-data-acquisition.md  where the data came from and what was rejected
-│   ├── 03-data-cleaning.md     how the dataset becomes masks, and its known leak
-│   ├── 04-pipeline.md          end to end commands, environments and flags
-│   ├── 05-training-process.md  how a run works, and why each choice was made
-│   ├── 06-experiment-log.md    what was tried, what failed and what was retracted
-│   └── 07-throughput.md        where an epoch's time goes, and what parallelism did not help
+│   ├── 01-method-overview.md    how the steps relate, with a diagram
+│   ├── 02-data-acquisition.md   where the data came from and what was rejected
+│   ├── 03-data-cleaning.md      how the dataset becomes masks, and its known leak
+│   ├── 04-pipeline.md           end to end commands, environments and flags
+│   ├── 05-training-process.md   how a run works, and why each choice was made
+│   ├── 06-experiment-log.md     what was tried, what failed and what was retracted
+│   ├── 07-throughput.md         where an epoch's time goes, and what parallelism did not help
+│   ├── 08-descriptors.md        the four hand-made shape descriptors and how they are scored
+│   ├── 09-demo.md               the replay viewer and the check that keeps it on held-out frames
+│   ├── 10-adaptation.md         how many held-out frames adapting a model takes
+│   └── 11-results-records.md    keeping the run records and drawing the figures from them
+├── images/            the six figures drawn by scripts/make_figures.py
+├── demo/              replay.mp4, the recorded replay
 └── camera/            the live camera pipeline, which is not the data source
     ├── 01-pose-guide.md
     └── 02-recording-plan.md
@@ -219,9 +300,12 @@ describe the live preview only.
 
 ## Plan
 
-The pipeline and training tooling are complete, with 350 passing tests. The public dataset is ingested and
-split, and the network is trained. I reran the recipe search with the GPU kernels left free and three seeds
-per recipe, confirmed its leader on seeds the search never used, scored the four hand-crafted descriptors on
-the same folds, and ran the adaptation sweep; the numbers and what changed are in
-[`docs/course/02-progress.md`](docs/course/02-progress.md). Still to do are the figures, the written analysis
-and the report.
+The pipeline and training tooling are complete, with 398 tests, and the whole repository passes `ruff` and
+`basedpyright`. The public dataset is ingested and split, and the network is trained. I reran the recipe
+search with the GPU kernels left free and three seeds per recipe, confirmed its leader on seeds the search
+never used, scored the four hand-crafted descriptors on the same folds, and ran the adaptation sweep; the
+numbers and what changed are in [`docs/course/02-progress.md`](docs/course/02-progress.md). The six figures
+are drawn and a replay of 48 held-out frames is recorded. Still to do are the written report and the recipe
+question the progress report leaves open, which needs more held-out frames or more seeds per recipe. The
+`results/` folder is made by `scripts/export_records.py` and is not yet committed, and the model weights are
+not in the repository.
