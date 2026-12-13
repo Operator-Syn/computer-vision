@@ -126,8 +126,11 @@ def group_frames(frames: list[Grouped], threshold: float = DEFAULT_GROUP_IOU) ->
     """Assign every frame to a near-duplicate group, mutating the list.
 
     Greedy and order-dependent by design: the first frame of a group becomes its
-    representative, and a later frame joins the first group it is similar enough to.
-    Deterministic for a given input order, which the importer fixes by sorting.
+    representative, and a later frame joins the representative it is MOST similar to,
+    provided that similarity is above the threshold. A frame is compared only with
+    each group's first member, never with later members, which is why a near-twin of
+    a later member can start its own group and end up across a split. Deterministic
+    for a given input order, which the importer fixes by sorting.
 
     Args:
         frames: frames to group, in a fixed order.
@@ -201,14 +204,17 @@ def ingest(
     for pose in POSES:
         sources = sorted(p for p in (root / pose).iterdir() if p.suffix.lower() in {".jpg", ".jpeg", ".png"})
         frames: list[Grouped] = []
+        skipped = 0
 
         for source in sources:
             image = cv2.imread(str(source), cv2.IMREAD_GRAYSCALE)
             if image is None:
+                skipped += 1
                 continue
             mask = canonicalise(image)
             if not mask.any():
-                continue  # a blank frame teaches nothing and breaks the bbox crop
+                skipped += 1  # a blank frame teaches nothing and breaks the bbox crop
+                continue
             frames.append(
                 Grouped(
                     pose=pose,
@@ -220,7 +226,7 @@ def ingest(
             )
 
         group_count = group_frames(frames, threshold=threshold)
-        summary[pose] = {"frames": len(frames), "groups": group_count}
+        summary[pose] = {"frames": len(frames), "groups": group_count, "skipped": skipped}
 
         destination = out_root / pose
         destination.mkdir(parents=True, exist_ok=True)
@@ -256,6 +262,7 @@ def ingest(
     return {
         "classes": summary,
         "frames": sum(item["frames"] for item in summary.values()),
+        "skipped": sum(item["skipped"] for item in summary.values()),
         "groups": sum(item["groups"] for item in summary.values()),
         "manifest": str(manifest_path),
         "threshold": threshold,
