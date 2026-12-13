@@ -13,15 +13,15 @@
 #
 # Run with JOBS=2 after the dose grid finishes:
 #
-#     JOBS=2 nohup scripts/cv_confirm_leaders.sh > runs/cv-confirm-leaders.log 2>&1 &
+#     mkdir -p runs/confirm-recipe/logs && JOBS=2 nohup scripts/cv_confirm_leaders.sh > runs/confirm-recipe/logs/run.log 2>&1 &
 
 set -u
 cd "$(dirname "$0")/.."
 
 JOBS=${JOBS:-1}
-RUNS=${RUNS:-runs}
+RUNS=${RUNS:-runs/confirm-recipe}
 MIN_FREE_MB=${MIN_FREE_MB:-2500}
-mkdir -p "$RUNS"
+mkdir -p "$RUNS/logs"
 
 free_mb() { awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo; }
 
@@ -37,7 +37,7 @@ run() {
     echo "=== $name: $*"
     PYTHONPATH=src .venv-gpu/bin/python -m totbb.crossval \
         --manifest captures/manifest.csv --k 5 --seeds 1 2 --device cuda \
-        --out "$RUNS/cv-$name" --resume "$@" >> "$RUNS/cv-$name.log" 2>&1
+        --out "$RUNS/cv-$name" --resume "$@" >> "$RUNS/logs/cv-$name.log" 2>&1
     echo "    exit $? ($name)"
 }
 
@@ -50,4 +50,4 @@ launch lead-adafactor-1e2 --purge 0.85 --optimizer adafactor --stage2-lr 1e-2
 
 wait
 
-PYTHONPATH=src .venv/bin/python scripts/paired_cv_diff.py "$RUNS" --match "lead-*" --baseline lead-anchor | tee "$RUNS/cv-confirm-leaders-summary.txt"
+PYTHONPATH=src .venv/bin/python scripts/paired_cv_diff.py "$RUNS" --match "lead-*" --baseline lead-anchor | tee "$RUNS/summary.txt"
