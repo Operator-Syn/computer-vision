@@ -276,21 +276,38 @@ fold now goes through the real command line, twice, before any sweep launches.
 the same order from the same random generator. On the CPU with a simulated GPU step an
 epoch fell from 0.292 s to 0.167 s. A real GPU fold reproduced its stored result exactly.
 Measured on the idle GPU afterwards, a warm epoch went from 1.32 s to 1.08 s (1.23 times),
-and prefetch depths 2 and 4 were the same. The GPU alone needs 0.64 s, so the epoch is
-still 68% above its floor: the thread hides only about a quarter of the augmentation, which
-means OpenCV releases the lock only in part.
+and prefetch depths 2 and 4 were the same. The GPU alone needs 0.64 s, so the epoch was
+still 68% above its floor. The first explanation (the thread hides only part of the
+augmentation because OpenCV releases the lock only in part) turned out to be wrong; see F8.
 
-**F7. What was held back, and why it changed.** Worker processes and GPU augmentation were
-first set aside because they "would change the random stream". Reading `augment.py`
-corrected that for worker processes: every random draw depends only on the previous draws
-and never on the image, so the draws can be made in order in the parent process and the
-workers can apply fixed parameters, which keeps the stream and the batches identical. GPU
-augmentation cannot be made exact, because `cv2.warpAffine` and `grid_sample` use
-different pixel conventions. Neither is built. The gate set beforehand was that worker processes were worth building
-only if the prefetched epoch stayed more than about 25% above the GPU floor. It is 68%
-above, so the gate is met, but the saving is small in absolute terms: roughly 1.08 s to
-0.7 s per epoch, a few minutes on an eight-configuration sweep. With the descriptor
-comparison still undone, that time is better spent there, and worker processes are deferred.
+**F7. Worker processes and GPU augmentation.** Both were first set aside because they
+"would change the random stream". Reading `augment.py` corrected that for worker processes:
+every random draw depends only on the previous draws and never on the image, so the draws
+can be made in order in the parent process and the workers can apply fixed parameters,
+which keeps the stream and the batches identical. GPU augmentation cannot be made exact,
+because `cv2.warpAffine` and `grid_sample` use different pixel conventions. The gate set
+beforehand said worker processes were worth building if the prefetched epoch stayed more
+than about 25% above the GPU floor, and it was 68% above. They were deferred on the size of
+the saving, and then made unnecessary by F8, which found the cost was somewhere else.
+
+**F8. The remaining CPU cost was not the augmentation.** The earlier account said the 0.44 s
+per epoch above the GPU floor was augmentation. Measuring each part on an idle machine
+showed otherwise. The augmentation warp is 0.176 s per epoch (0.058 ms per sample; the
+0.23 ms used earlier came from a loaded machine). A pool of threads scaled it only 1.3
+times and a pool of processes was slower than one process once results were pickled, so
+parallelising it would not have helped. `MaskDataset.__getitem__` took 0.662 s, so about
+0.49 s was something else: every mask was converted to float32 and back to uint8 before the
+augmentation, then to float32 again, none of it depending on the random draw, redone for
+every sample of every epoch. The fix skips the round trip and ships uint8, converting on the
+device with a 256-entry table built by numpy's own division (CUDA division by a CPU scalar
+can multiply by a reciprocal and differ in the last bit). The belief that the round trip
+could lose a grey level, which would have made skipping it inexact, was also wrong: it is the
+identity for all 256 levels, and an exhaustive test now records that premise (`584c5ba`).
+Result on the idle GPU: the loader pass fell from 0.695 s to 0.276 s, a warm epoch from 1.08
+s to 0.90 s (and from 3.01 s at the start), and a real fold's training from 68.5 s to 18.9 s,
+with the history, test metrics and checkpoint selection identical to the stored run. The
+producer now takes 0.28 s against 0.90 s for the epoch, so the CPU is no longer the
+bottleneck; the rest is the host-to-device copy, the table lookup and the GPU's own 0.64 s.
 
 ## Retractions
 
@@ -303,7 +320,10 @@ comparison still undone, that time is better spent there, and worker processes a
 | Held-out distance tests generalisation | it tests the camera | scale is normalised away |
 | Augmentation makes training non-deterministic | it is seeded and reproduces exactly | it draws from a seeded generator |
 | The fold check certified 960 frames, 0 skew | 788 to 855 frames, up to 4.8 points skew once the purge is applied | the purge ran after the check |
-| The cache will make an epoch 4 to 5 times faster | 1.9 times | the GPU's own work and the augmentation set the floor |
+| The cache will make an epoch 4 to 5 times faster | 1.9 times, then 3.3 times overall after F8 | the first estimate rested on a loaded benchmark |
+| The remaining CPU cost is the augmentation | the warp is 0.176 s of 0.66 s; the rest was redundant float conversion | measured part by part on an idle machine |
+| The thread hides only part of the augmentation because OpenCV releases the lock in part | the producer was mostly doing redundant conversion work | the inference was never tested |
+| The float round trip can lose a grey level | it is the identity for all 256 levels | checked exhaustively; the claim came from a worker's note and was repeated unchecked |
 | Worker processes must change the random stream | they need not | the draws do not depend on the image |
 | A single recipe won the sweep | the headline stays the baseline | recipes were compared on the test folds |
 
