@@ -8,6 +8,7 @@ the difference: the honest one plays, the other exits non-zero and writes nothin
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import re
 import shutil
@@ -28,10 +29,12 @@ from totbb.demo import (  # noqa: E402
     FRAME_HEIGHT,
     FRAME_WIDTH,
     WRONG_COLOR,
+    HeldOutError,
     draw_frame,
     main,
     order_frames,
     rebuild_test_frames,
+    verify_held_out,
 )
 from totbb.predict import Prediction, load_model, predict  # noqa: E402
 from totbb.train import fine_tune, synthetic_records  # noqa: E402
@@ -237,6 +240,92 @@ def test_a_record_whose_accuracy_disagrees_with_the_rescore_is_refused_even_when
     error = capsys.readouterr().err
     assert "do not belong together" in error
     assert "re-scoring" in error
+
+
+def _recorded_split(demo_set: DemoSet) -> dict[str, Any]:
+    """The split record the training command writes for the honest run's partition."""
+    result = split_groups(list(demo_set.records))
+    return {
+        "mode": "group",
+        "seed": 0,
+        "purge": None,
+        "manifest": str(demo_set.manifest),
+        "manifest_sha256": hashlib.sha256(demo_set.manifest.read_bytes()).hexdigest(),
+        "frames": {
+            "train": len(result.train),
+            "validation": len(result.validation),
+            "test": len(result.test),
+        },
+    }
+
+
+def _run_with_split(demo_set: DemoSet, tmp_path: Path, split: dict[str, Any] | None) -> Path:
+    """Copy the honest run and, when given one, write a fabricated split record beside it."""
+    copied = tmp_path / "run"
+    shutil.copytree(demo_set.honest_run, copied)
+    if split is not None:
+        (copied / "split.json").write_text(json.dumps(split, indent=2) + "\n")
+    return copied
+
+
+def test_a_recorded_split_that_matches_the_manifest_is_accepted(demo_set, tmp_path):
+    """When every recorded field agrees, the replay uses the rebuilt frames."""
+    copied = _run_with_split(demo_set, tmp_path, _recorded_split(demo_set))
+
+    _, frames = verify_held_out(copied, demo_set.manifest)
+
+    assert [frame.path for frame in frames] == [frame.path for frame in demo_set.test_frames]
+
+
+@pytest.mark.parametrize("field", ["mode", "purge", "manifest_sha256", "frames"])
+def test_a_recorded_split_that_disagrees_with_the_manifest_is_refused(demo_set, tmp_path, field):
+    """Each recorded field is checked, and the refusal names it with both values."""
+    split = _recorded_split(demo_set)
+    recorded_hash = split["manifest_sha256"]
+    observed_count = len(rebuild_test_frames(demo_set.manifest))
+
+    if field == "mode":
+        split["mode"] = "session"
+        recorded, observed = "'session'", "'group'"
+    elif field == "purge":
+        split["purge"] = {"threshold": 0.9, "drop": "heldout"}
+        recorded, observed = "0.9", "None"
+    elif field == "manifest_sha256":
+        split["manifest_sha256"] = "0" * 64
+        recorded, observed = "0" * 64, recorded_hash
+    else:
+        split["frames"]["test"] = observed_count + 1
+        recorded, observed = str(observed_count + 1), str(observed_count)
+
+    copied = _run_with_split(demo_set, tmp_path, split)
+
+    with pytest.raises(HeldOutError) as raised:
+        verify_held_out(copied, demo_set.manifest)
+
+    message = str(raised.value)
+    assert field in message, message
+    assert recorded in message, message
+    assert observed in message, message
+
+
+def test_a_wrong_split_record_is_refused_before_the_model_is_loaded(demo_set, tmp_path):
+    """The split record decides before any weights are read, so a mismatch needs no model.pt."""
+    split = _recorded_split(demo_set)
+    split["mode"] = "session"
+    copied = _run_with_split(demo_set, tmp_path, split)
+    (copied / "model.pt").unlink()
+
+    with pytest.raises(HeldOutError, match="mode"):
+        verify_held_out(copied, demo_set.manifest)
+
+
+def test_a_run_without_a_split_record_is_still_checked_by_count_and_accuracy(demo_set):
+    """Runs made before the split record existed keep replaying on the two old guards."""
+    assert not (demo_set.honest_run / "split.json").exists()
+
+    _, frames = verify_held_out(demo_set.honest_run, demo_set.manifest)
+
+    assert [frame.path for frame in frames] == [frame.path for frame in demo_set.test_frames]
 
 
 def test_every_pose_appears_in_the_first_four_frames(demo_set):
