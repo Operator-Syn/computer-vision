@@ -7,7 +7,7 @@ on this repository, not copied from a paper.
 ## 1. What runs
 
 ```bash
-# corpus -> canonical masks + manifest (once)
+# dataset -> canonical masks + manifest (once)
 python -m totbb.public --root data/silhouettes --out captures/public --manifest captures/manifest.csv
 
 # the documented path (CPU)
@@ -23,7 +23,7 @@ so a number in the report can always be traced back to the run that produced it.
 
 ## 2. Data path
 
-The corpus is 4,800 JPEGs at 512×512, four classes, 1,200 each, figure dark on white.
+The dataset is 4,800 JPEGs at 512×512, four classes, 1,200 each, figure dark on white.
 `public.py` thresholds the figure, crops to its bounding box, pads the shorter side to a
 square (never stretches, because aspect ratio is part of the class signal), resizes to
 128×128 and keeps a pixel when at least half of it was figure.
@@ -41,7 +41,7 @@ Group-disjoint: every set holds whole groups, so a frame's near-twin cannot land
 other side of the boundary. Groups are chosen by stride through the sorted id list,
 which keeps each class in proportion because ids are assigned per class in scan order.
 
-| Set | Frames | Share of corpus | Groups |
+| Set | Frames | Share of dataset | Groups |
 | --- | --- | --- | --- |
 | train | 3,059 | 63.7% | 2,211 |
 | validation | 767 | 16.0% | 553 |
@@ -51,7 +51,7 @@ which keeps each class in proportion because ids are assigned per class in scan 
 The split is **64 / 16 / 11 / 9** (train / validation / adaptation pool / test).
 
 - Train against validation is 80 / 20 inside the training portion.
-- The held-out portion is 20.3% of the corpus (974 frames, 691 groups), split about
+- The held-out portion is 20.3% of the dataset (974 frames, 691 groups), split about
   evenly into the pool and the test half.
 - It is not a conventional 80 / 10 / 10 or 70 / 15 / 15, because the pool is spent on
   purpose by the adaptation experiment and the test half must stay untouched.
