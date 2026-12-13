@@ -1,7 +1,7 @@
 # Training process
 
 What actually runs, why each choice was made, and where the choice came from. This is
-the method record behind the numbers in `docs/course/progress.md`. Every figure here was measured
+the method record behind the numbers in `docs/course/02-progress.md`. Every figure here was measured
 on this repository, not copied from a paper.
 
 ## 1. What runs
