@@ -7,7 +7,7 @@ against a fine-tuned CNN on the same held-out frames.
 CSC173 Deep Computer Vision, MSU-IIT. The proposal is in
 [`docs/course/01-proposal.md`](docs/course/01-proposal.md).
 
-The data comes from a public dataset, not our own recordings. The project first planned
+The data comes from a public dataset, not my own recordings. The project first planned
 to film one participant, then dropped that plan. The live camera pipeline is
 still in the repository and still works, but it is not the data source for the
 experiment, and this project makes no claim about accuracy on a webcam.
