@@ -1,16 +1,16 @@
 """Group k-fold cross-validation, so recipe differences of a point or two are measurable.
 
-Single responsibility: divide the corpus into group-disjoint folds, run a trainer
+Single responsibility: divide the dataset into group-disjoint folds, run a trainer
 once per fold, and aggregate the held-out scores.
 
 The single split tests on a few hundred frames, so two runs must differ by about
 6.6 points to be told apart, while the seed-to-seed spread of one recipe is about
 1.1 points. A regularisation change is expected to move the score by 1-2 points,
 which that split cannot see. Cross-validation makes every frame a test frame once,
-so the same comparison rests on all of the corpus and the floor shrinks to roughly
+so the same comparison rests on all of the dataset and the floor shrinks to roughly
 2 points per frame.
 
-The folds are by group, never by frame. The `session` column of the public corpus
+The folds are by group, never by frame. The `session` column of the public dataset
 holds a near-duplicate group id, and a frame's near-twin on the other side of a
 boundary turns a test score into a memorisation score. Folds are stratified by
 class and fully deterministic, so two recipes are compared on identical folds and
@@ -41,9 +41,9 @@ from typing import Any
 from .audit import accuracy_interval, minimum_detectable_difference
 from .dataset import POSES, Record
 
-# How far a fold's test class shares may sit from the corpus's before
+# How far a fold's test class shares may sit from the dataset's before
 # `verify_folds` refuses it. Groups are dealt by frame count, which on the 4,800-frame
-# public corpus gives every fold the same class shares to within a fraction of a
+# public dataset gives every fold the same class shares to within a fraction of a
 # point (measured below), so a tight bound is safe. A plain round-robin on group
 # counts sat up to 3.26 points off; one point still catches a broken partition,
 # whose error is whole classes and not a point or two.
@@ -137,7 +137,7 @@ def group_folds(records: Sequence[Record], k: int = 5, validation_fraction: floa
     lowest fold index). Dealing by size rather than by position matters: groups hold
     1 to 16 frames, and a plain round-robin balanced the number of groups per fold
     while leaving fold sizes anywhere from 920 to 1,004 frames and a class share up
-    to 3.3 points off the corpus. For each fold, `validation_fraction` of the
+    to 3.3 points off the dataset. For each fold, `validation_fraction` of the
     remaining groups of each class is chosen by an even stride through the sorted
     ids, and the rest is training. No randomness is involved: the same records
     always give the same folds.
@@ -224,16 +224,16 @@ def verify_folds(
         folds: folds as returned by `group_folds`.
         records: the records they were built from.
         tolerance: largest allowed gap between a fold's test class share and the
-            corpus's, as a fraction.
+            dataset's, as a fraction.
 
     Returns:
         A report: fold count, frames, groups, test sizes, and the largest gap
-        between any fold's class share and the corpus's.
+        between any fold's class share and the dataset's.
 
     Raises:
         AssertionError: if a record is not a test frame in exactly one fold, a
             group appears in two sets of one fold, or a fold's test class share is
-            more than `tolerance` from the corpus's.
+            more than `tolerance` from the dataset's.
     """
     tested = Counter(record for fold in folds for record in fold.test)
     if tested != Counter(records):
@@ -249,16 +249,16 @@ def verify_folds(
                         f"fold {fold.index}: group {group!r} appears in two sets ({owner[group]} and {name})"
                     )
 
-    corpus = Counter(r.pose for r in records)
+    dataset = Counter(r.pose for r in records)
     deviation = 0.0
     for fold in folds:
         counts = Counter(r.pose for r in fold.test)
-        for pose, total in corpus.items():
+        for pose, total in dataset.items():
             gap = abs(counts.get(pose, 0) / len(fold.test) - total / len(records))
             deviation = max(deviation, gap)
             if gap > tolerance + 1e-12:
                 raise AssertionError(
-                    f"fold {fold.index}: {pose} share is {gap * 100:.1f} percentage points from the corpus "
+                    f"fold {fold.index}: {pose} share is {gap * 100:.1f} percentage points from the dataset "
                     f"(limit {tolerance * 100:.0f})"
                 )
 
@@ -272,16 +272,16 @@ def verify_folds(
 
 
 def class_share_deviation(test_sets: Sequence[Sequence[Record]], records: Sequence[Record]) -> float:
-    """Return the largest gap between any test set's class share and the corpus's.
+    """Return the largest gap between any test set's class share and the dataset's.
 
     Same measure as `verify_folds`, usable on purged test sets. A set with no
-    frames counts as a gap of the full corpus share.
+    frames counts as a gap of the full dataset share.
     """
-    corpus = Counter(r.pose for r in records)
+    dataset = Counter(r.pose for r in records)
     deviation = 0.0
     for test in test_sets:
         counts = Counter(r.pose for r in test)
-        for pose, total in corpus.items():
+        for pose, total in dataset.items():
             share = counts.get(pose, 0) / len(test) if len(test) else 0.0
             deviation = max(deviation, abs(share - total / len(records)))
     return deviation
@@ -788,11 +788,11 @@ def purge_fold(threshold: float = 0.85, drop: str = "heldout") -> Callable[[Fold
 
 def format_folds(folds: Sequence[Fold], records: Sequence[Record]) -> str:
     """Render fold sizes and class balance, for a dry run."""
-    corpus = Counter(r.pose for r in records)
+    dataset = Counter(r.pose for r in records)
     groups = len({r.session for r in records})
     lines = [
-        f"corpus: {len(records)} frames, {groups} groups, {len(folds)} folds",
-        "corpus class shares: " + "  ".join(f"{pose}={corpus[pose] / len(records):.3f}" for pose in POSES if pose in corpus),
+        f"dataset: {len(records)} frames, {groups} groups, {len(folds)} folds",
+        "dataset class shares: " + "  ".join(f"{pose}={dataset[pose] / len(records):.3f}" for pose in POSES if pose in dataset),
         "",
     ]
     for fold in folds:
