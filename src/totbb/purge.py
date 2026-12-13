@@ -6,7 +6,7 @@ duplicate sits on the other side, so a held-out score is not a memorisation scor
 Why a separate step: `public.group_frames` compares a frame only with each
 group's first member, so a twin of a later member starts its own group and can
 land across the split. Merging such groups transitively (connected components)
-chains one frame to the next and collapses the corpus into a few huge clusters,
+chains one frame to the next and collapses the dataset into a few huge clusters,
 which would make the split meaningless. Purging avoids both problems: nothing is
 merged, and each frame is judged only by its single nearest neighbour on the
 other side of the boundary.
