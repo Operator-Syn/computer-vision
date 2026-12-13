@@ -11,7 +11,7 @@
 | Dataset Preparation | Complete | 4,800 public frames ingested, grouped and split |
 | Initial Training | Complete | Four GPU seeds and one CPU run on the single split: 0.909 mean, sd 0.011 |
 | Baseline Evaluation | Not started | The four hand-crafted descriptors have no numbers yet; the comparison the project is named for is still to do |
-| Model Fine-tuning | In progress | Eight recipes compared on five folds, one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own. Later grids varied the unfreeze depth, the optimiser and the stage-2 rate for the first time. Both grids point at one cause: the inherited stage-2 rate of 7e-5 is too low. Adam at 1e-4 gains 0.68 points and Adafactor at 1e-2 gains 1.11, each on all five folds, while the recipes left at 7e-5 do not move. All were selected on test folds, so a three-arm fresh-seed confirmation is running |
+| Model Fine-tuning | In progress | Eight recipes compared on five folds, one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own. Later grids varied the unfreeze depth, the optimiser and the stage-2 rate for the first time. Both grids point at one cause: the inherited stage-2 rate of 7e-5 is too low. Adam at 1e-4 gains 0.68 points and Adafactor at 1e-2 gains 1.11, each on all five folds, while the recipes left at 7e-5 do not move. All were selected on test folds, so a three-arm fresh-seed confirmation is running. On augmentation, halving the dose gains 0.49 points on all five folds while switching it off is not distinguishable from leaving it on, so its benefit on this data is unestablished rather than assumed |
 
 ## 1. Dataset progress
 
@@ -178,7 +178,22 @@ A second grid then tried the optimisers that the inherited list did not include:
 Both winners raise the stage-2 learning rate and both recipes left at the inherited 7e-5 stay put, so
 the two grids agree on one cause: the inherited rate is too low, and the optimiser is secondary to it.
 Adafactor at 1e-2 is the leading candidate. It, like everything above, was selected on the test folds
-and is unconfirmed until the fresh-seed run returns. Deeper
+and is unconfirmed until the fresh-seed run returns.
+
+**Augmentation, measured for the first time.** Four doses on the same folds, against the dose every
+earlier run used:
+
+| Dose, against the default | Difference | 95% interval | Folds better | Verdict |
+| --- | --- | --- | --- | --- |
+| Half the default | +0.49 points | +0.26 to +0.71 | 5 of 5 | better, distinguishable |
+| Double the default | -0.12 points | -0.80 to +0.57 | 3 of 5 | not distinguishable |
+| Off | -0.74 points | -1.93 to +0.46 | 1 of 5 | not distinguishable |
+
+The default dose is mildly too strong, and halving it is a cheap half point. The last row is the one
+worth stating plainly: with augmentation switched off the score falls 0.74 points, but the interval
+includes zero, so **this experiment cannot show that augmentation helps on this data**. That is not
+the same as showing it is useless — the estimate leans its way — and what it does establish is that the
+benefit was previously assumed rather than measured. Deeper
 unfreezing and the other optimisers do not separate from the inherited values on this data, and SGD
 at either rate is clearly worse. The full table with the caveats is in the experiment log.
 
