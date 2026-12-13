@@ -11,6 +11,9 @@
 # (10, 40 and 160) with three draws, so a recipe that only helps at one size shows up. A recipe is
 # chosen by its mean validation accuracy across those cells.
 #
+# LRS, EPOCHS and BLOCKS replace the default values, so a second round can extend the search where the
+# first round's winner sat on its edge (RUNS then names a new folder).
+#
 # Run from a frozen copy of the repository, on the GPU:
 #
 #     RUNS=/path/to/repo/runs/adaptation-select bash scripts/adapt_select.sh
@@ -20,9 +23,9 @@ BASE=${BASE:-runs/single-split/final}
 RUNS=${RUNS:-runs/adaptation-select}
 mkdir -p "$RUNS/logs"
 
-for lr in 1e-4 3e-4; do
-    for epochs in 10 20; do
-        for blocks in 4 8; do
+for lr in ${LRS:-1e-4 3e-4}; do
+    for epochs in ${EPOCHS:-10 20}; do
+        for blocks in ${BLOCKS:-4 8}; do
             name="lr${lr}-e${epochs}-u${blocks}"
             echo "=== $name"
             PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.adapt cnn \
