@@ -182,7 +182,7 @@ biased number, which is why the confirmation scripts exist.
 trainer and the newest run record, and exits non-zero when a required step is missing: an axis the
 entry point does not expose, an augmentation dose fixed in a constant, a recipe field absent from the
 record, no seed list, no always-the-largest-class baseline, a test set reachable from more than one call
-site, determinism incomplete, a loose result or file at the top of `runs/`, or a layout rule the code does not enforce. It reports 20 of 20 checks passing here. It exists because a procedure
+site, deterministic kernels forced by default, a loose result or file at the top of `runs/`, or a layout rule the code does not enforce. It reports 19 of 19 checks passing here. It exists because a procedure
 written only as prose was read and then not applied: the sweep that came first varied the regularisers
 and left the unfreeze depth, the optimiser and the stage-2 rate at inherited values, and nothing failed.
 
@@ -258,7 +258,7 @@ A run's `run.json` holds the recipe (backbone, pretrained flag, unfreeze depth, 
 
 ## Seeding and reproducibility
 
-`seed_everything` seeds Python, NumPy and Torch and requests deterministic algorithms with `warn_only=True`, so a nondeterministic operation warns and does not stop the run. A seeded rerun matches exactly: seed 1 was run twice on the GPU on the real data and gave the same test accuracy, the same confusion matrix and the same per-epoch losses. Different seeds do not match: four seeds of the same recipe scored 0.899 to 0.924 (mean 0.909, standard deviation 0.011), so a single run is one draw and the result is quoted as the mean. See `docs/course/02-progress.md`.
+`seed_everything` seeds Python, NumPy and Torch. It leaves the GPU kernels free to vary unless `--deterministic` is passed (`python -m totbb.train`, and `python -m totbb.crossval`, which forwards it), so two runs of one recipe and one seed finish with slightly different accuracies: three repeats of seed 0 scored 0.9060, 0.9239 and 0.9239 on the single split. With `--deterministic` a rerun repeats exactly, and the tests use it to compare two code paths bit for bit. Because every run is one draw, a recipe is quoted as the mean over repeats with its spread, and recipes are compared by the per-fold paired difference. The record stores `recipe.deterministic`, so a number can be traced to the mode that produced it. See `docs/course/02-progress.md`.
 
 ## The live camera code
 
