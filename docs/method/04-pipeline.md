@@ -82,7 +82,7 @@ Two things to read carefully:
 
 ## Training
 
-Full recipe and its sources are in [training-process.md](05-training-process.md). What matters for the pipeline:
+The full recipe and the reasoning behind it are in [training-process.md](05-training-process.md). What matters for the pipeline:
 
 - **Input.** The 128x128 mask is read as grayscale, upsampled to 224x224 with nearest-neighbour and scaled to 0 to 1. The dataset hands the batch over as uint8 (a quarter of the bytes), and the compute device (`normalise_batch`) turns it into float32 by a 256-entry table, replicates it to 3 channels and normalises it with the ImageNet mean and standard deviation. The table is built with numpy's own division because CUDA division by a CPU scalar can differ in the last bit. The old code also converted each mask to float32 and back before augmenting; that round trip is the identity for all 256 grey levels, so it is skipped. Measurements and how to reproduce them: [07-throughput.md](07-throughput.md). Decoded, resized, un-augmented masks are cached in memory (`MaskCache`, bounded at 512 MiB, per process). Augmentation is never cached: it draws fresh on every sample and every epoch. This pipeline is bit-identical to the one before it: the same tensors for the same seed, checked against the old `train.py` and on CUDA, and a real GPU fold reproduced its earlier history, test metrics and checkpoint selection exactly.
 - **Augmentation** (`augment.py`) runs on the training set only, after the upsample, so it works on the 224x224 image. Horizontal flip (probability 0.5), rotation within 8 degrees, zoom within 8%, shift within 4%, and a one-pixel dilation or erosion with probability 0.25. Warps use nearest-neighbour and the result is re-binarised to 0 and 255. The generator is seeded from `--seed`.
@@ -110,6 +110,8 @@ Full recipe and its sources are in [training-process.md](05-training-process.md)
 | `--no-pretrained` | off; trains from random weights |
 | `--smoke` | off; synthetic shapes instead of the manifest |
 
+**The optimiser and the augmentation dose are not in this table.** `python -m totbb.train` takes only the flags above. `fine_tune` accepts more, and `python -m totbb.crossval` reads its signature and forwards every option as a flag, so these exist there and nowhere else: `--optimizer` (`adam`, `adamw`, `sgd`, `rmsprop`, `nadam`, `radam`, `adafactor`), `--augment` and `--no-augment`, `--aug-rotation-deg`, `--aug-zoom` and `--aug-shift`. Defaults and what each is for are in [05-training-process.md](05-training-process.md), section 4. I have not added them to the single-run command, so a single run with a different optimiser goes through `crossval` or calls `fine_tune` directly.
+
 **`--smoke` works with the default split.** Smoke records are two synthetic sessions, not near-duplicate groups, so smoke mode always uses the session split. Before this was fixed, `python -m totbb.audit --smoke` and `python -m totbb.train --smoke` stopped with `ValueError: need at least 10 groups for a group split, found 2`.
 
 ## Cross-validation, purge and resume
@@ -125,7 +127,7 @@ PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.crossval \
 - **`--purge 0.85`** removes held-out frames whose nearest training frame is at or above 0.85 IoU (73 of 447 test frames on the single split; 788 to 855 of 960 survive per fold). The folds are verified again after the purge, and `--dry-run --purge 0.85` prints the post-purge sizes and class shares without training. `python -m totbb.purge` shows what each mode would remove and re-measures the survivors with an independent comparator.
 - **`--resume`** reuses a finished (fold, seed) run only when its `fingerprint.json` matches: the effective recipe, the seed, the purge setting, the fold and the exact frames. Anything else stops with a message naming the fold and what differs, never a silent rerun and never a silent splice. A killed sweep is resumed by running its script again. Runs made before fingerprints existed have none and are refused; delete them.
 - **The headline numbers** in `cv.json` are recomputed from each confusion matrix, and a fit that reports a different value raises.
-- **Sweeps** are `scripts/cv_sweep.sh` (eight configurations) and `scripts/cv_confirm.sh` (the best recipe again on fresh seeds). Compare configurations by the per-fold paired difference from a baseline, not by mean against mean.
+- **Sweeps and grids** are listed in the next section. Compare configurations by the per-fold paired difference from a baseline, not by mean against mean.
 - **Two configurations at once.** `JOBS=2 scripts/cv_sweep.sh` (or `cv_confirm.sh`) runs two configurations side by side. It finishes the same work noticeably sooner than running them one after the other and gives identical accuracies, most likely because one run leaves the GPU idle while it starts up, builds its folds and evaluates (not measured separately). Two is the limit on this machine: each run holds about 1.8 GB of memory and the desktop leaves roughly 4 GB free, and the script waits for free memory before it launches another. I do not quote a speed-up figure for it: the gain depends on how much of a run is fixed overhead, so it looks different for a short test recipe and for the real one.
 - **Run long jobs from a frozen checkout.** Start them from a `git worktree` of the exact commit with `captures/`, `runs/` and `.venv-gpu` linked in, so editing the working tree cannot reach a running job, and so the job's numbers map to one commit:
 
@@ -135,9 +137,55 @@ ln -s "$PWD/captures" "$PWD/runs" "$PWD/.venv-gpu" ../run-<name>/
 cd ../run-<name> && bash scripts/cv_confirm.sh    # in the background
 ```
 
+## Sweep and grid scripts
+
+Every script runs the configurations it names on the same five folds, passes `--resume`, and takes
+`JOBS` (how many configurations run at once, default 1), `RUNS` (the output directory, default
+`runs`) and `MIN_FREE_MB` (it waits for that much free memory before launching another). They are
+meant to run one after another on the one GPU, from a frozen checkout, in the background.
+
+| Script | What it runs | Seeds | Configurations |
+| --- | --- | --- | --- |
+| `cv_sweep.sh` | Regularisation: label smoothing, weight decay, head dropout, a cosine schedule, 20 stage-2 epochs, and the purge on and off | 0 | 8 |
+| `cv_confirm.sh` | The baseline, 20 epochs and the combined recipe again | 1 and 2 | 3 |
+| `cv_trial_grid.sh` | The recipe's own axes: unfreeze depth 4, 8 and 13; Adam at 1e-4; SGD at 1e-3 and 5e-4; RMSprop at 1e-4 and 3e-4 | 0 | 8 |
+| `cv_optimizer_grid.sh` | The optimisers added later: NAdamW at 7e-5 and 1e-4, RAdam at 7e-5, Adafactor at 1e-3 and 1e-2 | 0 | 5 |
+| `cv_aug_doses.sh` | Augmentation off, half the default dose, the default and double | 0 | 4 |
+| `cv_confirm_leaders.sh` | The inherited recipe, Adam at 1e-4 and Adafactor at 1e-2 again | 1 and 2 | 3 |
+| `cv_confirm_dose.sh` | The default dose and the half dose again | 1 and 2 | 2 |
+
+The unfreeze-depth-4 configuration in `cv_trial_grid.sh` is the inherited recipe itself, so it serves
+as the anchor for that grid and for the optimiser and dose grids. It reproduced the earlier baseline at
+exactly 0.9173, which is the check that adding the new options changed nothing for runs that do not use
+them. The first grid, 40 runs, took 19.3 minutes at two configurations at a time.
+
+**Each optimiser has its own learning-rate range.** SGD with momentum 0.9 at Adam's 7e-5 barely moves,
+so a shared rate would measure the step size and report it as the optimiser. The grids pair each
+optimiser with the range it is normally used in.
+
+**A confirmation runs the baseline again.** A candidate re-run on new seeds with no baseline on those
+same seeds is a second single measurement and not a paired comparison, so each `cv_confirm_*` script
+includes the inherited setting as its anchor.
+
+**Reading the result.** The scripts print mean accuracy per configuration, but the comparison to quote
+is the paired one: `python scripts/paired_cv_diff.py runs --match "<glob>" --baseline <name>` gives the
+per-fold difference, a 95% interval and how many folds improved, and it labels a configuration
+distinguishable only when the interval excludes zero. Its limits apply to every table built from it:
+the folds share most of their training data, so the intervals are optimistic; several configurations
+against one baseline means one will look good by chance; and a recipe chosen on the test folds carries a
+biased number, which is why the confirmation scripts exist.
+
+**Checking the code against the procedure.** `python scripts/check_training_procedure.py .` inspects the
+trainer and the newest run record, and exits non-zero when a required step is missing: an axis the
+entry point does not expose, an augmentation dose fixed in a constant, a recipe field absent from the
+record, no seed list, no always-the-largest-class baseline, a test set reachable from more than one call
+site, or determinism incomplete. It reports 18 of 18 checks passing here. It exists because a procedure
+written only as prose was read and then not applied: the sweep that came first varied the regularisers
+and left the unfreeze depth, the optimiser and the stage-2 rate at inherited values, and nothing failed.
+
 ## Run record
 
-`runs/<name>/run.json` holds the recipe (backbone, pretrained flag, unfreeze depth, learning rates, epochs, batch size, seed, input size, torch version), the selection rule and best validation accuracy, test loss, accuracy, macro F1 score (the mean of the per-class harmonic mean of precision and recall) and confusion matrix, the per-epoch history and the diagnostics list. `model.pt` is the state dictionary of the selected checkpoint. Every record also carries `diagnostics_clean` (training and validation accuracy with augmentation off, and the gap in points), `recipe` entries for the regularisation settings, and `pipeline` (cache hits and misses). `runs/` holds `gpu-seed-0` to `gpu-seed-3` and `cpu-seed-0` for the single split, and one `cv-<name>/` directory per cross-validation configuration; their results are in `docs/course/02-progress.md`.
+`runs/<name>/run.json` holds the recipe (backbone, pretrained flag, unfreeze depth, learning rates, epochs, batch size, seed, input size, torch version), the selection rule and best validation accuracy, test loss, accuracy, macro F1 score (the mean of the per-class harmonic mean of precision and recall) and confusion matrix, the per-epoch history and the diagnostics list. `model.pt` is the state dictionary of the selected checkpoint. A record also stores the optimiser and the augmentation settings (`recipe.optimizer`, and `recipe.augment` with `on`, `rotation_deg`, `zoom` and `shift`), so a grid row can be read back later. In a cross-validation `cv.json`, `recipe` holds only the options typed on the command line, and `effective_recipe` holds the resolved recipe with every value, defaults included; read the second when you need to know what actually ran. Every record also carries `diagnostics_clean` (training and validation accuracy with augmentation off, and the gap in points), `recipe` entries for the regularisation settings, and `pipeline` (cache hits and misses). `runs/` holds `gpu-seed-0` to `gpu-seed-3` and `cpu-seed-0` for the single split, and one `cv-<name>/` directory per cross-validation configuration; their results are in `docs/course/02-progress.md`.
 
 ## Seeding and reproducibility
 
