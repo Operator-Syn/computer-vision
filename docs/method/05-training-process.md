@@ -76,6 +76,32 @@ early epochs and truncates the only training that will happen.
 Checkpoint selection is by validation accuracy, within and across stages. The test set
 is scored once, after every setting is fixed.
 
+**What can be varied.** The values above are defaults, not constants. `fine_tune` takes each of
+these as an option, and `python -m totbb.crossval` forwards every one as a flag. The single-run
+command `python -m totbb.train` takes only some of them, so optimiser and augmentation runs go
+through `crossval`.
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `--optimizer` | `adam`, `adamw`, `sgd` (momentum 0.9), `rmsprop`, `nadam` (decoupled weight decay), `radam`, `adafactor` | `adam`; `adamw` is used instead when `--weight-decay` is above 0 |
+| `--unfreeze-blocks` | 0 to 13 | 4 |
+| `--stage2-lr` | any positive rate | 7e-5 |
+| `--stage1-epochs`, `--stage2-epochs` | integers | 5 and 10 |
+| `--stage2-schedule` | `constant`, `cosine` | `constant` |
+| `--label-smoothing`, `--weight-decay`, `--head-dropout` | numbers | 0.0, 0.0, unset |
+| `--augment` / `--no-augment` | on or off | on |
+| `--aug-rotation-deg`, `--aug-zoom`, `--aug-shift` | maximum rotation in degrees, zoom as a fraction, shift as a fraction of the side | 8.0, 0.08, 0.04 |
+
+The probability of the one-pixel dilation or erosion (0.25) is a dataset setting that `fine_tune`
+does not expose. Every record stores the optimiser and the augmentation settings it used.
+
+**The optimiser list is the current library's, and two rivals are left out on purpose.** Muon works
+on 2-D weight matrices only, so it needs a hybrid with AdamW for every other parameter, and
+published comparisons find AdamW ahead of it after fine-tuning once the pretrained model has seen a
+large amount of data, which is the case for an ImageNet backbone. Lion needs a learning rate three to
+ten times smaller than AdamW's and degrades at small batch sizes. Neither has been tried here, and
+that is a choice with a reason and not an omission.
+
 ## 5. Augmentation
 
 Per sample, after the 128×128 mask is upsampled to 224×224 (nearest-neighbour): horizontal flip, rotation within ±8°, zoom within
@@ -86,9 +112,29 @@ turns a hard outline into a grey ramp, and the artefact then travels into both a
 the comparison. Rotation is small on purpose: the poses are partly defined by
 orientation.
 
-Augmentation does not make a run irreproducible. Two seeded runs of this pipeline
-produced identical epoch histories with augmentation enabled; what breaks
-reproducibility is seeding without deterministic kernels.
+**The dose is a setting, and it has been measured.** The ranges above were module constants for most of
+this project, which meant augmentation was in place without ever having been tested: no argument
+reached the ranges and there was no way to turn it off. They are options now (section 4), and four
+doses were run on the same five folds, each paired against the default:
+
+| Dose | On the folds it was chosen on | On two unseen seeds |
+| --- | --- | --- |
+| Half the default (4° / 4% / 2%) | +0.49 points, interval +0.26 to +0.71, 5 of 5 folds | +0.59 points, interval -0.75 to +1.94, 3 of 5 folds |
+| Double the default | -0.12 points, interval includes zero | not re-run |
+| Off | -0.74 points, interval -1.93 to +0.46 | not re-run |
+
+Halving the dose helped in direction on both sets of seeds, but it cleared zero only on the folds it
+was chosen on and not on fresh seeds. Turning augmentation off is not distinguishable from leaving it on. So what these
+runs show is that the benefit of augmentation on this data was assumed and has not been established;
+they do not show that it is useless, because the estimate leans towards helping. One possible reason,
+untested: the inputs are already cropped, centred binary masks, so flips and small warps add little the
+pretrained network has not already seen.
+
+Augmentation does not make a run irreproducible. Two seeded runs of this pipeline produced identical
+epoch histories with augmentation enabled. A run repeats exactly when three things hold: the seed is
+set, deterministic kernels are requested, and the input pipeline is built inside each run and not
+built once and reused. Seeding without the kernels breaks it, and so does a pipeline that carries its
+shuffle order from one run into the next.
 
 ## 6. Why each choice was made
 
@@ -174,6 +220,17 @@ Accuracy does not rise with similarity, and the 275 frames with no training neig
 above 0.80 score 0.916 against 0.924 overall, so near-twins are not inflating the
 score. They do cross the split, which section 8 covers.
 
+**Recipe changes, tested on fresh seeds.** Three grids varied the unfreeze depth, the optimiser, the
+stage-2 rate and the augmentation dose on the same five folds. Three changes looked better on the folds
+they were chosen on: Adam at a stage-2 rate of 1e-4 (+0.68 points), Adafactor at 1e-2 (+1.11) and the
+half augmentation dose (+0.49). Re-run on seeds 1 and 2 against the inherited recipe on those same
+seeds (0.9132), they gave +0.87, +0.80 and +0.59 points, and every interval included zero. All three
+kept their sign and none cleared zero, so the inherited recipe stays the headline and the supportable
+statement is that a higher stage-2 rate and a lighter dose each probably help a little by an amount
+this test set cannot resolve. SGD at either rate was clearly worse (-1.08 and -2.44 points), and RAdam
+at the inherited rate was worse (-1.06). The tables, intervals and fold counts are in
+[06-experiment-log.md](06-experiment-log.md), Phase G, and in `docs/course/02-progress.md`.
+
 ## 8. What is not done
 
 - **Near-twin purge: built, with a limit.** Grouping compares a frame only with each group's first frame, so
@@ -187,6 +244,16 @@ score. They do cross the split, which section 8 covers.
 - **ResNet18 ablation.** Planned, not implemented.
 - **Adaptation sweep.** The pool is defined and held out, but the N-frames experiment has
   not been run and the values of N are not fixed.
+- **The recipe question is open, and another sweep will not close it.** On 447 test frames a gap of
+  less than 6.6 points cannot be told apart, and the candidates above differ by about one point. A
+  further sweep on the same frames adds another estimate chosen on the test folds. What would decide
+  it is more held-out frames, or more seeds per recipe.
+- **The single-run command lacks the new options.** `python -m totbb.train` does not take `--optimizer`
+  or the augmentation flags; only `crossval` does. Adding them is a few lines and has not been done.
+- **Other axes are untried, and the same expiry applies.** The backbone is MobileNetV3-Small. The
+  augmentation set has flip, rotation, zoom, shift and morphology but no automatic policy such as
+  RandAugment or TrivialAugment. The schedule options are constant and cosine only. None of these
+  has been compared against an alternative here.
 - **Torch pin.** The project pins 2.15.0+cpu; no CUDA build of 2.15 exists, so the GPU
   path uses 2.14.1+cu126 and a reader running `uv sync` gets a different build from the
   one that produced the fastest numbers.
