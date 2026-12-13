@@ -118,11 +118,11 @@ best single run (0.924) is the luckiest of the four and is not the result.
 
 | Run | Seed | Device / torch | Train time | Best val | Test accuracy | Test macro-F1 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `real-gpu` | 0 | RTX 4050, 2.14.1+cu126 | 102 s | 0.9100 | 0.9239 | 0.9243 |
-| `seed-1` | 1 | RTX 4050, 2.14.1+cu126 | 77 s | 0.9126 | 0.9083 | 0.9078 |
-| `seed-2` | 2 | RTX 4050, 2.14.1+cu126 | 76 s | 0.9179 | 0.9038 | 0.9038 |
-| `seed-3` | 3 | RTX 4050, 2.14.1+cu126 | 83 s | 0.9087 | 0.8993 | 0.8995 |
-| `real-01` | 0 | CPU, 2.15.0+cpu | 538 s | 0.9153 | 0.9150 | 0.9147 |
+| `gpu-seed-0` | 0 | RTX 4050, 2.14.1+cu126 | 102 s | 0.9100 | 0.9239 | 0.9243 |
+| `gpu-seed-1` | 1 | RTX 4050, 2.14.1+cu126 | 77 s | 0.9126 | 0.9083 | 0.9078 |
+| `gpu-seed-2` | 2 | RTX 4050, 2.14.1+cu126 | 76 s | 0.9179 | 0.9038 | 0.9038 |
+| `gpu-seed-3` | 3 | RTX 4050, 2.14.1+cu126 | 83 s | 0.9087 | 0.8993 | 0.8995 |
+| `cpu-seed-0` | 0 | CPU, 2.15.0+cpu | 538 s | 0.9153 | 0.9150 | 0.9147 |
 
 Reference points: baseline (always the largest class) 0.273; smallest distinguishable
 gap on 447 test frames 6.6 points. Everything in the table sits inside that gap of
