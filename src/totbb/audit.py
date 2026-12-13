@@ -237,9 +237,7 @@ def audit_split(split: Split) -> AuditResult:
         # is what chance scores on this test set. A reader needs to see how wide that
         # band is before any result is quoted against it. (An earlier version centred
         # it on 0.5, which is not chance for four classes.)
-        interval = accuracy_interval(
-            round(test_report.frames * largest_class_baseline(split.test)), test_report.frames
-        )
+        interval = accuracy_interval(round(test_report.frames * largest_class_baseline(split.test)), test_report.frames)
         min_difference = minimum_detectable_difference(test_report.frames)
 
     return AuditResult(
@@ -258,8 +256,7 @@ def format_audit(result: AuditResult) -> str:
         per_class = " ".join(f"{pose}={count}" for pose, count in report.per_class.items())
         takes = " ".join(f"{pose}={count}" for pose, count in report.takes_per_class.items())
         lines.append(
-            f"{name:16s} {report.frames:5d} frames  {report.takes:3d} takes  "
-            f"{report.frames_per_take:5.1f} frames/take"
+            f"{name:16s} {report.frames:5d} frames  {report.takes:3d} takes  {report.frames_per_take:5.1f} frames/take"
         )
         lines.append(f"{'':16s} per class: {per_class}")
         lines.append(f"{'':16s} takes:     {takes}")
@@ -268,13 +265,9 @@ def format_audit(result: AuditResult) -> str:
     lines.append(f"always-the-largest-class baseline: {result.baseline:.3f}")
     if result.interval:
         lines.append(
-            "95% interval around that baseline on this test set: "
-            f"{result.interval[0]:.3f}..{result.interval[1]:.3f}"
+            f"95% interval around that baseline on this test set: {result.interval[0]:.3f}..{result.interval[1]:.3f}"
         )
-    lines.append(
-        f"smallest distinguishable gap between two runs on this test set: "
-        f"{result.min_difference:.3f}"
-    )
+    lines.append(f"smallest distinguishable gap between two runs on this test set: {result.min_difference:.3f}")
     if result.problems:
         lines.append("")
         for problem in result.problems:
