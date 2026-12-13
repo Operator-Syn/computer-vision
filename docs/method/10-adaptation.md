@@ -99,12 +99,13 @@ Each cell then:
    default augmentation, at a batch size of min(32, N).
 4. Keeps the last epoch and scores the held-out set.
 
-These are provisional defaults, not tuned values: eight blocks, 10 epochs, a learning
-rate of 1e-4, Adam, the default augmentation dose, and the classifier head trained. They
-are options on the command line. I did not tune them on the real validation half, because
-a sweep whose recipe was chosen on the same frames cannot then use those frames to judge
-the recipe. The base model and the recipe will be chosen later on the validation half,
-and the curve will be rebuilt with the chosen values.
+The command-line defaults are the untuned starting recipe: eight blocks, 10 epochs, a learning rate of 1e-4,
+Adam, the default augmentation dose, and the classifier head trained. I did not tune them on the real
+validation half while building the harness, because a sweep whose recipe was chosen on the same frames cannot
+then use those frames to judge the recipe. I chose the recipe afterwards, on the validation half only
+(`scripts/adapt_select.sh`, twelve recipes in two rounds), and scored the test half once for two recipes fixed
+beforehand (`scripts/adapt_final.sh`): the validation winner, with a rate of 1e-5 and one block open, and the
+defaults above for comparison.
 
 There is no validation split inside a cell. A few dozen frames cannot supply one, and
 selecting a checkpoint on ten frames would be selecting noise. The last epoch is kept for
@@ -187,3 +188,9 @@ The descriptor sweep reads 767 scored frames against 3,059 training templates on
 descriptor, then adds one column set per draw. The network sweep runs one fine-tune per
 cell, so its cost is the number of cells (72 by default: one at N=0, ten at each
 intermediate size, one at the pool size) times the epoch budget.
+
+## Results
+
+The recipe selection on the validation half, the choice of the two recipes and the curves on the test half are
+in `docs/course/02-progress.md`, section 2, "Baseline and adaptation". The test half was scored once for each
+recipe, with both recipes fixed first.
