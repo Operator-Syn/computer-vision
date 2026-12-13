@@ -21,40 +21,8 @@
 #
 # Read the summary against the noise floor it prints, not against the best row.
 
-set -u
-cd "$(dirname "$0")/.."
-
-# Settings, all optional. JOBS is how many configurations run at once. Two at once finishes
-# sooner than one after the other and gives identical results (checked run for run), and two
-# is also the memory ceiling: a run holds about 1.8 GB and the desktop leaves roughly 4 GB
-# free. MIN_FREE_MB stops a launch when free memory is lower.
-# RUNS and CV_EXTRA exist so the scheduling can be tested on a scratch directory with a tiny
-# recipe (for example CV_EXTRA="--stage1-epochs 1 --stage2-epochs 1"); leave them unset.
-JOBS=${JOBS:-1}
-RUNS=${RUNS:-runs/regularisation-sweep}
-CV_EXTRA=${CV_EXTRA:-}
-MIN_FREE_MB=${MIN_FREE_MB:-2500}
-mkdir -p "$RUNS/logs"
-
-free_mb() { awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo; }
-
-# Start a configuration in the background, once a slot and enough memory are free.
-launch() {
-    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ] || { [ "$(jobs -rp | wc -l)" -gt 0 ] && [ "$(free_mb)" -lt "$MIN_FREE_MB" ]; }; do
-        wait -n
-    done
-    run "$@" &
-}
-
-run() {
-    local name=$1
-    shift
-    echo "=== $name: $*"
-    PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.crossval \
-        --manifest captures/manifest.csv --k 5 --seeds 0 --device cuda \
-        --out "$RUNS/cv-$name" --resume $CV_EXTRA "$@" >> "$RUNS/logs/cv-$name.log" 2>&1
-    echo "    exit $? ($name)"
-}
+EXPERIMENT=regularisation-sweep
+source "$(dirname "$0")/lib/grid.sh"
 
 # The leak, measured: the same recipe with and without the near-twin purge.
 launch baseline-nopurge
