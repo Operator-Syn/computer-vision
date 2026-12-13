@@ -57,7 +57,7 @@ The `train` dependency group is `anny`, `torch` and `torchvision`. `anny` is unu
 
 Group mode raises `ValueError` if fewer than 10 groups exist, or if any fraction is outside (0, 1). The two fractions are function arguments and have no command-line flag.
 
-On the real manifest, group mode gives train 3,059, validation 767, adaptation pool 527 and test 447 frames (2,211, 553, 346 and 345 groups), as recorded in `progress.md`.
+On the real manifest, group mode gives train 3,059, validation 767, adaptation pool 527 and test 447 frames (2,211, 553, 346 and 345 groups), as recorded in `docs/course/progress.md`.
 
 Two flags do not do what a reader might expect. In session mode, `train` has no `--test-session`, so it always holds out the newest session; `audit` does have `--test-session`. The `--seed` flag does not change the split in either mode, which is deterministic; it seeds training.
 
@@ -112,7 +112,7 @@ Full recipe and its sources are in [training-process.md](training-process.md). W
 
 ## Seeding and reproducibility
 
-`seed_everything` seeds Python, NumPy and Torch and requests deterministic algorithms with `warn_only=True`, so a nondeterministic operation warns and does not stop the run. A seeded rerun matches exactly: seed 1 was run twice on the GPU on the real data and gave the same test accuracy, the same confusion matrix and the same per-epoch losses. Different seeds do not match: four seeds of the same recipe scored 0.899 to 0.924 (mean 0.909, standard deviation 0.011), so a single run is one draw and the result is quoted as the mean. See `progress.md`.
+`seed_everything` seeds Python, NumPy and Torch and requests deterministic algorithms with `warn_only=True`, so a nondeterministic operation warns and does not stop the run. A seeded rerun matches exactly: seed 1 was run twice on the GPU on the real data and gave the same test accuracy, the same confusion matrix and the same per-epoch losses. Different seeds do not match: four seeds of the same recipe scored 0.899 to 0.924 (mean 0.909, standard deviation 0.011), so a single run is one draw and the result is quoted as the mean. See `docs/course/progress.md`.
 
 ## The live camera code
 
