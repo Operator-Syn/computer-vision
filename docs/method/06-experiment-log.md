@@ -685,7 +685,7 @@ single-split model and refused a model from a cross-validation fold, with the me
 frames while the rebuilt split holds 447. In the recorded sample the viewer's smoothed line showed a low
 confidence while the raw line showed 1.000. The replay deliberately cycles through the four poses, so the five
 frames the smoother averages come from different poses. The smoothed line makes sense on a live stream and not
-on this replay, and I have not changed it yet.
+on this replay, and the replay now draws it only when asked, which is changed in J2 below.
 
 ## Phase J. Closing the core (12-14)
 
@@ -702,12 +702,14 @@ strict in `scripts/check_training_procedure.py` raises for a function with posit
 the old call silently dropped the extra default. I found it by reading, reproduced it, made the call
 non-strict with a comment, and added a test that fails under the strict form.
 
-**J2. The replay's smoothed line misled, so it is off by default.** On the real model the smoothed line read
-`bending 0.403` under a raw `bending 1.000`. The replay cycles through the four poses, so the five frames it
-averaged came from different poses and the average said nothing about any of them. `--smooth K` now sets the
-window; the default is 1, which draws no smoothed line, and the running accuracy counts raw predictions
-whatever the window. A test that makes the smoothed label always right showed the printed accuracy staying at
-the raw 4 of 16 and not 16 of 16.
+**J2. The replay's smoothed line misled, so it is off by default.** I replay the smoother over the 48 frames
+of the recording with the final model: in 28 of the 48 the raw label is at least 0.995 confident while the
+5-frame smoothed confidence is below 0.5. Frame 7, for instance, reads raw `bending 1.000` and smoothed
+`bending 0.400`. The replay cycles through the four poses, so the five frames it averaged came from different
+poses and the average said nothing about any of them. `--smooth K` now sets the window; the default is 1,
+which draws no smoothed line, and the running accuracy counts raw predictions whatever the window. A test
+that makes the smoothed label always right showed the printed accuracy staying at the raw 4 of 16 and not 16
+of 16.
 
 **J3. A run records its split.** A training run now writes `split.json` beside `run.json`: the split mode, the
 seed, the purge setting, the manifest and its SHA-256, and the frame counts. The replay refuses a model whose
