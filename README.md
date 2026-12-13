@@ -152,9 +152,12 @@ reference.
 src/totbb/
 ├── public.py      ingest the public dataset: threshold, crop, pad, resize, group
 ├── dataset.py     manifest reading, the session split and the group-disjoint split
+├── purge.py       remove near-twin frames that straddle the train and held-out boundary
 ├── augment.py     mask-safe augmentation: nearest-neighbour warp, rebinarise
 ├── audit.py       effective sample size, chance baseline, the noise floor
 ├── train.py       two-stage fine-tuning, one-shot test, run record
+├── crossval.py    group k-fold cross-validation, resumable, one run per fold and seed
+├── layout.py      refuses an output folder placed directly inside runs/
 ├── normalise.py   crop, pad and resize to the canonical 128x128 mask
 ├── capture.py     camera, warm-up, measured rate (live pipeline)
 ├── background.py  empty-scene model and foreground segmentation (live pipeline)
@@ -163,6 +166,18 @@ src/totbb/
 ├── extract.py     derive masks from clips offline (live pipeline)
 ├── live.py        interactive preview (live pipeline)
 └── probe.py       headless rate and segmentation measurement (live pipeline)
+
+scripts/
+├── lib/grid.sh                the one launcher every sweep script sources; owns the runs/ layout
+├── cv_sweep.sh, cv_confirm.sh                regularisation sweep and its confirmation
+├── cv_trial_grid.sh, cv_optimizer_grid.sh    unfreeze depth, optimiser and stage-2 rate
+├── cv_aug_doses.sh                           augmentation off, half, default and double
+├── cv_confirm_leaders.sh, cv_confirm_dose.sh the recipe candidates again on fresh seeds
+├── paired_cv_diff.py          per-fold paired comparison with an interval
+├── check_training_procedure.py  exits non-zero when a required step or layout rule is missing
+└── profile_input_pipeline.py  where an epoch's time goes
+
+runs/                  results, git-ignored: one folder per experiment (see 04-pipeline.md)
 
 docs/
 ├── course/            what is submitted to the course
@@ -201,6 +216,8 @@ describe the live preview only.
 
 ## Plan
 
-The pipeline and training tooling are complete, with 86 passing tests. The
-public dataset is ingested and split. Still to do are the training runs, the
-descriptor evaluation on the same test frames, and the comparison and report.
+The pipeline and training tooling are complete, with 283 passing tests. The
+public dataset is ingested and split, the network is trained and its recipe has been
+compared across folds and seeds; the numbers are in
+[`docs/course/02-progress.md`](docs/course/02-progress.md). Still to do are the
+four hand-crafted descriptors on the same test frames, and the comparison and report.
