@@ -216,8 +216,9 @@ describe the live preview only.
 
 ## Plan
 
-The pipeline and training tooling are complete, with 283 passing tests. The
-public dataset is ingested and split, the network is trained and its recipe has been
-compared across folds and seeds; the numbers are in
+The pipeline and training tooling are complete, with 285 passing tests. The
+public dataset is ingested and split, and the network is trained. The recipe search is being
+rerun from scratch with the GPU kernels left free and three seeds per recipe, so the earlier
+recipe comparisons are provisional; the numbers and what changed are in
 [`docs/course/02-progress.md`](docs/course/02-progress.md). Still to do are the
 four hand-crafted descriptors on the same test frames, and the comparison and report.
