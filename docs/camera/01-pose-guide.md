@@ -1,7 +1,7 @@
 # Reference: the live camera pipeline (not the data source)
 
 This guide was written for a plan to film one participant. That plan was
-abandoned, because the author cannot film himself, and the experiment now uses a
+abandoned, because I cannot film myself, and the experiment now uses a
 public silhouette dataset. The camera pipeline still works. This file is kept as a
 reference for running it. Nothing here produces the dataset, and the four poses
 below are not the classes of the experiment, which are standing, sitting, bending
