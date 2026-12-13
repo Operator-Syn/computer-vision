@@ -87,7 +87,9 @@ def test_aspect_ratio_is_preserved() -> None:
     cv2.rectangle(mask, (100, 100), (159, 339), 255, cv2.FILLED)
 
     canonical = canonical_mask(silhouette_from(mask))
-    _, _, width, height = cv2.boundingRect(cv2.findContours(canonical, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0][0])
+    _, _, width, height = cv2.boundingRect(
+        cv2.findContours(canonical, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0][0]
+    )
 
     measured = width / height
     assert measured == pytest.approx(0.25, abs=0.05), f"aspect changed to {measured:.3f}"
