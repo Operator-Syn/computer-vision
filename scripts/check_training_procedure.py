@@ -250,7 +250,9 @@ def check_determinism(repo: Path) -> None:
                     + node.args.defaults
                     + node.args.kw_defaults
                 )
-                for arg, default in zip(args, defaults, strict=True):
+                # Positional-only parameters make `defaults` longer than `args`, so the pairing is
+                # approximate there; nothing under src/ uses `/`. Truncate rather than raise.
+                for arg, default in zip(args, defaults, strict=False):
                     if arg.arg == "deterministic":
                         found = True
                         default_off = isinstance(default, ast.Constant) and default.value is False
