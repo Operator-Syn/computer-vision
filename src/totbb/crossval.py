@@ -659,7 +659,9 @@ def cross_validate(
         for seed in seeds:
             run_dir = Path(out_dir) / f"fold{fold.index}" / f"seed{seed}" if out_dir is not None else None
             fingerprint = _run_fingerprint(effective, seed, purge_settings, scored, fold.index)
-            record = _reusable_record(run_dir, fingerprint, fold.index, seed) if resume else None
+            record = (
+                _reusable_record(run_dir, fingerprint, fold.index, seed) if resume and run_dir is not None else None
+            )
             if record is not None:
                 reused.append([fold.index, seed])
             else:
@@ -941,7 +943,7 @@ def main(argv: list[str] | None = None) -> int:
             verify_purged_fold(fold, scored)
             purged.append(scored)
         print(f"\nafter purge at IoU >= {args.purge} (drop={args.purge_drop}) - informational, not gated:")
-        for original, scored in zip(folds, purged):
+        for original, scored in zip(folds, purged, strict=True):
             balance = "  ".join(f"{pose}={sum(1 for r in scored.test if r.pose == pose)}" for pose in POSES)
             print(
                 f"fold {original.index}: train {len(scored.train):5d}  validation {len(scored.validation):4d}  "
@@ -954,6 +956,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     if args.dry_run:
         return 0
+    assert args.out is not None  # parser.error above refuses a missing --out unless --dry-run
 
     # Imported here and nowhere else, so the rest of the module needs no torch.
     from .train import MaskCache, fine_tune
