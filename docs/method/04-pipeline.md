@@ -24,7 +24,7 @@ Run everything from the repository root.
 | Cross-validate | `crossval.py` | `PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.crossval --manifest captures/manifest.csv --k 5 --seeds 0 --device cuda --purge 0.85 --resume --out runs/<experiment>/cv-<name>` |
 | Sweep or grid | `scripts/cv_*.sh` | see "Sweep and grid scripts" below |
 | Procedure check | `scripts/check_training_procedure.py` | `python scripts/check_training_procedure.py .` (exits non-zero when a required step is missing) |
-| Tests | `tests/` | `uv run --group train pytest` (283 pass; I ran them) |
+| Tests | `tests/` | `uv run --group train pytest` (285 pass; I ran them) |
 
 The split is not a separate command. `audit` and `train` both call `dataset.split_groups` (or `dataset.split`) on the manifest, and the split is deterministic, so both see the same partition.
 
