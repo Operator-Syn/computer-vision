@@ -89,7 +89,7 @@ into the adaptation pool and the test half.
 
 Always predicting the largest class scores 0.273 on the test set. With 447 test
 frames, two runs must differ by at least 6.6 accuracy points to be told apart.
-A chance-level result would land between 0.455 and 0.547 at 95%.
+At the 0.273 baseline, the 95% interval on 447 test frames is 0.234 to 0.316.
 
 ## The live camera pipeline
 
@@ -169,6 +169,10 @@ docs/
 ├── progress.md       CSC173 progress report
 ├── pose-guide.md     reference for the live camera pipeline, not the data source
 ├── recording-plan.md reference for the live camera pipeline, not the data source
+├── method-overview.md  how the steps below relate, with a diagram
+├── data-acquisition.md where the data came from and what was rejected
+├── data-cleaning.md    how the corpus becomes masks, and its known leak
+├── pipeline.md         end to end commands, environments and flags
 └── training-process.md how a run works, and where each choice came from
 ```
 
