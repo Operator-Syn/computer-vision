@@ -16,10 +16,16 @@ torch = pytest.importorskip("torch", reason="training tests need the train depen
 
 from totbb.dataset import POSES, split  # noqa: E402
 from totbb.train import (  # noqa: E402
+    STAGE1_LR,
+    STAGE2_LR,
+    _make_optimizer,
+    _make_stage2_scheduler,
+    _regularisation_diagnostics,
     build_model,
     confusion_matrix,
     fine_tune,
     macro_f1,
+    set_head_dropout,
     synthetic_records,
     trainable_parameters,
 )
@@ -152,3 +158,167 @@ def test_fine_tune_writes_a_record(tmp_path):
     assert saved["selection"]["on"] == "validation accuracy"
     assert len(saved["history"]) == 2
     assert {epoch["stage"] for epoch in saved["history"]} == {1, 2}
+
+
+def _run(out_dir, **options):
+    """Run the abbreviated recipe the regression tests share."""
+    result = split(synthetic_records(per_class=12))
+    return fine_tune(
+        result.train,
+        result.validation,
+        result.test,
+        out_dir,
+        seed=0,
+        unfreeze_blocks=1,
+        stage1_epochs=1,
+        stage2_epochs=1,
+        device="cpu",
+        pretrained=False,
+        **options,
+    )
+
+
+def _comparable(record):
+    """Return the parts of a record that must reproduce, without wall-clock time."""
+    history = [{k: v for k, v in epoch.items() if k != "seconds"} for epoch in record["history"]]
+    return history, record["test"], record["selection"]
+
+
+def test_default_run_is_deterministic(tmp_path):
+    """Two default runs with one seed must agree on everything but the clock."""
+    first = _run(tmp_path / "a")
+    second = _run(tmp_path / "b")
+
+    assert _comparable(first) == _comparable(second)
+    assert first["test"]["confusion_matrix"] == second["test"]["confusion_matrix"]
+
+
+def test_explicit_defaults_equal_omitted_arguments(tmp_path):
+    """Spelling out the new defaults must not change a single metric."""
+    omitted = _run(tmp_path / "a")
+    explicit = _run(
+        tmp_path / "b", label_smoothing=0.0, weight_decay=0.0, head_dropout=None, stage2_schedule="constant"
+    )
+
+    assert _comparable(omitted) == _comparable(explicit)
+
+
+def test_label_smoothing_changes_the_loss(tmp_path):
+    """Smoothed targets give a different loss from hard targets on the same weights."""
+    plain = _run(tmp_path / "a")
+    smoothed = _run(tmp_path / "b", label_smoothing=0.1)
+
+    assert smoothed["history"][0]["train_loss"] != plain["history"][0]["train_loss"]
+    assert smoothed["history"][0]["val_loss"] != plain["history"][0]["val_loss"]
+    assert smoothed["recipe"]["label_smoothing"] == 0.1
+
+
+def test_adamw_is_used_only_when_weight_decay_is_positive(tmp_path, monkeypatch):
+    """Weight decay switches both stages to AdamW; zero keeps plain Adam."""
+    params = [torch.nn.Parameter(torch.zeros(1))]
+
+    assert type(_make_optimizer(params, 1e-3, 0.0)) is torch.optim.Adam
+    decayed = _make_optimizer(params, 1e-3, 0.01)
+    assert type(decayed) is torch.optim.AdamW
+    assert decayed.param_groups[0]["weight_decay"] == 0.01
+
+    built = []
+
+    class Spy(torch.optim.AdamW):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            built.append(self)
+
+    monkeypatch.setattr(torch.optim, "AdamW", Spy)
+    record = _run(tmp_path, weight_decay=0.05)
+
+    assert [o.param_groups[0]["lr"] for o in built][0] == STAGE1_LR
+    assert len(built) == 2, "one optimizer per stage"
+    assert all(o.param_groups[0]["weight_decay"] == 0.05 for o in built)
+    assert record["recipe"]["weight_decay"] == 0.05
+
+
+def test_head_dropout_sets_p_and_default_leaves_it():
+    """The existing Dropout layer takes the requested p; None leaves the library value."""
+    model = build_model(0, pretrained=False)
+    dropout = next(m for m in model.classifier if isinstance(m, torch.nn.Dropout))
+    library_default = dropout.p
+
+    set_head_dropout(model, 0.5)
+
+    assert dropout.p == 0.5
+    assert library_default == 0.2
+
+
+def test_head_dropout_reaches_the_recorded_run(tmp_path):
+    """A different dropout changes training, and the record states the setting."""
+    default = _run(tmp_path / "a")
+    none_dropout = _run(tmp_path / "b", head_dropout=0.0)
+
+    assert default["recipe"]["head_dropout"] is None
+    assert none_dropout["recipe"]["head_dropout"] == 0.0
+    assert none_dropout["history"][0]["train_loss"] != default["history"][0]["train_loss"]
+
+
+def test_cosine_decays_stage_two_rate_and_constant_does_not():
+    """Cosine lowers the rate each epoch; constant holds it."""
+
+    def rates(schedule):
+        optimizer = torch.optim.Adam([torch.nn.Parameter(torch.zeros(1))], lr=STAGE2_LR)
+        scheduler = _make_stage2_scheduler(optimizer, schedule, epochs=4)
+        seen = [optimizer.param_groups[0]["lr"]]
+        for _ in range(4):
+            optimizer.step()
+            if scheduler is not None:
+                scheduler.step()
+            seen.append(optimizer.param_groups[0]["lr"])
+        return seen
+
+    cosine = rates("cosine")
+    constant = rates("constant")
+
+    assert cosine[0] == STAGE2_LR
+    assert all(later < earlier for earlier, later in zip(cosine, cosine[1:]))
+    assert cosine[-1] == pytest.approx(0.0, abs=1e-12)
+    assert constant == [STAGE2_LR] * 5
+
+
+def test_invalid_settings_raise_value_error(tmp_path):
+    """Bad regularisation settings fail before any training starts."""
+    with pytest.raises(ValueError):
+        _run(tmp_path, stage2_schedule="linear")
+    with pytest.raises(ValueError):
+        _run(tmp_path, head_dropout=1.0)
+    with pytest.raises(ValueError):
+        _run(tmp_path, head_dropout=-0.1)
+    with pytest.raises(ValueError):
+        _run(tmp_path, weight_decay=-0.01)
+    with pytest.raises(ValueError):
+        _run(tmp_path, label_smoothing=1.0)
+    with pytest.raises(ValueError):
+        set_head_dropout(build_model(0, pretrained=False), 1.5)
+    assert not (tmp_path / "run.json").exists()
+
+
+def test_clean_diagnostic_gap_is_train_minus_validation(tmp_path):
+    """The clean train and validation scores are recorded, and the gap is in points."""
+    record = _run(tmp_path)
+    clean = record["diagnostics_clean"]
+
+    assert set(clean) == {"train_accuracy", "val_accuracy", "gap_points"}
+    assert clean["gap_points"] == pytest.approx(100 * (clean["train_accuracy"] - clean["val_accuracy"]), abs=0.02)
+    # Eval mode on the selected checkpoint reproduces the selection score exactly.
+    assert clean["val_accuracy"] == pytest.approx(record["selection"]["best_val_accuracy"])
+
+
+def test_regularisation_diagnostics_fire_on_their_own_thresholds():
+    """Overfitting and still-improving are separate warnings with separate triggers."""
+    flat = [0.9, 0.8, 0.85]
+    falling = [0.9, 0.8, 0.7]
+
+    assert _regularisation_diagnostics(8.0, flat) == []
+    assert _regularisation_diagnostics(8.01, flat)[0].startswith("overfitting:")
+    still = _regularisation_diagnostics(0.0, falling)
+    assert len(still) == 1 and "still improving" in still[0]
+    assert len(_regularisation_diagnostics(9.0, falling)) == 2
+    assert _regularisation_diagnostics(0.0, [0.5]) == [], "one epoch has no trend"
