@@ -110,7 +110,7 @@ Linking every pair above a threshold, transitively (connected components), was t
 
 At 0.85 one group would hold 345 frames, so the transitive version is not a usable replacement. The code keeps the greedy grouping.
 
-The planned fix is to purge from the held-out sets any frame whose nearest training frame is at or above 0.85 IoU. It is not implemented. Nothing in `src/` does it.
+The fix is to purge from the held-out sets any frame whose nearest training frame is at or above 0.85 IoU, or alternatively the training frames that have a twin there. `totbb.purge` does both (`python -m totbb.purge --manifest captures/manifest.csv --threshold 0.85`) and then re-measures the survivors with an independent comparator. On the real split, `heldout` mode removes 73 test frames (447 to 374) and `train` mode removes 307 training frames. `crossval` and `train` take it as `--purge 0.85`. Purging does not remove a test frame's twins in validation or in the adaptation pool; it measures them and reports the count.
 
 ## One transform in two places
 
