@@ -110,6 +110,40 @@ def test_refuses_a_dotdot_out_folder(tree: Path) -> None:
     assert er.main(["--runs", "runs", "--out", "../escape"]) == 2
 
 
+def test_an_unwritable_output_folder_exits_2_with_one_line(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    if os.geteuid() == 0:
+        pytest.skip("root can write into a folder with mode 0o500")
+    out = tree / "results"
+    out.mkdir()
+    out.chmod(0o500)
+
+    try:
+        assert er.main(["--runs", "runs", "--out", "results"]) == 2
+        captured = capsys.readouterr()
+    finally:
+        out.chmod(0o700)
+
+    lines = captured.err.strip().splitlines()
+    assert len(lines) == 1
+    assert "results" in lines[0]
+    assert "Permission denied" in lines[0]
+    assert list(out.iterdir()) == []
+
+
+def test_a_failed_copy_leaves_no_partial_file(tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def failing_copyfile(source: str, target: str) -> None:
+        Path(target).write_text("half a record")
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(er.shutil, "copyfile", failing_copyfile)
+
+    with pytest.raises(OSError):
+        er.export("runs", "results")
+
+    assert not list((tree / "results").rglob("*.json"))
+    assert not list((tree / "results").rglob("*.part"))
+
+
 def test_does_not_follow_a_symlink_outside_runs(tree: Path, tmp_path: Path) -> None:
     secret = touch(tmp_path.parent / "secret-run.json", '{"secret": 1}')
     link = tree / "runs" / "a" / "run.json"
