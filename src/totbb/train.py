@@ -90,16 +90,26 @@ IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 
 
-def seed_everything(seed: int) -> None:
-    """Seed every generator the run touches.
+def seed_everything(seed: int, deterministic: bool = False) -> None:
+    """Seed every generator the run touches, and say whether the kernels may vary.
 
-    A determinism claim is only testable if the seeds are set everywhere, so this
-    sets Python, NumPy and Torch, and disables Torch's non-deterministic kernels.
+    The seed fixes the starting weights of the new layers, the shuffle order and the
+    augmentation draws. With `deterministic` off, which is the default, the GPU kernels
+    are left free to vary, so two runs with the same seed and the same recipe finish
+    with slightly different accuracies, as an ordinary training run does. That spread
+    is real, and the procedure measures it by repeating each recipe and reporting the
+    mean and the range rather than one number. With `deterministic` on, Torch is asked
+    for deterministic kernels and a rerun repeats exactly; the tests that compare two
+    code paths bit for bit need that.
+
+    Both branches set the Torch switches explicitly, because they are process-wide and
+    would otherwise carry over from an earlier run in the same process.
     """
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
-    torch.use_deterministic_algorithms(True, warn_only=True)
+    torch.use_deterministic_algorithms(deterministic, warn_only=True)
+    torch.backends.cudnn.deterministic = deterministic
 
 
 DEFAULT_CACHE_BYTES = 512 * 1024 * 1024
@@ -661,6 +671,7 @@ def fine_tune(
     device: str = "cpu",
     pretrained: bool = True,
     *,
+    deterministic: bool = False,
     label_smoothing: float = 0.0,
     weight_decay: float = 0.0,
     head_dropout: float | None = None,
@@ -681,6 +692,9 @@ def fine_tune(
         test_records: held-out frames, scored once.
         out_dir: run directory; created if absent.
         seed: seeds Python, NumPy and Torch.
+        deterministic: request deterministic kernels so a rerun repeats exactly. Off by
+            default: runs then differ slightly from one another, which is the spread the
+            procedure reports. Needed only to compare two code paths bit for bit.
         unfreeze_blocks: trailing feature blocks unfrozen for stage 2.
         stage1_epochs: head-only epochs.
         stage2_epochs: fine-tuning epochs.
@@ -737,7 +751,7 @@ def fine_tune(
         raise ValueError(f"aug_shift must be in [0, 0.5], got {aug_shift}")
 
     require_experiment_folder(out_dir)
-    seed_everything(seed)
+    seed_everything(seed, deterministic)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -884,6 +898,7 @@ def fine_tune(
             "pretrained": pretrained,
             "unfreeze_blocks": unfreeze_blocks,
             "optimizer": optimizer,
+            "deterministic": deterministic,
             "augment": {
                 "on": augment,
                 "rotation_deg": aug_rotation_deg,
@@ -995,6 +1010,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--manifest", default="captures/manifest.csv", help="capture manifest")
     parser.add_argument("--out", default="runs/single-split/train", help="run directory")
     parser.add_argument("--seed", type=int, default=0, help="seed for split and training")
+    parser.add_argument(
+        "--deterministic",
+        action="store_true",
+        help="request deterministic kernels so a rerun repeats exactly (default: runs vary slightly, as training does)",
+    )
     parser.add_argument("--unfreeze-blocks", type=int, default=DEFAULT_UNFREEZE_BLOCKS)
     parser.add_argument("--stage1-epochs", type=int, default=STAGE1_EPOCHS)
     parser.add_argument("--stage2-epochs", type=int, default=STAGE2_EPOCHS)
@@ -1072,6 +1092,7 @@ def main(argv: list[str] | None = None) -> int:
         result.test,
         Path(args.out),
         seed=args.seed,
+        deterministic=args.deterministic,
         unfreeze_blocks=args.unfreeze_blocks,
         stage1_epochs=args.stage1_epochs,
         stage2_epochs=args.stage2_epochs,
