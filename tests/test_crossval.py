@@ -28,7 +28,7 @@ from totbb.dataset import POSES, Record
 def make_records(groups_per_class: int | dict[str, int] = 10, frames_per_group: int = 1) -> list[Record]:
     """Build records whose `session` is a per-class near-duplicate group id.
 
-    Ids are numbered per class in scan order, as the public corpus numbers them.
+    Ids are numbered per class in scan order, as the public dataset numbers them.
     A dict gives each pose its own group count.
     """
     counts = groups_per_class if isinstance(groups_per_class, dict) else {pose: groups_per_class for pose in POSES}
@@ -454,7 +454,7 @@ def test_dry_run_prints_fold_sizes_without_training(tmp_path, capsys):
 def test_folds_are_balanced_by_frame_count_not_group_count():
     """Groups hold 1 to 16 frames, so dealing by position leaves folds uneven.
 
-    Regression for the real corpus: a round-robin gave fold sizes of 920 to 1,004
+    Regression for the real dataset: a round-robin gave fold sizes of 920 to 1,004
     frames and a class share 3.3 points off. Dealing by size gives every fold the
     same number of frames per class when the groups allow it.
     """
