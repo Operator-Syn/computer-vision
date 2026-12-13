@@ -225,9 +225,20 @@ configurations share folds), so the analysis is paired by fold and lives in
 copy of the script kept in the author's `small-dataset-finetuning` skill, which owns it).
 
 **E5. A limit on the sweep.** Recipes were compared on the test folds, so the winner's
-number is selected on test and biased upward. The headline stays the baseline's 0.917. A
-confirmation on seeds 1 and 2, which the selection never used, is running (see Phase F);
-its result is not yet recorded.
+number is selected on test and biased upward, so the sweep's 0.917 for the baseline (seed 0)
+is not the headline. A
+confirmation on seeds 1 and 2, which the selection never used, was run afterwards and is
+reported in E6.
+
+**E6. The confirmation on fresh seeds.** The baseline, 20 stage-2 epochs and the combined
+recipe were run on seeds 1 and 2 on the same folds and purge. Twenty epochs beat the
+baseline in all three seeds (+0.72 in the sweep, then +0.61 and +1.52), about one point on
+average, so the sweep's winner was not a seed-0 accident. The paired interval on the fresh
+seeds is -0.82 to +2.95 points, wide because one fold moved by 2.5 and 5.0 points, so the
+effect is real in direction and unproven in size. The combined recipe gained 1.02 points
+against 1.06 for 20 epochs alone, so label smoothing, weight decay and the cosine schedule
+add nothing measurable. The headline stays the baseline recipe (0.915 over three seeds), with
+20 epochs reported beside it. Numbers are in `02-progress.md`.
 
 ## Phase F. Throughput (12-13)
 
@@ -264,8 +275,10 @@ fold now goes through the real command line, twice, before any sweep launches.
 **F6. A prefetch thread (`1fedc63`).** One background thread prepares the next batches in
 the same order from the same random generator. On the CPU with a simulated GPU step an
 epoch fell from 0.292 s to 0.167 s. A real GPU fold reproduced its stored result exactly.
-The real GPU speed-up has not been measured yet, because the GPU was busy with the
-confirmation run.
+Measured on the idle GPU afterwards, a warm epoch went from 1.32 s to 1.08 s (1.23 times),
+and prefetch depths 2 and 4 were the same. The GPU alone needs 0.64 s, so the epoch is
+still 68% above its floor: the thread hides only about a quarter of the augmentation, which
+means OpenCV releases the lock only in part.
 
 **F7. What was held back, and why it changed.** Worker processes and GPU augmentation were
 first set aside because they "would change the random stream". Reading `augment.py`
@@ -273,8 +286,11 @@ corrected that for worker processes: every random draw depends only on the previ
 and never on the image, so the draws can be made in order in the parent process and the
 workers can apply fixed parameters, which keeps the stream and the batches identical. GPU
 augmentation cannot be made exact, because `cv2.warpAffine` and `grid_sample` use
-different pixel conventions. Neither is built; whether to build worker processes depends on
-the prefetch measurement.
+different pixel conventions. Neither is built. The gate set beforehand was that worker processes were worth building
+only if the prefetched epoch stayed more than about 25% above the GPU floor. It is 68%
+above, so the gate is met, but the saving is small in absolute terms: roughly 1.08 s to
+0.7 s per epoch, a few minutes on an eight-configuration sweep. With the descriptor
+comparison still undone, that time is better spent there, and worker processes are deferred.
 
 ## Retractions
 
@@ -309,8 +325,9 @@ the prefetch measurement.
 ## What this adds up to
 
 The classifier works on the held-out groups: 0.909 over four seeds on the single split, and
-0.917 pooled over five folds with near-twins purged. Regularisation does not help
-measurably because the model is not strongly overfit. Training longer might. The leak that
+0.915 averaged over three seeds on five folds with near-twins purged. Regularisation does not
+help measurably because the model is not strongly overfit. Training longer helps by about one
+point in all three seeds, without a significant interval. The leak that
 was measured did not inflate the score. What is not done is the comparison the project is
 named for: the four hand-crafted descriptors have no numbers yet, and generalisation to an
 unseen person is untested because the corpus carries no subject metadata.
