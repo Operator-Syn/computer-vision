@@ -871,7 +871,7 @@ def main(argv: list[str] | None = None) -> int:
 
     Usage:
         python -m totbb.crossval --manifest captures/manifest.csv --k 5 --seeds 0 \\
-            --out runs/cv-<name> --device cuda [--resume] [--label-smoothing 0.1 ...]
+            --out runs/<experiment>/cv-<name> --device cuda [--resume] [--label-smoothing 0.1 ...]
         python -m totbb.crossval --manifest captures/manifest.csv --dry-run
 
     Recipe options such as `--stage2-epochs` are read from the signature of
