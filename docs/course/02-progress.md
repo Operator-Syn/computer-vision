@@ -11,7 +11,7 @@
 | Dataset Preparation | Complete | 4,800 public frames ingested, grouped and split |
 | Initial Training | Complete | Four GPU seeds and one CPU run on the single split: 0.909 mean, sd 0.011 |
 | Baseline Evaluation | Not started | The four hand-crafted descriptors have no numbers yet; the comparison the project is named for is still to do |
-| Model Fine-tuning | In progress | Eight recipes compared on five folds, one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own. Later grids varied the unfreeze depth, the optimiser and the stage-2 rate for the first time. Both grids point at one cause: the inherited stage-2 rate of 7e-5 is too low. Adam at 1e-4 gains 0.68 points and Adafactor at 1e-2 gains 1.11, each on all five folds, while the recipes left at 7e-5 do not move. All three were selected on test folds. On fresh seeds neither recipe candidate survives: Adafactor falls from +1.11 to +0.80 points and Adam from +0.68 to +0.87, and both intervals include zero, so the direction holds but the size is unestablished. On augmentation, halving the dose gains 0.49 points on all five folds while switching it off is not distinguishable from leaving it on, so its benefit on this data is unestablished rather than assumed |
+| Model Fine-tuning | In progress | Eight recipes compared on five folds, one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own. Later grids varied the unfreeze depth, the optimiser and the stage-2 rate for the first time. Both grids point at one cause: the inherited stage-2 rate of 7e-5 is too low. Adam at 1e-4 gains 0.68 points and Adafactor at 1e-2 gains 1.11, each on all five folds, while the recipes left at 7e-5 do not move. All three were selected on test folds. On fresh seeds neither recipe candidate survives: Adafactor falls from +1.11 to +0.80 points and Adam from +0.68 to +0.87, and both intervals include zero, so the direction holds but the size is unestablished. On augmentation, halving the dose gains 0.49 points on all five folds while switching it off is not distinguishable from leaving it on, so its benefit on this data is unestablished rather than assumed. The half dose also failed to hold on fresh seeds (+0.59 points, interval -0.75 to +1.94). Three candidates found on the test folds, three that kept their sign and none that cleared zero, so the inherited recipe stays the headline |
 
 ## 1. Dataset progress
 
@@ -200,7 +200,7 @@ earlier run used:
 | Double the default | -0.12 points | -0.80 to +0.57 | 3 of 5 | not distinguishable |
 | Off | -0.74 points | -1.93 to +0.46 | 1 of 5 | not distinguishable |
 
-The default dose is mildly too strong, and halving it is a cheap half point. The last row is the one
+The default dose is mildly too strong, and halving it is a cheap half point. On seeds the selection never touched the half dose gained 0.59 points, but its interval, -0.75 to +1.94, includes zero and it won three folds of five rather than all five, so it replicated in direction and not in size, like the recipe candidates. The last row is the one
 worth stating plainly: with augmentation switched off the score falls 0.74 points, but the interval
 includes zero, so **this experiment cannot show that augmentation helps on this data**. That is not
 the same as showing it is useless — the estimate leans its way — and what it does establish is that the
@@ -299,8 +299,9 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 - [x] Confirm the best recipe on seeds 1 and 2 (direction held; interval still includes zero)
 - [x] Remove the CPU bottleneck (epoch about 3.1 s to about 1.2 s, bit-identical; parallel augmentation measured and did not help)
 - [x] Analyse the unfreeze and optimiser grid (one distinguishable result: stage 2 at 1e-4)
-- [ ] Confirm the 1e-4 stage-2 rate on seeds never used for selection
-- [ ] Finish and analyse the current-optimiser and augmentation-dose grids (running)
+- [x] Confirm the stage-2 rate, the optimiser and the half dose on seeds never used for selection (direction held, none cleared zero)
+- [x] Analyse the current-optimiser and augmentation-dose grids
+- [ ] Buy resolution for the recipe question: more held-out frames or more seeds per recipe, since another sweep on the same 447 frames adds only another biased estimate
 - [ ] Evaluate the four hand-crafted descriptors on the identical test frames and folds
 - [ ] Run the adaptation sweep and plot accuracy against N (values of N not yet fixed)
 - [ ] Write the training curves and the confusion matrix to `docs/images/` and link them above
