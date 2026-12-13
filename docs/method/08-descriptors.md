@@ -1,20 +1,20 @@
 # Hand-made shape descriptors
 
-This step scores four classical shape descriptors on the same pose-recognition task as the fine-tuned network. Each descriptor is a distance between two binary masks, and each classifier is one-nearest-neighbour: a test frame takes the pose of the training frame with the smallest distance. Nothing is fitted and nothing is random, so a descriptor run needs one seed.
+In this step I score four classical shape descriptors on the same pose-recognition task as the fine-tuned network. Each descriptor is a distance between two binary masks, and each classifier is one-nearest-neighbour: a test frame takes the pose of the training frame with the smallest distance. Nothing is fitted and nothing is random, so a descriptor run needs one seed.
 
-The point of the comparison is to see how far hand-made shape features get on 128x128 silhouettes, and where they fail, before the network's result is read.
+I want to see how far hand-made shape features get on 128x128 silhouettes, and where they fail, before I read the network's result.
 
 ## The masks the descriptors start from
 
-Every descriptor reads the same stored masks as the network: `captures/public/<class>/NNNNN.png`, 128x128 pixels, foreground 255 and background 0. Ingestion already cropped each figure to its bounding box, padded the shorter side with zeros to a square, and resized to 128x128. The stored mask is therefore already centred and scaled once.
+Every descriptor reads the same stored masks as the network, so I can compare them on identical frames: `captures/public/<class>/NNNNN.png`, 128x128 pixels, foreground 255 and background 0. Ingestion already cropped each figure to its bounding box, padded the shorter side with zeros to a square, and resized to 128x128. The stored mask is therefore already centred and scaled once.
 
-"Raw" in descriptor 1 below means no extra alignment on top of that stored mask. It does not mean the untouched photograph. The manifest records only the mask path, not the source image, so a variant that resizes the original photograph straight to 128x128 cannot be built from the manifest alone; it would need the ingestion step to keep the source filename.
+"Raw" in descriptor 1 below means no extra alignment on top of that stored mask. It does not mean the untouched photograph. My manifest records only the mask path, not the source image, so a variant that resizes the original photograph straight to 128x128 cannot be built from it alone; I would have to change ingestion to keep the source filename, and I did not.
 
 A mask is read as grayscale and everything above 127 is foreground. A mask of another size is resized to 128x128 with nearest-neighbour sampling, which does not happen with this dataset.
 
 ## The classifier
 
-For a test frame, the distance to every training frame is computed and the smallest is taken. The test frame receives that training frame's pose. Ties go to the first training frame in the order given, which the split fixes, so a run repeats exactly. The training frames are the only templates; validation frames are never templates.
+For a test frame, I compute the distance to every training frame and take the smallest. The test frame receives that training frame's pose. Ties go to the first training frame in the order given, which the split fixes, so a run repeats exactly. The training frames are the only templates; validation frames are never templates.
 
 Accuracy and macro-averaged F1 are computed from the 4x4 confusion matrix (true pose by predicted pose), whose entries sum to the number of scored frames.
 
@@ -36,7 +36,7 @@ Each mask is normalised once, when it is prepared, not once per pair:
 2. Move the centroid to the centre of the image.
 3. Scale about the centroid so that the square root of the foreground area equals 40 pixels.
 
-The scale factor is `40 / sqrt(area)`, and nearest-neighbour sampling keeps the result binary. The constant 40 was the best of 32, 36, 40, 48 and 64 on the validation half. It is close to the smallest square root of area in the training masks (37.3 pixels): all but four of the 3,059 training masks shrink slightly, and those four grow by at most 7%, so a few pixels at the image edge may be lost. The normalised foreground area is 1,600 pixels, up to rounding at the edge.
+The scale factor is `40 / sqrt(area)`, and nearest-neighbour sampling keeps the result binary. I chose the constant 40 because it was the best of 32, 36, 40, 48 and 64 on the validation half. It is close to the smallest square root of area in the training masks (37.3 pixels): all but four of the 3,059 training masks shrink slightly, and those four grow by at most 7%, so a few pixels at the image edge may be lost. The normalised foreground area is 1,600 pixels, up to rounding at the edge.
 
 The distance is then one minus the intersection over union of two normalised masks, as in descriptor 1. This removes translation and uniform scale. It does not remove rotation, reflection or a change in pose.
 
@@ -77,7 +77,7 @@ python -m totbb.classical --manifest captures/manifest.csv --descriptor raw_iou
 python -m totbb.classical --manifest captures/manifest.csv --descriptor all
 ```
 
-A run with `--k 5 --purge 0.85` builds five group-disjoint folds with the same function the network uses, removes near-twins from the held-out sets with the same purge, and writes `runs/descriptors/cv-<descriptor>/cv.json`. The folds and the purge are therefore identical to the network's, so a difference between a descriptor and the network is not a difference of partition. `--descriptor all` runs the four descriptors one after another.
+A run with `--k 5 --purge 0.85` builds five group-disjoint folds with the same function I use for the network, removes near-twins from the held-out sets with the same purge, and writes `runs/descriptors/cv-<descriptor>/cv.json`. The folds and the purge are therefore identical to the network's, so a difference between a descriptor and the network is not a difference of partition. `--descriptor all` runs the four descriptors one after another.
 
 Single split, which scores one descriptor once on the validation or test half of the group split used by the training command:
 
@@ -104,7 +104,7 @@ The single-split mode prints accuracy, macro-averaged F1 and the confusion matri
 
 ## Fixed parameters
 
-Nothing here is fitted, and the only seed is 0 because no step draws a random number. The three numeric parameters are fixed by a stated rule:
+Nothing here is fitted, and the only seed is 0 because no step draws a random number. I fixed the three numeric parameters by a stated rule:
 
 | Parameter | Value | Rule |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ Nothing here is fitted, and the only seed is 0 because no step draws a random nu
 | DTW band | 1 sample | the narrowest band that allows a one-sample shift; wider bands scored lower on the validation half |
 | scale constant | 40 pixels | chosen on the validation half against 32, 36, 48 and 64; near the smallest training square root of area (37.3 pixels), so almost every mask shrinks |
 
-The cross-validation record stores the descriptor's name and every parameter with it, so a stored result can be traced to the settings that produced it.
+The cross-validation record stores the descriptor's name and every parameter with it, so I can trace a stored result to the settings that produced it.
 
 ## Known limits
 
@@ -120,4 +120,4 @@ The cross-validation record stores the descriptor's name and every parameter wit
 - Descriptor 3 is invariant to rotation and scale, which can make different poses look alike.
 - Descriptor 4 uses only the outer contour, so fore-aft detail and interior shape are lost.
 - None of the descriptors is rotation-invariant through descriptor 1 or 2, and descriptor 4 is not mirror-invariant.
-- The test frames are scored once, at the end. Every choice above was made from a stated rule or checked on the validation half; the test half was not scored while building them.
+- I score the test frames once, at the end. I made every choice above from a stated rule or checked it on the validation half, and I did not score the test half while building them.
