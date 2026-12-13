@@ -23,10 +23,10 @@ background.
 
 - **Total images:** 4,800 ingested at 512 by 512 and reduced to 128 by 128 masks.
 - **Preprocessing applied:** threshold the figure as dark, crop to its bounding box, pad to a square, resize to 128 by 128, and keep a pixel when at least half of it was figure. The figure is padded and never stretched, because aspect ratio is part of the class signal.
-- **Groups:** frames are grouped by near-duplicate similarity at IoU 0.85 on a 32 by 32 signature. The 4,800 frames fall into 3,455 groups: standing 749, sitting 884, bending 754 and lying 1,068. At IoU 0.80 most sampled frames are still in their own group, so the corpus is varied and not one silhouette duplicated. Frames per group average between 1.3 and 1.5.
+- **Groups:** frames are grouped by near-duplicate similarity at IoU 0.85 on a 32 by 32 signature. The 4,800 frames fall into 3,455 groups: standing 749, sitting 884, bending 754 and lying 1,068. At IoU 0.80 most sampled frames are still in their own group, so the dataset is varied and not one silhouette duplicated. Frames per group average between 1.3 and 1.5.
 - **Split:** group-disjoint, by `split_groups` in `src/totbb/dataset.py`. 20% of groups are held out, and that set is divided into an adaptation pool and a test half. Validation is 20% of the remaining groups, chosen by the same stride so each class stays in proportion.
 
-| Set | Frames | Share of corpus | Groups |
+| Set | Frames | Share of dataset | Groups |
 | --- | --- | --- | --- |
 | Train | 3,059 | 64% | 2,211 |
 | Validation | 767 | 16% | 553 |
@@ -34,7 +34,7 @@ background.
 | Test | 447 | 9% | 345 |
 
 The split is **64 / 16 / 11 / 9**. Inside the training portion it is 80 / 20 (train
-against validation); the held-out portion is 20% of the corpus, split about evenly
+against validation); the held-out portion is 20% of the dataset, split about evenly
 into the adaptation pool and the test half.
 
 **What the held-out set can resolve.** Always predicting the largest class scores
@@ -43,7 +43,7 @@ test frames, the smallest difference between two runs that can be told apart is
 6.6 accuracy points. At the 0.273 baseline, the 95% interval on 447 test frames is 0.234 to 0.316. The 447 frames come from 345 groups, so the honest description is 345
 held-out groups, not 447 independent samples.
 
-**Limitations.** The corpus carries no subject and no session metadata, so the
+**Limitations.** The dataset carries no subject and no session metadata, so the
 held-out axis is a near-duplicate group and not a person. Generalisation to an
 unseen body is untested and is not claimed. The project no longer records its
 own data. The camera pipeline still exists and works, but it is not the data
@@ -192,19 +192,19 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 |-------|--------|------------|
 | Camera advertises 30 fps at 640×480 and 1280×720 but delivers 15.07 at both | Resolved | Measured all four modes with `v4l2-ctl`; chose 1280×720 MJPEG, which costs no frame rate and gives four times the pixels |
 | OpenCV ships no wheels for the system Python 3.14 | Resolved | Pinned CPython 3.12.16 in `.python-version`; dependencies locked in `uv.lock` |
-| No public dataset labels the four original target poses | Superseded | The self-recording plan was abandoned because the author cannot film himself. The project now uses a public corpus with four different posture classes: standing, sitting, bending and lying |
-| `legs_apart` expected to be unreliable | Superseded | The original poses are no longer used; the classes are now those of the public corpus |
+| No public dataset labels the four original target poses | Superseded | The self-recording plan was abandoned because the author cannot film himself. The project now uses a public dataset with four different posture classes: standing, sitting, bending and lying |
+| `legs_apart` expected to be unreliable | Superseded | The original poses are no longer used; the classes are now those of the public dataset |
 | Auto-exposure shifts when a person enters frame and breaks segmentation | Mitigated | Reference is a per-pixel median of 25 empty-scene frames, frozen afterwards, with an explicit recalibrate key |
 | The default PyTorch install pulled the CUDA build: 2.5 GB of NVIDIA wheels, an hour of downloading and nothing installed | Resolved | Pinned the CPU-only wheel index in `pyproject.toml` and relocked; the install then took minutes and the venv is 1.7 GB instead of several |
 | Mendeley serves the CAUCAFall archive only through a short-lived signed URL | Resolved | The bare S3 object returns 403 AccessDenied. The documented endpoint 302s to a signature that expires in 300 seconds, so the file has to be fetched in one unbroken request and cannot be resumed |
 | A truncated download reported success | Resolved | The first attempt wrote a 263-byte S3 error document and exited 0. Transfers are now checked against the published SHA-256 and by file size rather than by exit code |
-| Held-out axis is a group, not a person | Open | The corpus has no subject or session metadata. Group-disjoint splitting removes near-duplicate leakage, but generalisation to an unseen body is untested and is stated as a limitation rather than claimed |
-| Self-recording plan abandoned | Resolved | The author cannot film himself, so the plan to record one participant across two sittings was dropped and the public silhouette corpus replaced it. The camera pipeline is kept as a reference |
+| Held-out axis is a group, not a person | Open | The dataset has no subject or session metadata. Group-disjoint splitting removes near-duplicate leakage, but generalisation to an unseen body is untested and is stated as a limitation rather than claimed |
+| Self-recording plan abandoned | Resolved | The author cannot film himself, so the plan to record one participant across two sittings was dropped and the public silhouette dataset replaced it. The camera pipeline is kept as a reference |
 | Near-duplicate frames would leak across a split | Resolved | Frames are grouped at IoU 0.85 and whole groups are held out |
-| Held-out distance measured the camera, not the classifier | Superseded | Normalisation removes scale, so the same pose at two distances comes out nearly identical (IoU above 0.95). A held-out session replaced it, then the public corpus |
+| Held-out distance measured the camera, not the classifier | Superseded | Normalisation removes scale, so the same pose at two distances comes out nearly identical (IoU above 0.95). A held-out session replaced it, then the public dataset |
 | Validation and test frames sat one frame (67 ms) from training frames | Resolved | Striding through a take put near-identical frames across the split. Held-out frames are now contiguous blocks with a 10-frame gap |
 | A run that looked like learning was memorisation | Resolved | On 48 frames training reached 1.000 by epoch 2 while validation stayed at 0.250; now a named warning in the run record |
-| The first public dataset tried was unusable | Resolved | Ceiling camera, cluttered office, small person, one sequence mixing two postures; replaced by the silhouette corpus |
+| The first public dataset tried was unusable | Resolved | Ceiling camera, cluttered office, small person, one sequence mixing two postures; replaced by the silhouette dataset |
 | First similarity analysis read the silhouettes inverted | Resolved | The figure is dark on white; caught by looking at the images, then redone |
 | The first headline number was the luckiest seed | Resolved | 0.924 was reported as the result; four seeds give 0.909, sd 0.011 |
 | The "chance" interval was centred on 50% | Resolved | 0.455 to 0.547 is the interval at 50% accuracy; around the 0.273 baseline it is 0.234 to 0.316 |
@@ -219,7 +219,7 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 
 ## 5. Next steps
 
-- [x] Ingest the public corpus: 4,800 frames, 3,455 groups
+- [x] Ingest the public dataset: 4,800 frames, 3,455 groups
 - [x] Build the group-disjoint split
 - [x] Add the split audit: independent groups, chance baseline, noise floor
 - [x] Add the two-stage trainer
