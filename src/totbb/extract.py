@@ -211,7 +211,7 @@ def extract_session(
     if manifest_path.exists():
         with manifest_path.open(newline="") as handle:
             reader = csv.reader(handle)
-            header = next(reader, None)
+            next(reader, None)  # skip the manifest's header row
             for row in reader:
                 if not row or len(row) < 3:
                     continue
