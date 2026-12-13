@@ -104,9 +104,10 @@ How to read it:
 - The best validation score did not pick the best test score: seed 2 had the highest
   validation (0.9179) and seed 0 the highest test (0.9239). At this size, choosing a
   checkpoint or a recipe on a half-point of validation is not reliable.
-- Training is random, so one recipe has a spread of accuracies, not one number. With
-  the seed fixed it repeats exactly: seed 1 was run twice on the GPU and gave the same
-  test accuracy, the same confusion matrix and the same per-epoch losses.
+- Training is random, so one recipe has a spread of accuracies, not one number. These
+  five runs used deterministic kernels, so each seed repeats exactly. With the kernels free, as
+  they are by default now, three repeats of seed 0 scored 0.9060, 0.9239 and 0.9239: 1.8 points of
+  spread from the same recipe and the same seed.
 - The test set was scored once per run, after all settings were fixed.
 
 **Where it fails.** The largest error is standing read as sitting (9 of 120 in the
@@ -283,7 +284,7 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 | Three of the recipe's own axes were never varied | Resolved, results pending | The eight-recipe sweep varied regularisation only and held the unfreeze depth, optimiser and stage-2 rate at inherited values, so the trainer's line "the optimiser is not tuned, Adam is fixed" was an untested inheritance written as a conclusion. Those three axes are now in a grid on the same folds |
 | The optimiser list had expired | Resolved, results pending | Adam, RMSprop and SGD were offered; the library also ships NAdam, RAdam, Adafactor and Muon. Seven options are now reachable, and Muon and Lion are excluded with a written reason rather than silently |
 | The augmentation dose was a module constant | Resolved, results pending | Every operation was present, so coverage was read as compliance, but no argument reached the ranges and the trainer could not switch augmentation off. Rotation, zoom, shift and on/off are parameters now, recorded per run, with four doses queued |
-| A procedure written as prose was not applied | Resolved | A compliance checker (`scripts/check_training_procedure.py`) now inspects the trainer and recorded runs and exits non-zero on a missing capability, record field, seed list, baseline, single test-scoring site or determinism condition; 20 of 20 against this repository, including that `runs/` is laid out one folder per experiment and that the code refuses anything else |
+| A procedure written as prose was not applied | Resolved | A compliance checker (`scripts/check_training_procedure.py`) now inspects the trainer and recorded runs and exits non-zero on a missing capability, record field, seed list, baseline, single test-scoring site or determinism condition; 19 of 19 against this repository, including that `runs/` is laid out one folder per experiment and that the code refuses anything else |
 | A notebook edit reformatted 6,247 lines | Resolved | Re-serialising 7 MB of notebook JSON reformatted the whole file for a three-cell change; reverted, then redone on the JSON text after proving which serialiser settings reproduce the file byte for byte |
 | | The GPU was idle most of each epoch | Resolved | 70% of an epoch was CPU data preparation, mostly redundant float conversion; a mask cache, uint8 transfer, device-side normalisation and a prefetch thread, all bit-identical, take an epoch from about 3.1 s to about 1.2 s (3.01 s to 0.90 s in an earlier GPU state) |
 | A running sweep script was edited by a bulk rename | Resolved | Restored in place with no damage; an in-use check now runs before bulk edits and long jobs run from a frozen checkout |
@@ -305,6 +306,7 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 - [x] Analyse the unfreeze and optimiser grid (one distinguishable result: stage 2 at 1e-4)
 - [x] Confirm the stage-2 rate, the optimiser and the half dose on seeds never used for selection (direction held, none cleared zero)
 - [x] Analyse the current-optimiser and augmentation-dose grids
+- [ ] Rerun the crossed grid (24 recipes) with the kernels free and three seeds each, then confirm the leaders on fresh seeds
 - [ ] Buy resolution for the recipe question: more held-out frames or more seeds per recipe, since another sweep on the same frames adds only another biased estimate
 - [ ] Evaluate the four hand-crafted descriptors on the identical test frames and folds
 - [ ] Run the adaptation sweep and plot accuracy against N (values of N not yet fixed)
