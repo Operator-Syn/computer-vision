@@ -208,6 +208,10 @@ benefit was previously assumed rather than measured. Deeper
 unfreezing and the other optimisers do not separate from the inherited values on this data, and SGD
 at either rate is clearly worse. The full table with the caveats is in the experiment log.
 
+Every table in this section can be regenerated. The scripts that produced them, what each one runs and
+how to read the result are listed in [`04-pipeline.md`](../method/04-pipeline.md), under "Sweep and grid
+scripts", and the options they vary are in section 4 of [`05-training-process.md`](../method/05-training-process.md).
+
 **Three caveats on that table.** The comparison was made on the test folds, so the winner was
 selected on the frames it is quoted from and the +0.68 is biased upward. Folds share most of their
 training data, so the intervals are optimistic. And seven recipes against one anchor means roughly
@@ -279,7 +283,7 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 | Three of the recipe's own axes were never varied | Resolved, results pending | The eight-recipe sweep varied regularisation only and held the unfreeze depth, optimiser and stage-2 rate at inherited values, so the trainer's line "the optimiser is not tuned, Adam is fixed" was an untested inheritance written as a conclusion. Those three axes are now in a grid on the same folds |
 | The optimiser list had expired | Resolved, results pending | Adam, RMSprop and SGD were offered; the library also ships NAdam, RAdam, Adafactor and Muon. Seven options are now reachable, and Muon and Lion are excluded with a written reason rather than silently |
 | The augmentation dose was a module constant | Resolved, results pending | Every operation was present, so coverage was read as compliance, but no argument reached the ranges and the trainer could not switch augmentation off. Rotation, zoom, shift and on/off are parameters now, recorded per run, with four doses queued |
-| A procedure written as prose was not applied | Resolved | A compliance checker now inspects the trainer and recorded runs and exits non-zero on a missing capability, record field, seed list, baseline, single test-scoring site or determinism condition; 18 of 18 against this repository |
+| A procedure written as prose was not applied | Resolved | A compliance checker (`scripts/check_training_procedure.py`) now inspects the trainer and recorded runs and exits non-zero on a missing capability, record field, seed list, baseline, single test-scoring site or determinism condition; 18 of 18 against this repository |
 | A notebook edit reformatted 6,247 lines | Resolved | Re-serialising 7 MB of notebook JSON reformatted the whole file for a three-cell change; reverted, then redone on the JSON text after proving which serialiser settings reproduce the file byte for byte |
 | | The GPU was idle most of each epoch | Resolved | 70% of an epoch was CPU data preparation, mostly redundant float conversion; a mask cache, uint8 transfer, device-side normalisation and a prefetch thread, all bit-identical, take an epoch from about 3.1 s to about 1.2 s (3.01 s to 0.90 s in an earlier GPU state) |
 | A running sweep script was edited by a bulk rename | Resolved | Restored in place with no damage; an in-use check now runs before bulk edits and long jobs run from a frozen checkout |
