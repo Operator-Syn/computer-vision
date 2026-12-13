@@ -114,7 +114,7 @@ def test_extract_session_rejects_missing_reference(tmp_path):
     session = _write_session(tmp_path)
     (session / "reference.png").unlink()
 
-    with pytest.raises(FileNotFoundError, match="reference.png"):
+    with pytest.raises(FileNotFoundError, match=r"reference.png"):
         extract_session(session, tmp_path / "out")
 
 
