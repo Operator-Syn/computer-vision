@@ -108,7 +108,7 @@ Full recipe and its sources are in [training-process.md](training-process.md). W
 
 ## Run record
 
-`runs/<name>/run.json` holds the recipe (backbone, pretrained flag, unfreeze depth, learning rates, epochs, batch size, seed, input size, torch version), the selection rule and best validation accuracy, test loss, accuracy, macro F1 score (the mean of the per-class harmonic mean of precision and recall) and confusion matrix, the per-epoch history and the diagnostics list. `model.pt` is the state dictionary of the selected checkpoint. `runs/` also holds `seed-1`, `seed-2` and `seed-3` records; their results are not summarised in the other docs and are not quoted here.
+`runs/<name>/run.json` holds the recipe (backbone, pretrained flag, unfreeze depth, learning rates, epochs, batch size, seed, input size, torch version), the selection rule and best validation accuracy, test loss, accuracy, macro F1 score (the mean of the per-class harmonic mean of precision and recall) and confusion matrix, the per-epoch history and the diagnostics list. `model.pt` is the state dictionary of the selected checkpoint. `runs/` also holds `gpu-seed-1`, `gpu-seed-2` and `gpu-seed-3` records; their results are not summarised in the other docs and are not quoted here.
 
 ## Seeding and reproducibility
 
