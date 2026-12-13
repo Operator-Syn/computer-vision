@@ -135,17 +135,25 @@ def _canonical(record):
     for epoch in record["history"]:
         epoch.pop("seconds", None)
     record["recipe"].pop("torch", None)
-    record["recipe"].pop("optimizer", None)   # added after the baseline commit
-    record["recipe"].pop("augment", None)     # added after the baseline commit
-    record["recipe"].pop("deterministic", None)   # added after the baseline commit
+    record["recipe"].pop("optimizer", None)  # added after the baseline commit
+    record["recipe"].pop("augment", None)  # added after the baseline commit
+    record["recipe"].pop("deterministic", None)  # added after the baseline commit
     return json.dumps(record, sort_keys=True)
 
 
 def _fine_tune_run(tmp_path, name, **kwargs):
     train_records, val, test = _split_records(tmp_path / name / "masks")
     record = fine_tune(
-        train_records, val, test, tmp_path / name / "out", seed=0, stage1_epochs=2, stage2_epochs=1,
-        pretrained=False, device="cpu", **{"deterministic": True, **kwargs},
+        train_records,
+        val,
+        test,
+        tmp_path / name / "out",
+        seed=0,
+        stage1_epochs=2,
+        stage2_epochs=1,
+        pretrained=False,
+        device="cpu",
+        **{"deterministic": True, **kwargs},
     )
     state = torch.load(tmp_path / name / "out" / "model.pt", weights_only=True)
     return record, state
@@ -155,7 +163,9 @@ def _baseline_src(dest: Path) -> Path:
     """Extract the pre-change totbb package from git into `dest`, without touching the work tree."""
     archive = subprocess.run(
         ["git", "archive", "--format=tar", BASELINE_COMMIT, "src/totbb"],
-        cwd=REPO, capture_output=True, check=True,
+        cwd=REPO,
+        capture_output=True,
+        check=True,
     ).stdout
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         tar.extractall(dest, filter="data")
@@ -188,7 +198,10 @@ def test_fine_tune_prefetch_on_equals_off_equals_pre_change_train_py(tmp_path):
     base = tmp_path / "baseline_run"
     env = {**os.environ, "PYTHONPATH": str(scratch)}
     done = subprocess.run(
-        [sys.executable, str(runner), str(base), str(result_file)], env=env, capture_output=True, text=True,
+        [sys.executable, str(runner), str(base), str(result_file)],
+        env=env,
+        capture_output=True,
+        text=True,
     )
     assert done.returncode == 0, done.stderr[-2000:]
     baseline = json.loads(result_file.read_text())
