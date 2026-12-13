@@ -110,10 +110,14 @@ choice is a judgement.
 | Held-out data is not used to choose settings | The adaptation pool is there to be spent on the adaptation experiment, and the test set is there to be scored once. Choosing settings on either would make the final number optimistic. Validation chooses checkpoints and settings. |
 | Validation and test are reported apart | Validation was used to pick checkpoints, so it is the optimistic number and test is the estimate. Neither is quoted as the other. The seeds show why: seed 2 had the best validation score (0.9179) and seed 0 the best test score (0.9239). |
 
-**A fixed seed is not enough for reproducibility on its own.** GPU kernels can be
-nondeterministic, so `seed_everything` also asks PyTorch for deterministic algorithms (a
-warning, not an error, where none exists). The check is empirical: seed 1 was trained twice
-on the GPU and gave the same test accuracy, confusion matrix and per-epoch losses (section 7).
+**A fixed seed is not enough for reproducibility on its own, and this run relies on three
+conditions together.** The seed is set before the model or the data are built; `seed_everything`
+also asks PyTorch for deterministic algorithms (a warning, not an error, where none exists);
+and the input pipeline is constructed inside each training run rather than built once and
+reused. The third is the one that is easy to lose: a loader built once advances its own shuffle
+order between runs, so the next run sees a different order under the same seed. The check is
+empirical. Seed 1 was trained twice on the GPU and gave the same test accuracy, confusion matrix
+and per-epoch losses (section 7).
 
 ## 7. Measured results
 
