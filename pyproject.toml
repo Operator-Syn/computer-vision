@@ -36,6 +36,26 @@ torchvision = { index = "pytorch-cpu" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Import totbb from this checkout's own src, not from whichever checkout the editable install points
+# at. Without it a second worktree silently tests the first one's code.
+pythonpath = ["src"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/totbb"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["runs", "data", "captures", ".work"]   # generated output and scratch, never source
+
+[tool.ruff.lint]
+# Explicit, so a ruff upgrade cannot change what passes.
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "RUF"]
+
+[tool.basedpyright]
+typeCheckingMode = "standard"
+pythonVersion = "3.12"
+include = ["src", "tests", "scripts"]
+extraPaths = ["src"]               # src layout: resolve totbb from this checkout, not the editable install
+venvPath = "."
+venv = ".venv"
