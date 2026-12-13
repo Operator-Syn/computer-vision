@@ -1,11 +1,16 @@
 # Think Outside the Bounding Box
 
-A webcam toy that turns your silhouette into a creature, together with the
-descriptor evaluation that decides how reliably the pose behind that silhouette
-is recognised.
+A study of four body postures recognised from binary silhouettes: standing,
+sitting, bending and lying. Four hand-crafted shape descriptors are compared
+against a fine-tuned CNN on the same held-out frames.
 
 CSC173 Deep Computer Vision, MSU-IIT. The proposal is in
 [`docs/proposal.md`](docs/proposal.md).
+
+The data is a public corpus, not our own recordings. The project first planned
+to film one participant, then dropped that plan. The live camera pipeline is
+still in the repository and still works, but it is not the data source for the
+experiment, and this project makes no claim about accuracy on a webcam.
 
 ## What the name means
 
@@ -18,32 +23,76 @@ The title describes the method.
 
 ```mermaid
 flowchart TD
-    cam["Webcam<br/>1280x720, 15 fps"]
-    bg["Empty-scene model<br/>median of 25 frames"]
-    fg["Foreground mask"]
-    blob["Largest region"]
-    norm["Normalise<br/>centroid and scale"]
+    raw["Public corpus<br/>512x512 JPEG, dark figure on white"]
+    thr["Threshold the figure"]
+    crop["Crop to bounding box"]
+    pad["Pad to a square"]
     inp["128x128 binary mask"]
+    grp["Group near-duplicates<br/>IoU 0.85"]
+    split["Group-disjoint split"]
     armA["Arm A<br/>four hand-crafted descriptors"]
     armB["Arm B<br/>MobileNetV3-Small, fine-tuned"]
-    dec["Pose decision"]
-    toy["Toy state"]
+    res["Same held-out frames"]
 
-    cam --> bg --> fg --> blob --> norm --> inp
-    inp --> armA & armB
-    armA & armB --> dec
-    dec --> toy
+    raw --> thr --> crop --> pad --> inp
+    inp --> grp --> split
+    split --> armA & armB
+    armA & armB --> res
 ```
 
-Each frame is compared against a recording of the empty room. What differs is
-the player, and the largest differing region is kept. That region is centred and
-scaled to a fixed size, so the two arms see the same input and the comparison is
-fair.
+Each image is thresholded so the dark figure becomes the mask, cropped to its
+bounding box, and padded to a square. It is never stretched, because aspect
+ratio is part of the class signal. The square is resized to 128 by 128 and
+binarised again. Both arms see the same mask, so the comparison is fair.
 
-## The toy
+## The data
 
-The outline is drawn on screen as a creature that changes with the pose: arms
-out, arms up, crouching. It runs as a small state machine.
+The corpus is "Silhouettes for Human Posture Recognition" on IEEE DataPort, DOI
+10.21227/9c9b-3j44, licensed CC BY 4.0. It is also mirrored on Kaggle as
+`mexwell/silhouettes-for-human-posture-recognition`. It holds 4,800 JPEGs at
+512 by 512, with 1,200 each of standing, sitting, bending and lying.
+
+Many frames are near-duplicates of each other, so a random split would let a
+frame's twin land in the test set. `src/totbb/public.py` groups frames by
+similarity at IoU 0.85 on a 32 by 32 signature. The 4,800 frames fall into 3,455
+groups. The split in `src/totbb/dataset.py` keeps whole groups on one side.
+
+```mermaid
+flowchart LR
+    all["3,455 groups"] --> ho["20% held out"]
+    all --> rest["remaining groups"]
+    rest --> tr["training"]
+    rest --> va["validation, 20% of remaining"]
+    ho --> pool["half<br/>adaptation pool"]
+    ho --> te["half<br/>test only"]
+    tr --> m["Fine-tuned classifier"]
+    va --> m
+    pool -->|N frames| m
+    m --> e["Reported accuracy"]
+    te --> e
+```
+
+The held-out axis is the near-duplicate group. The corpus has no subject or
+session metadata, so it is not a person. Generalisation to an unseen body is
+untested and is not claimed.
+
+| Set | Frames | Groups |
+| --- | --- | --- |
+| Train | 3,059 | 2,211 |
+| Validation | 767 | 553 |
+| Adaptation pool | 527 | 346 |
+| Test | 447 | 345 |
+
+Always predicting the largest class scores 0.273 on the test set. With 447 test
+frames, two runs must differ by at least 6.6 accuracy points to be told apart.
+A chance-level result would land between 0.455 and 0.547 at 95%.
+
+## The live camera pipeline
+
+The repository also holds a webcam pipeline: an empty-scene model, foreground
+segmentation, the largest region, and the same normaliser. It drives a small toy
+that draws the silhouette as a creature. It was built for the self-recording plan.
+It is kept as a reference and is not the data source.
 
 ```mermaid
 stateDiagram-v2
@@ -56,126 +105,78 @@ stateDiagram-v2
     Idle --> Calibrating: c pressed
 ```
 
-Press `c` with nobody in frame to relearn the room. Nothing else is needed
-during play.
-
-## The study
-
-Recognition has to work close to the camera and far from it, and plain pixel
-overlap fails at both extremes. Four hand-crafted descriptors are compared against
-a fine-tuned CNN on the same held-out frames.
-
-Because there is one participant, the held-out session doubles as a pool for
-measuring what adjustment costs: the model is fine-tuned on N frames from that
-sitting and scored on the rest, so the result is a number rather than a gap.
-
-```mermaid
-flowchart LR
-    subgraph s1["Session 1"]
-        tr["80% of frames<br/>training"]
-        va["20% of frames<br/>validation"]
-    end
-    subgraph s2["Session 2 — another day or room"]
-        pool["half<br/>adaptation pool"]
-        te["half<br/>test only"]
-    end
-    tr --> m["Fine-tuned classifier"]
-    va --> m
-    pool -->|N frames| m
-    m --> e["Reported accuracy"]
-    te --> e
-```
-
-The split is by sitting, not by frame and not by distance. With one person, a
-second session on another day or in another room is the only held-out axis that
-tests something the preprocessing has not already removed — how your pose, the
-light and the framing drift between occasions. Distance is deliberately not
-controlled, because scale normalisation erases apparent size before the classifier
-sees a mask.
+Press `c` with nobody in frame to relearn the room.
 
 ## Requirements
 
 Python 3.12, pinned to 3.12.16 in `.python-version`, so `uv sync` builds the same
 interpreter on any machine. Not 3.13 or later, because OpenCV wheels lag behind
-the interpreter. A webcam at `/dev/video0`.
+the interpreter. A webcam at `/dev/video0` is needed only for the live preview.
 
 ## Running
 
 ```bash
 uv sync
+uv sync --group train
+uv run pytest
+```
+
+Training and the public corpus path need the `train` group. The tests run
+without a camera.
+
+The corpus is ingested by `totbb.public`, which writes the masks and a manifest
+whose `session` column carries the near-duplicate group id. Training and the
+split read that manifest.
+
+The camera tools still work:
+
+```bash
 uv run python -m totbb.live
-```
-
-`live` shows the camera next to the extracted silhouette. Press `c` to
-recalibrate the background, with nobody in frame. Press `q` to quit.
-
-To build the dataset, read [`docs/recording-plan.md`](docs/recording-plan.md) first:
-it splits the work into batches with a check after each, so a bad take is reshot
-alone. [`docs/pose-guide.md`](docs/pose-guide.md) covers the room, the camera
-height, the distances and how to hold each pose.
-
-Capture and labelling are separate steps, so a mistake is cheap. Recording writes
-raw video takes; extraction derives the masks from those files and can be re-run
-with different settings without standing in front of the camera again.
-
-```bash
-# 1. record: one clip per pose per distance, plus the empty-scene reference
-uv run python -m totbb.clip --participant p1
-
-# 2. extract: masks and a manifest, re-runnable
-uv run python -m totbb.extract --session captures/sessions/p1/<timestamp>
-```
-
-Extraction takes `--threshold`, `--min-area`, `--skip` and `--every`, so a burst
-that starts before you settle, or a reference that segments badly, is fixed by
-re-running the command rather than by recording again.
-
-Headless measurement, with no window:
-
-```bash
 uv run python -m totbb.probe --frames 90
 ```
 
-Tests:
-
-```bash
-uv run pytest
-```
+`live` shows the camera next to the extracted silhouette. Press `c` to
+recalibrate the background with nobody in frame, and `q` to quit. `clip` and
+`extract` record raw takes and derive masks from them. They are not used for the
+experiment. [`docs/recording-plan.md`](docs/recording-plan.md) and
+[`docs/pose-guide.md`](docs/pose-guide.md) describe them and are kept as
+reference.
 
 ## Layout
 
 ```
 src/totbb/
-├── capture.py     camera, warm-up, measured rate
-├── background.py  empty-scene model and foreground segmentation
-├── silhouette.py  largest-blob extraction: contour, bbox, centroid
-├── normalise.py   crop, pad and resize to the canonical 128x128 mask
-├── clip.py        record raw video takes, keeps the empty-scene reference
-├── extract.py     derive masks from clips offline, re-runnable
-├── dataset.py     manifest reading and the session split
+├── public.py      ingest the public corpus: threshold, crop, pad, resize, group
+├── dataset.py     manifest reading, the session split and the group-disjoint split
 ├── augment.py     mask-safe augmentation: nearest-neighbour warp, rebinarise
 ├── audit.py       effective sample size, chance baseline, the noise floor
 ├── train.py       two-stage fine-tuning, one-shot test, run record
-├── live.py        interactive preview
-└── probe.py       headless rate and segmentation measurement
+├── normalise.py   crop, pad and resize to the canonical 128x128 mask
+├── capture.py     camera, warm-up, measured rate (live pipeline)
+├── background.py  empty-scene model and foreground segmentation (live pipeline)
+├── silhouette.py  largest-blob extraction (live pipeline)
+├── clip.py        record raw video takes (live pipeline)
+├── extract.py     derive masks from clips offline (live pipeline)
+├── live.py        interactive preview (live pipeline)
+└── probe.py       headless rate and segmentation measurement (live pipeline)
 
 docs/
 ├── proposal.md       CSC173 project proposal
 ├── progress.md       CSC173 progress report
-├── pose-guide.md     what to stand in front of, which poses, how many frames
-└── recording-plan.md the batched schedule for actually recording
+├── pose-guide.md     reference for the live camera pipeline, not the data source
+└── recording-plan.md reference for the live camera pipeline, not the data source
 ```
 
-Before any training run, `python -m totbb.audit` reports what the split can
-support: frames against independent takes, the largest-class baseline, and the
+Before a training run, `python -m totbb.audit` reports what the split can
+support: frames against independent groups, the largest-class baseline, and the
 smallest gap two runs could tell apart. `python -m totbb.train --smoke` exercises
-the whole training path on synthetic shapes before a single frame is recorded.
+the whole training path on synthetic shapes.
 
 ## The development camera
 
 The camera is a USB 2.0 UVC device at `/dev/video0`. It reports 30 frames per
-second at every size and delivers 15.07 in all but one mode, which is why the
-largest frame is the one used.
+second at every size and delivers 15.07 in all but one mode. These figures
+describe the live preview only.
 
 | Mode | Delivered |
 | --- | --- |
@@ -184,15 +185,8 @@ largest frame is the one used.
 | 640x480 YUYV | 15.08 fps |
 | 1280x720 YUYV | 9.99 fps |
 
-At 15 frames per second the interval between frames is 66 ms, and that is the
-budget for the whole pipeline. Measured end to end, the pipeline delivers 15.4
-frames per second and spends 2.6 ms of a typical interval on processing, 8.4 ms
-on the worst one. The camera, not the code, sets the ceiling.
-
 ## Plan
 
-Week 1 is finished: camera, background model, silhouette extraction,
-normalisation, preview, probe, and 30 passing tests. Week 2 has the capture tool
-built and the dataset still to record. Week 3 covers training and the descriptor
-evaluation. Week 4 covers the comparison, the toy integration, the report and the
-recorded demo.
+The pipeline and training tooling are complete, with 86 passing tests. The
+public corpus is ingested and split. Still to do are the training runs, the
+descriptor evaluation on the same test frames, and the comparison and report.
