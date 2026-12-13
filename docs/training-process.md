@@ -26,12 +26,14 @@ so a number in the report can always be traced back to the run that produced it.
 The corpus is 4,800 JPEGs at 512×512, four classes, 1,200 each, figure dark on white.
 `public.py` thresholds the figure, crops to its bounding box, pads the shorter side to a
 square (never stretches, because aspect ratio is part of the class signal), resizes to
-128×128 and re-binarises at 127.
+128×128 and keeps a pixel when at least half of it was figure.
 
 Frames are then grouped by near-duplicate similarity at IoU 0.85 using a 32×32
 signature. Result: **4,800 frames → 3,455 groups**. 2,917 groups hold a single frame;
-the rest hold 2 to 16. No group spans two classes, which is the check that the labels
-are internally consistent.
+the rest hold 2 to 16. Grouping runs inside each class, so "no group spans two classes" is true by
+construction and is not a label check. The real check compares frames across classes:
+only 1 pair above 0.95 IoU (a bending and a lying frame), 4 above 0.90 and 128 above
+0.85, out of 4,800 frames.
 
 ## 3. The split
 
@@ -76,7 +78,7 @@ is scored once, after every setting is fixed.
 
 ## 5. Augmentation
 
-Per sample, on the canonical mask: horizontal flip, rotation within ±8°, zoom within
+Per sample, after the 128×128 mask is upsampled to 224×224 (nearest-neighbour): horizontal flip, rotation within ±8°, zoom within
 ±8%, translation within ±4%, and an occasional one-pixel dilation or erosion.
 
 Every warp resamples **nearest-neighbour** and re-binarises at 127. Bilinear rotation
