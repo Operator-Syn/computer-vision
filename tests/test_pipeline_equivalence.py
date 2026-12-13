@@ -230,6 +230,7 @@ def _canonical(record):
         epoch.pop("seconds", None)
     record["recipe"].pop("torch", None)
     record["recipe"].pop("optimizer", None)
+    record["recipe"].pop("augment", None)   # added after the baseline commit
     return json.dumps(record, sort_keys=True)
 
 
