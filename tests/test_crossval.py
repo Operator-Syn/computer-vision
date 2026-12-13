@@ -1,3 +1,8 @@
+# pyright: reportFunctionMemberAccess=false
+# The fake trainers and hooks below record their calls as attributes on plain functions
+# (`fit.calls`, `hook.settings`), which pyright cannot type. The list identity and the
+# clear and empty checks on those attributes are part of what the tests assert, so the
+# fakes are left as they are and the rule is switched off for this file only.
 """Tests for group k-fold cross-validation.
 
 Everything here runs on synthetic records and a fake `fit`: no torch, no GPU, no
@@ -15,7 +20,7 @@ import statistics
 import subprocess
 import sys
 from collections import Counter
-from dataclasses import replace
+from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
 
 import pytest
@@ -180,7 +185,7 @@ def test_fold_index_and_summary():
 def test_fold_is_frozen():
     fold = group_folds(make_records(), k=5)[0]
 
-    with pytest.raises(Exception):
+    with pytest.raises(FrozenInstanceError):
         fold.index = 9  # type: ignore[misc]
 
 
@@ -294,7 +299,10 @@ def test_aggregation_matches_a_hand_computed_example():
     records = make_records(groups_per_class=10)
     fit = scripted_fit([0, 1, 2, 1, 0])
     folds = group_folds(records, 5)
-    f1 = [reference_macro_f1(scripted_matrix(fold.test, wrong)) for fold, wrong in zip(folds, [0, 1, 2, 1, 0])]
+    f1 = [
+        reference_macro_f1(scripted_matrix(fold.test, wrong))
+        for fold, wrong in zip(folds, [0, 1, 2, 1, 0], strict=True)
+    ]
 
     result = cross_validate(records, fit, k=5)
 
@@ -622,7 +630,7 @@ def test_a_hook_that_only_removes_frames_is_accepted_and_the_scored_counts_are_s
 
     result = cross_validate(records, scripted_fit([0] * 5), k=5, purge=purge)
 
-    for info, fold in zip(result.folds, group_folds(records, 5)):
+    for info, fold in zip(result.folds, group_folds(records, 5), strict=True):
         scored = info["scored_per_class"]
         assert set(scored) == {"train", "validation", "test"}
         assert sum(scored["test"].values()) == len(fold.test) - 1 == info["test"]
@@ -782,6 +790,7 @@ def test_the_wilson_numerator_is_the_expected_count_correct_over_the_distinct_fr
     assert result.pooled_interval == accuracy_interval(38, 40)
     assert result.pooled_interval != accuracy_interval(76, 80)
     for text in (cross_validate.__doc__, CVResult.__doc__):
+        assert text is not None
         assert "expected count" in text and "seed-averaged" in text and "correlated" in text
 
 
@@ -790,6 +799,10 @@ def test_purge_fold_hook_carries_its_settings():
 
     assert purge_fold(0.9, "train").settings == {"threshold": 0.9, "drop": "train"}
     assert purge_fold().settings == {"threshold": 0.85, "drop": "heldout"}
+
+
+# A default that is not JSON-serialisable: the effective recipe must leave it out.
+NON_JSON_DEFAULT = object()
 
 
 def test_cv_json_records_the_purge_setting_and_the_effective_recipe(tmp_path):
@@ -804,7 +817,7 @@ def test_cv_json_records_the_purge_setting_and_the_effective_recipe(tmp_path):
         label_smoothing=0.0,
         head_dropout=None,
         schedule="constant",
-        device=object(),
+        device=NON_JSON_DEFAULT,
         *,
         flag=True,
         **extra,
