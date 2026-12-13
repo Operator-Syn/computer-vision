@@ -13,40 +13,10 @@
 #     python3 scripts/paired_cv_diff.py \
 #         runs --baseline confirm-baseline --match 'confirm-*'
 
-set -u
-cd "$(dirname "$0")/.."
-
-# Settings, all optional. JOBS is how many configurations run at once. Two at once finishes
-# sooner than one after the other and gives identical results (checked run for run), and two
-# is also the memory ceiling: a run holds about 1.8 GB and the desktop leaves roughly 4 GB
-# free. MIN_FREE_MB stops a launch when free memory is lower.
-# RUNS and CV_EXTRA exist so the scheduling can be tested on a scratch directory with a tiny
-# recipe (for example CV_EXTRA="--stage1-epochs 1 --stage2-epochs 1"); leave them unset.
-JOBS=${JOBS:-1}
-RUNS=${RUNS:-runs/regularisation-confirm}
-CV_EXTRA=${CV_EXTRA:-}
-MIN_FREE_MB=${MIN_FREE_MB:-2500}
-mkdir -p "$RUNS/logs"
-
-free_mb() { awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo; }
-
-# Start a configuration in the background, once a slot and enough memory are free.
-launch() {
-    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ] || { [ "$(jobs -rp | wc -l)" -gt 0 ] && [ "$(free_mb)" -lt "$MIN_FREE_MB" ]; }; do
-        wait -n
-    done
-    run "$@" &
-}
-
-run() {
-    local name=$1
-    shift
-    echo "=== $name: $*"
-    PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.crossval \
-        --manifest captures/manifest.csv --k 5 --seeds 1 2 --device cuda --purge 0.85 \
-        --out "$RUNS/cv-$name" --resume $CV_EXTRA "$@" >> "$RUNS/logs/cv-$name.log" 2>&1
-    echo "    exit $? ($name)"
-}
+EXPERIMENT=regularisation-confirm
+SEEDS="1 2"
+FIXED_ARGS="--purge 0.85"
+source "$(dirname "$0")/lib/grid.sh"
 
 launch confirm-baseline
 launch confirm-epochs20 --stage2-epochs 20
