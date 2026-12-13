@@ -11,7 +11,7 @@
 | Dataset Preparation | Complete | 4,800 public frames ingested, grouped and split |
 | Initial Training | Complete | Four GPU seeds and one CPU run on the single split: 0.909 mean, sd 0.011 |
 | Baseline Evaluation | Not started | The four hand-crafted descriptors have no numbers yet; the comparison the project is named for is still to do |
-| Model Fine-tuning | In progress | Eight recipes compared on five folds and the best one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own. A second, wider grid is running: the previous sweep held the unfreeze depth, the optimiser and the stage-2 rate fixed, so those three were tested for the first time only now, together with four augmentation doses. No result from that grid is in yet |
+| Model Fine-tuning | In progress | Eight recipes compared on five folds, one confirmed on fresh seeds; 20 epochs is about one point better, not significant on its own. A second grid varied the unfreeze depth, the optimiser and the stage-2 rate for the first time: a stage-2 rate of 1e-4 beats the inherited 7e-5 by 0.68 points on all five folds, while deeper unfreezing and the other optimisers sit inside the intervals. Selected on test folds, so fresh-seed confirmation is queued |
 
 ## 1. Dataset progress
 
@@ -151,6 +151,28 @@ first frame. `totbb.purge` removes them (see `docs/method/03-data-cleaning.md`),
 - **The extra regularisers add nothing.** The combined recipe gains 1.02 points against 1.06 for 20 epochs alone. Whatever helps is the longer training; label smoothing, weight decay and the cosine schedule contribute nothing measurable.
 - **What is reported.** The baseline recipe's 0.915 (mean over three seeds) is the headline. The 20-epoch recipe is reported beside it as about one point better, replicated in direction in three of three seeds and without a significant interval.
 
+**The recipe's own axes, tested for the first time.** The first sweep held the unfreeze depth, the
+optimiser and the stage-2 rate at inherited values and varied only the regularisers. A second grid
+varied those three, on the same folds, with the inherited recipe reproduced exactly as its anchor
+(0.9173):
+
+| Recipe, against the inherited one | Difference | 95% interval | Folds better | Verdict |
+| --- | --- | --- | --- | --- |
+| Adam at 1e-4 | +0.68 points | +0.35 to +1.02 | 5 of 5 | distinguishable |
+| Unfreeze 8 blocks | +0.84 points | -0.03 to +1.70 | 5 of 5 | not distinguishable |
+| Unfreeze 13 blocks | +0.54 points | -0.08 to +1.15 | 4 of 5 | not distinguishable |
+| RMSprop 1e-4 and 3e-4 | -0.11 and +0.60 points | both include zero | 3 and 4 of 5 | not distinguishable |
+| SGD 1e-3 and 5e-4 | -1.08 and -2.44 points | both exclude zero | 0 of 5 | worse |
+
+One axis mattered: stage 2 at 1e-4 beats 7e-5 by about two thirds of a point on every fold. Deeper
+unfreezing and the other optimisers do not separate from the inherited values on this data, and SGD
+at either rate is clearly worse. The full table with the caveats is in the experiment log.
+
+**Three caveats on that table.** The comparison was made on the test folds, so the winner was
+selected on the frames it is quoted from and the +0.68 is biased upward. Folds share most of their
+training data, so the intervals are optimistic. And seven recipes against one anchor means roughly
+one looking good by chance is expected at 95%.
+
 The reported metrics for this task are accuracy, macro-F1 and per-class recall, with a confusion matrix. Mean average precision does not apply: the model performs single-label classification on one silhouette, not object detection.
 
 ## 3. Pipeline and environment measurements
@@ -236,7 +258,9 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 - [x] Remove near-twin leakage and compare recipes on five group folds
 - [x] Confirm the best recipe on seeds 1 and 2 (direction held; interval still includes zero)
 - [x] Remove the CPU bottleneck (epoch about 3.1 s to about 1.2 s, bit-identical; parallel augmentation measured and did not help)
-- [ ] Finish and analyse the unfreeze / optimiser / augmentation-dose grids (running; nothing concluded)
+- [x] Analyse the unfreeze and optimiser grid (one distinguishable result: stage 2 at 1e-4)
+- [ ] Confirm the 1e-4 stage-2 rate on seeds never used for selection
+- [ ] Finish and analyse the current-optimiser and augmentation-dose grids (running)
 - [ ] Evaluate the four hand-crafted descriptors on the identical test frames and folds
 - [ ] Run the adaptation sweep and plot accuracy against N (values of N not yet fixed)
 - [ ] Write the training curves and the confusion matrix to `docs/images/` and link them above
