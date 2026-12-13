@@ -23,7 +23,7 @@ from pathlib import Path
 # The class set, in a fixed order. The label index of a pose is its position
 # here, so a model's output column means the same thing across runs.
 #
-# These are the four postures of the public silhouette corpus that supplies the
+# These are the four postures of the public silhouette dataset that supplies the
 # dataset. The order runs from most upright to least, which keeps a confusion
 # matrix readable; it is not alphabetical, and must not be re-sorted casually
 # because every stored label index depends on it.
@@ -231,7 +231,7 @@ def split_groups(
 ) -> Split:
     """Divide records so that every set holds whole near-duplicate groups.
 
-    This is the mode for a corpus without recording sessions, where the `session`
+    This is the mode for a dataset without recording sessions, where the `session`
     column carries a near-duplicate cluster id instead. No gap is applied: groups
     hold a handful of frames with no temporal order, and group-level disjointness
     is what prevents a frame's twin from landing on the other side.
