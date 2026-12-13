@@ -110,7 +110,26 @@ seed-0 run). Frames whose outline is least like anything in training score lowes
 test frames with no training neighbour above 0.80. Twins crossing the split are not
 what is lifting the score. They exist, though: 73 test frames (16%) have a training
 frame at or above 0.85 IoU, because grouping compares a frame only with each group's
-first frame. Purging those frames from the held-out sets is not implemented yet.
+first frame. `totbb.purge` removes them (see `docs/method/03-data-cleaning.md`), and the 5-fold comparison below shows the effect on accuracy.
+
+**Group 5-fold comparison of recipes.** One split of 447 test frames cannot tell two recipes apart unless they differ by 6.6 points, so every frame was scored once across five group-disjoint, class-balanced folds (960 test frames per fold, 240 per class; the smallest distinguishable gap falls to about 2 points). One seed per configuration, 15 epochs unless stated, near-twin purge at 0.85 IoU on the held-out sets, which leaves 4,127 of the 4,800 frames scored. Source: `runs/cv-*/cv.json`.
+
+| Configuration | Accuracy | Difference from baseline, paired by fold | 95% interval of the difference | Folds better |
+| --- | --- | --- | --- | --- |
+| baseline | 0.9173 (sd across folds 0.013) | | | |
+| 20 stage-2 epochs | 0.9245 | +0.72 points | -0.03 to +1.47 | 4 of 5 |
+| all four together | 0.9212 | +0.39 points | +0.18 to +0.60 | 5 of 5 |
+| head dropout 0.5 | 0.9196 | +0.23 points | -0.29 to +0.74 | 3 of 5 |
+| label smoothing 0.1 | 0.9181 | +0.08 points | -0.46 to +0.63 | 3 of 5 |
+| weight decay 0.01 | 0.9180 | +0.07 points | -0.10 to +0.24 | 3 of 5 |
+| cosine schedule, 20 epochs | 0.9162 | -0.11 points | -1.05 to +0.82 | 2 of 5 |
+
+"All four together" is 20 epochs, cosine schedule, label smoothing 0.1 and weight decay 0.01.
+
+- **Regularisation barely moves anything.** Only the combined recipe has an interval that excludes zero, and its gain is 0.39 points. None of the single changes is distinguishable from the baseline. The clean train-to-validation gap is already small: 1.97 points for the baseline, so the model is not strongly overfit.
+- **Training longer is the largest effect and is not conclusive.** Twenty epochs gains 0.72 points and wins 4 of 5 folds, but its interval reaches -0.03. Validation shows the same ordering (+0.53 points for 20 epochs, t = 2.49), so the two agree on direction, neither on proof.
+- **The near-twin leak was not inflating the score.** The same baseline without the purge scores 0.9185 over all 4,800 frames, 0.12 points above the purged 0.9173. The two numbers are scored on different frames, so this is a consistency check and not a controlled comparison.
+- **Limits.** The paired intervals treat the five folds as independent, but their training sets overlap, so they are optimistic. Six recipes were compared against one baseline, which raises the chance that one looks better by luck. The recipes were compared on the test folds, so the test number of whichever recipe is chosen is biased upward: the headline stays the baseline's 0.917, and a chosen recipe needs fresh seeds before it is quoted.
 
 The reported metrics for this task are accuracy, macro-F1 and per-class recall, with a confusion matrix. Mean average precision does not apply: the model performs single-label classification on one silhouette, not object detection.
 
