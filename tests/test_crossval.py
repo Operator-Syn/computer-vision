@@ -518,6 +518,19 @@ def test_recipe_parser_gives_an_optional_parameter_a_flag():
     assert vars(parser.parse_args(["--epochs", "9"])) == {"epochs": 9}
 
 
+def test_recipe_parser_exposes_the_optimizer_axis():
+    """`--optimizer` must reach `fine_tune`, or the grid cannot vary it from the CLI."""
+    from totbb.crossval import _recipe_parser
+    from totbb.train import fine_tune
+
+    parser = _recipe_parser(
+        fine_tune, {"train_records", "val_records", "test_records", "out_dir"}
+    )
+    assert vars(parser.parse_args(["--optimizer", "sgd"])) == {"optimizer": "sgd"}
+    assert "--optimizer" in parser.format_help()
+    assert vars(parser.parse_args([])) == {}, "every recipe flag stays optional"
+
+
 # --- reviewer findings F1, F2, F6, F7, F8, F10, F11 ---------------------------------
 
 
