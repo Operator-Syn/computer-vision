@@ -4,7 +4,7 @@ Single responsibility: run the pipeline without a window and print what it
 actually measured, so a number can be quoted in a report without a human
 watching a preview.
 
-This exists because a preview is not evidence. A moving picture tells the author
+This exists because a preview is not evidence. A moving picture tells me
 that something happened; this tells everyone what rate the frames arrived at and
 what fraction of the frame the segmentation claimed.
 
