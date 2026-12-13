@@ -250,7 +250,7 @@ def check_determinism(repo: Path) -> None:
                     + node.args.defaults
                     + node.args.kw_defaults
                 )
-                for arg, default in zip(args, defaults):
+                for arg, default in zip(args, defaults, strict=True):
                     if arg.arg == "deterministic":
                         found = True
                         default_off = isinstance(default, ast.Constant) and default.value is False
@@ -268,7 +268,7 @@ def check_determinism(repo: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("repo", type=Path, help="repository root to check")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
