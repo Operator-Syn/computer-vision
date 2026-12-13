@@ -5,7 +5,7 @@ sitting, bending and lying. Four hand-crafted shape descriptors are compared
 against a fine-tuned CNN on the same held-out frames.
 
 CSC173 Deep Computer Vision, MSU-IIT. The proposal is in
-[`docs/proposal.md`](docs/proposal.md).
+[`docs/course/proposal.md`](docs/course/proposal.md).
 
 The data is a public corpus, not our own recordings. The project first planned
 to film one participant, then dropped that plan. The live camera pipeline is
@@ -142,8 +142,8 @@ uv run python -m totbb.probe --frames 90
 `live` shows the camera next to the extracted silhouette. Press `c` to
 recalibrate the background with nobody in frame, and `q` to quit. `clip` and
 `extract` record raw takes and derive masks from them. They are not used for the
-experiment. [`docs/recording-plan.md`](docs/recording-plan.md) and
-[`docs/pose-guide.md`](docs/pose-guide.md) describe them and are kept as
+experiment. [`docs/camera/recording-plan.md`](docs/camera/recording-plan.md) and
+[`docs/camera/pose-guide.md`](docs/camera/pose-guide.md) describe them and are kept as
 reference.
 
 ## Layout
@@ -165,15 +165,18 @@ src/totbb/
 └── probe.py       headless rate and segmentation measurement (live pipeline)
 
 docs/
-├── proposal.md       CSC173 project proposal
-├── progress.md       CSC173 progress report
-├── pose-guide.md     reference for the live camera pipeline, not the data source
-├── recording-plan.md reference for the live camera pipeline, not the data source
-├── method-overview.md  how the steps below relate, with a diagram
-├── data-acquisition.md where the data came from and what was rejected
-├── data-cleaning.md    how the corpus becomes masks, and its known leak
-├── pipeline.md         end to end commands, environments and flags
-└── training-process.md how a run works, and where each choice came from
+├── course/            what is submitted to the course
+│   ├── proposal.md    CSC173 project proposal
+│   └── progress.md    CSC173 progress report, with the measured results
+├── method/            how the experiment is built and run
+│   ├── method-overview.md   how the steps relate, with a diagram
+│   ├── data-acquisition.md  where the data came from and what was rejected
+│   ├── data-cleaning.md     how the corpus becomes masks, and its known leak
+│   ├── pipeline.md          end to end commands, environments and flags
+│   └── training-process.md  how a run works, and where each choice came from
+└── camera/            the live camera pipeline, which is not the data source
+    ├── pose-guide.md
+    └── recording-plan.md
 ```
 
 Before a training run, `python -m totbb.audit` reports what the split can
