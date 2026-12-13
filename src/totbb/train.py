@@ -67,6 +67,13 @@ STAGE1_EPOCHS = 5
 STAGE2_LR = 7e-5
 STAGE2_EPOCHS = 10
 
+STAGE2_SCHEDULES = ("constant", "cosine")
+
+# A clean train-validation gap above this many points is reported as overfitting.
+# The clean figure is used, not the logged one, because the logged training
+# accuracy is measured with augmentation and dropout active and understates it.
+OVERFIT_GAP_POINTS = 8.0
+
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 
@@ -179,6 +186,82 @@ def build_model(unfreeze_blocks: int, num_classes: int = len(POSES), pretrained:
     return model
 
 
+def set_head_dropout(model: nn.Module, p: float) -> None:
+    """Set the dropout probability of the classifier's existing Dropout layer.
+
+    Args:
+        model: a model from `build_model`.
+        p: probability of zeroing a head activation during training.
+
+    Raises:
+        ValueError: if p is outside [0, 1), or the classifier has no Dropout layer.
+    """
+    if not 0.0 <= p < 1.0:
+        raise ValueError(f"head_dropout must be in [0, 1), got {p}")
+    layers = [m for m in model.classifier if isinstance(m, nn.Dropout)]
+    if not layers:
+        raise ValueError("the classifier has no Dropout layer to configure")
+    for layer in layers:
+        layer.p = p
+
+
+def _make_optimizer(parameters, lr: float, weight_decay: float) -> torch.optim.Optimizer:
+    """Return Adam, or AdamW when weight decay is requested.
+
+    AdamW is chosen over Adam's own weight_decay argument because Adam folds the
+    decay into the gradient, where the adaptive scaling distorts it; AdamW applies
+    it to the weights directly. With zero decay the two are not different, so the
+    original Adam is kept and existing runs reproduce exactly.
+    """
+    if weight_decay > 0:
+        return torch.optim.AdamW(parameters, lr=lr, weight_decay=weight_decay)
+    return torch.optim.Adam(parameters, lr=lr)
+
+
+def _make_stage2_scheduler(optimizer: torch.optim.Optimizer, schedule: str, epochs: int):
+    """Return the stage-2 learning-rate scheduler, or None for a constant rate.
+
+    Args:
+        optimizer: the stage-2 optimizer.
+        schedule: 'constant' or 'cosine'.
+        epochs: stage-2 epochs, which is the cosine period; it is stepped once per
+            epoch, so the rate reaches zero at the end of the last one.
+
+    Raises:
+        ValueError: for any other schedule.
+    """
+    if schedule == "constant":
+        return None
+    if schedule == "cosine":
+        return torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
+    raise ValueError(f"stage2_schedule must be one of {STAGE2_SCHEDULES}, got {schedule!r}")
+
+
+def _regularisation_diagnostics(gap_points: float, stage2_val_losses: list[float]) -> list[str]:
+    """Return the overfitting and still-improving warnings for a finished run.
+
+    Args:
+        gap_points: clean train accuracy minus clean validation accuracy, in points.
+        stage2_val_losses: validation loss at each stage-2 epoch, in order.
+
+    Returns:
+        Zero, one or two warnings. 'Still improving' needs the minimum at the last
+        epoch, which already puts the final loss within 1% of the minimum, and at
+        least two epochs, because a single epoch has no trend.
+    """
+    notes: list[str] = []
+    if gap_points > OVERFIT_GAP_POINTS:
+        notes.append(
+            f"overfitting: clean train accuracy exceeds validation accuracy by {gap_points:.1f} points "
+            f"(threshold {OVERFIT_GAP_POINTS:.0f}). Consider label smoothing, weight decay or head dropout."
+        )
+    if len(stage2_val_losses) >= 2 and stage2_val_losses[-1] <= min(stage2_val_losses):
+        notes.append(
+            "still improving: validation loss was lowest at the final stage-2 epoch; consider more epochs."
+        )
+    return notes
+
+
 def trainable_parameters(model: nn.Module) -> int:
     """Return the number of parameters that will receive a gradient."""
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -284,6 +367,11 @@ def fine_tune(
     batch_size: int = 32,
     device: str = "cpu",
     pretrained: bool = True,
+    *,
+    label_smoothing: float = 0.0,
+    weight_decay: float = 0.0,
+    head_dropout: float | None = None,
+    stage2_schedule: str = "constant",
 ) -> dict[str, Any]:
     """Run the two-stage recipe and return the run record.
 
@@ -304,10 +392,33 @@ def fine_tune(
         batch_size: samples per step.
         device: torch device string.
         pretrained: whether to start from ImageNet weights.
+        label_smoothing: smoothing for the cross-entropy loss, in [0, 1).
+        weight_decay: when above zero, both stages use AdamW with this decay;
+            zero keeps Adam.
+        head_dropout: dropout probability for the classifier's Dropout layer, in
+            [0, 1); None keeps the library default.
+        stage2_schedule: 'constant' or 'cosine' (annealed to zero over the
+            stage-2 epochs, stepped once per epoch).
 
     Returns:
-        The run record, also written to `out_dir/run.json`.
+        The run record, also written to `out_dir/run.json`. `diagnostics_clean`
+        holds train and validation accuracy of the selected checkpoint in eval
+        mode without augmentation, and their gap in points.
+
+    Raises:
+        ValueError: if a regularisation setting is out of range, before any
+            training or file is written.
     """
+    # Validate first so a bad setting fails before a run directory exists.
+    if not 0.0 <= label_smoothing < 1.0:
+        raise ValueError(f"label_smoothing must be in [0, 1), got {label_smoothing}")
+    if weight_decay < 0:
+        raise ValueError(f"weight_decay must be >= 0, got {weight_decay}")
+    if head_dropout is not None and not 0.0 <= head_dropout < 1.0:
+        raise ValueError(f"head_dropout must be in [0, 1), got {head_dropout}")
+    if stage2_schedule not in STAGE2_SCHEDULES:
+        raise ValueError(f"stage2_schedule must be one of {STAGE2_SCHEDULES}, got {stage2_schedule!r}")
+
     seed_everything(seed)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -320,13 +431,17 @@ def fine_tune(
     val_loader = DataLoader(val_dataset, batch_size=batch_size)
     test_loader = DataLoader(test_dataset, batch_size=batch_size)
 
-    criterion = nn.CrossEntropyLoss()
+    criterion = nn.CrossEntropyLoss(label_smoothing=label_smoothing)
     history: list[Epoch] = []
 
     # Stage 1: head only. The backbone stays exactly as pretrained, so a large
     # learning rate is safe and the head converges in a handful of epochs.
     model = build_model(0, pretrained=pretrained).to(device)
-    stage1_optimizer = torch.optim.Adam([p for p in model.parameters() if p.requires_grad], lr=STAGE1_LR)
+    if head_dropout is not None:
+        set_head_dropout(model, head_dropout)
+    stage1_optimizer = _make_optimizer(
+        [p for p in model.parameters() if p.requires_grad], STAGE1_LR, weight_decay
+    )
 
     best_accuracy = -1.0
     best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
@@ -360,9 +475,10 @@ def fine_tune(
         for parameter in block.parameters():
             parameter.requires_grad = True
 
-    stage2_optimizer = torch.optim.Adam(
-        [p for p in model.parameters() if p.requires_grad], lr=stage2_lr
+    stage2_optimizer = _make_optimizer(
+        [p for p in model.parameters() if p.requires_grad], stage2_lr, weight_decay
     )
+    stage2_scheduler = _make_stage2_scheduler(stage2_optimizer, stage2_schedule, stage2_epochs)
 
     for epoch in range(1, stage2_epochs + 1):
         started = time.perf_counter()
@@ -377,12 +493,24 @@ def fine_tune(
             f"stage 2 epoch {epoch}/{stage2_epochs}  train {train_accuracy:.3f}  "
             f"val {val_accuracy:.3f}  val_loss {val_loss:.3f}"
         )
+        if stage2_scheduler is not None:
+            stage2_scheduler.step()
         if val_accuracy > best_accuracy:
             best_accuracy = val_accuracy
             best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
 
-    # Score the selected checkpoint on the held-out set, once.
     model.load_state_dict(best_state)
+
+    # The logged training accuracy is measured with augmentation and dropout on,
+    # so it understates how well the model fits the training set. Re-score the
+    # selected checkpoint on clean inputs. Test is not touched here.
+    clean_train_accuracy = _epoch_pass(
+        model, DataLoader(MaskDataset(train_records), batch_size=batch_size), criterion, None, device
+    )[1]
+    clean_val_accuracy = _epoch_pass(model, val_loader, criterion, None, device)[1]
+    gap_points = (clean_train_accuracy - clean_val_accuracy) * 100
+
+    # Score the selected checkpoint on the held-out set, once.
     test_loss, test_accuracy, test_predictions, test_targets = _epoch_pass(
         model, test_loader, criterion, None, device
     )
@@ -407,6 +535,10 @@ def fine_tune(
             "below a few hundred the two-stage recipe has nothing to generalise from."
         )
 
+    diagnostics.extend(
+        _regularisation_diagnostics(gap_points, [e.val_loss for e in history if e.stage == 2])
+    )
+
     torch.save(model.state_dict(), out_dir / "model.pt")
 
     record = {
@@ -414,6 +546,10 @@ def fine_tune(
             "backbone": "mobilenet_v3_small",
             "pretrained": pretrained,
             "unfreeze_blocks": unfreeze_blocks,
+            "label_smoothing": label_smoothing,
+            "weight_decay": weight_decay,
+            "head_dropout": head_dropout,
+            "stage2_schedule": stage2_schedule,
             "stage1": {"lr": STAGE1_LR, "epochs": stage1_epochs, "trainable": None},
             "stage2": {"lr": stage2_lr, "epochs": stage2_epochs, "trainable": trainable_parameters(model)},
             "batch_size": batch_size,
@@ -431,6 +567,11 @@ def fine_tune(
             "classes": list(POSES),
         },
         "history": [asdict(epoch) for epoch in history],
+        "diagnostics_clean": {
+            "train_accuracy": round(clean_train_accuracy, 4),
+            "val_accuracy": round(clean_val_accuracy, 4),
+            "gap_points": round(gap_points, 2),
+        },
         "diagnostics": diagnostics,
     }
 
@@ -508,7 +649,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--stage1-epochs", type=int, default=STAGE1_EPOCHS)
     parser.add_argument("--stage2-epochs", type=int, default=STAGE2_EPOCHS)
     parser.add_argument("--stage2-lr", type=float, default=STAGE2_LR)
+    parser.add_argument("--label-smoothing", type=float, default=0.0, help="cross-entropy label smoothing")
+    parser.add_argument("--weight-decay", type=float, default=0.0, help="above 0 switches both stages to AdamW")
+    parser.add_argument(
+        "--head-dropout", type=float, default=None, help="classifier dropout p; default keeps the library value"
+    )
+    parser.add_argument("--stage2-schedule", choices=STAGE2_SCHEDULES, default="constant")
     parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--purge", type=float, default=0.0, help="drop near-twins at or above this IoU (0 = off)")
+    parser.add_argument("--purge-drop", choices=("heldout", "train"), default="heldout")
     parser.add_argument("--device", default="cpu")
     parser.add_argument(
         "--split",
@@ -536,6 +685,12 @@ def main(argv: list[str] | None = None) -> int:
         result = split_groups(records)
     else:
         result = split(records, seed=args.seed)
+    purge_report = None
+    if args.purge > 0:
+        from .purge import purge_split
+
+        result, purge_report = purge_split(result, threshold=args.purge, drop=args.purge_drop)
+        print(f"purged near-twins at IoU >= {args.purge} (drop={args.purge_drop}): {purge_report.summary()}")
     audit = audit_split(result)
     print(format_audit(audit))
     if not audit.ok:
@@ -560,7 +715,14 @@ def main(argv: list[str] | None = None) -> int:
         batch_size=args.batch_size,
         device=args.device,
         pretrained=not args.no_pretrained,
+        label_smoothing=args.label_smoothing,
+        weight_decay=args.weight_decay,
+        head_dropout=args.head_dropout,
+        stage2_schedule=args.stage2_schedule,
     )
+    if purge_report is not None:
+        # Kept beside the run record, so a result always says which frames it was scored on.
+        (Path(args.out) / "purge.json").write_text(json.dumps(purge_report.summary(), indent=2) + "\n")
     return 0
 
 
