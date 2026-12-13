@@ -22,7 +22,7 @@ frames each: standing, sitting, bending and lying. The figure is dark on a white
 background.
 
 - **Total images:** 4,800 ingested at 512 by 512 and reduced to 128 by 128 masks.
-- **Preprocessing applied:** threshold the figure as dark, crop to its bounding box, pad to a square, resize to 128 by 128, and binarise again at 127. The figure is padded and never stretched, because aspect ratio is part of the class signal.
+- **Preprocessing applied:** threshold the figure as dark, crop to its bounding box, pad to a square, resize to 128 by 128, and keep a pixel when at least half of it was figure. The figure is padded and never stretched, because aspect ratio is part of the class signal.
 - **Groups:** frames are grouped by near-duplicate similarity at IoU 0.85 on a 32 by 32 signature. The 4,800 frames fall into 3,455 groups: standing 749, sitting 884, bending 754 and lying 1,068. At IoU 0.80 most sampled frames are still in their own group, so the corpus is varied and not one silhouette duplicated. Frames per group average between 1.3 and 1.5.
 - **Split:** group-disjoint, by `split_groups` in `src/totbb/dataset.py`. 20% of groups are held out, and that set is divided into an adaptation pool and a test half. Validation is 20% of the remaining groups, chosen by the same stride so each class stays in proportion.
 
@@ -40,8 +40,7 @@ into the adaptation pool and the test half.
 **What the held-out set can resolve.** Always predicting the largest class scores
 0.273 on the test set, and that baseline is quoted beside every result. With 447
 test frames, the smallest difference between two runs that can be told apart is
-6.6 accuracy points. A chance-level result would lie between 0.455 and 0.547 at
-95%. The 447 frames come from 345 groups, so the honest description is 345
+6.6 accuracy points. At the 0.273 baseline, the 95% interval on 447 test frames is 0.234 to 0.316. The 447 frames come from 345 groups, so the honest description is 345
 held-out groups, not 447 independent samples.
 
 **Limitations.** The corpus carries no subject and no session metadata, so the
