@@ -56,7 +56,7 @@ so the public corpus replaced that plan.
 **Ingestion.** `src/totbb/public.py` thresholds the figure as dark, crops it to its
 bounding box, and pads it to a square. It never stretches the figure, because
 aspect ratio is part of the class signal. The square is resized to 128 by 128 and
-binarised again at 127.
+binarised again, keeping a pixel when at least half of it was figure.
 
 **Grouping.** Frames are grouped by near-duplicate similarity at IoU 0.85, using a
 32 by 32 signature. The 4,800 frames fall into 3,455 groups: standing 749,
@@ -147,8 +147,7 @@ every trial where it fired. A fixed epoch count with best-checkpoint retention i
 the regularisation.
 
 **What the numbers can bear.** The test set has 447 frames. Two runs must differ by
-6.6 accuracy points before the difference means anything, and a chance-level
-result would lie between 0.455 and 0.547 at 95%. The report quotes the trivial
+6.6 accuracy points before the difference means anything, and at the 0.273 baseline the 95% interval on 447 test frames is 0.234 to 0.316. The report quotes the trivial
 baseline, which is 0.273 for always predicting the largest class. It gives accuracy
 and macro-F1 together, because a total class collapse can look better on accuracy
 than on macro-F1. It also states that the 447 test frames come from 345 groups,
