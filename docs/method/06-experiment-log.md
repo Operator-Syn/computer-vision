@@ -627,3 +627,62 @@ augmentation dose (24 recipes) on seeds 0, 1 and 2 with the kernels free, 360 ru
 `0a790fc`. A first launch of the same grid with pinned kernels was stopped at 26 of 120 runs and deleted
 once I changed the regime, so the two are not mixed. Results belong in a new phase of this log when they
 exist.
+
+## Phase I. The crossed grid, the descriptors and the adaptation sweep (12-14)
+
+The tables for everything in this phase are in `docs/course/02-progress.md`, section 2. This is the
+record of what I did, what I expected and what surprised me.
+
+**I1. The crossed grid finished, and what it changed.** Crossing the four factors answered a question the
+one-factor-at-a-time grids could not: the earlier "stage 2 at 1e-4 is better" turned out to be mostly an
+effect of how long and how deep I trained. Twenty epochs won in all 12 matched pairs and eight open blocks in 11
+of 12, while the optimiser and the dose barely moved the mean. The anchor, the inherited recipe, finished last
+of 24 at 0.9147. I did not trust the ranking, because I made it on the test folds, so the next step was a
+confirmation on seeds the search had never used.
+
+**I2. The confirmation held, which I had not assumed.** The leader scored 0.9364 on seeds 3 and 4 against
+0.9350 in the grid, and was ahead of the inherited recipe on all five folds. I had expected it to shrink,
+as the earlier candidates did. The arm that kept the inherited rate also cleared zero, so the epochs and the
+depth carry most of the gain. The Adafactor arm did not clear zero and I dropped it.
+
+**I3. The descriptors, and a test that could not fail.** I built the four descriptors, and before scoring them
+I broke the code on purpose to see whether the tests noticed. They did not notice that the command meant to
+score the validation half could score the test half instead: that swap passed all 23 tests. The settings of
+every descriptor were chosen with that command, so a regression there would have tuned them on test frames
+while the suite stayed green. I added a test that compares the frames themselves and a test that a purge is
+applied, and both fail under the same breakage. The lesson I took is to break the code on purpose before
+trusting a test that guards a leak.
+
+**I4. Scoring them once.** I scored the four descriptors on the five folds a single time, with every setting
+already fixed. Raw and aligned IoU came out level (0.8880 and 0.8891), which I read as a limit of my
+preprocessing: the stored masks were already cropped and scaled, so there was little left to align. Hu moments
+scored 0.5249, which is better than chance and no use.
+
+**I5. The adaptation harness had the same kind of gap.** Breaking its code on purpose showed that nothing
+tested which set the commands drew from: swapping the pool for the training set passed all 20 tests, and so did
+scoring the wrong half. I added tests that check the frames each command passes on, that a cell after an adapted
+cell starts from the unchanged weights, and that the running statistics of the normalisation layers do not move
+during adaptation. Each now fails under its own breakage.
+
+**I6. Choosing the adaptation recipe on validation.** The first round of eight recipes put the best
+choice, the lowest rate with the fewest open blocks, on the edge of the grid, so I extended the grid
+downward. The second round settled it: the less the model was allowed to change, the better it scored, and
+no recipe beat the unchanged model on the validation half. The base model's own validation score (0.927) is
+slightly optimistic because its checkpoint was chosen on that half.
+
+**I7. A prediction that was partly wrong.** Before scoring the test half I wrote down that recipe A would sit
+just under the unchanged model and stay flat, as it did on validation. On the test half it sits at or slightly
+above it (+0.11 at N=80, +0.69 at N=320). The difference is small and inside the noise of this test half, but
+the sign was not what I predicted. Recipe B behaved as predicted: it started low, with a large spread between
+draws, and climbed with N without reaching the unchanged model.
+
+**I8. A sentence I got wrong, and fixed.** In an early summary of the curves I wrote that the network was
+ahead of every descriptor at every N. Checking it against the records showed that recipe B at N=5 (0.8519)
+falls below raw and aligned IoU, so the progress report now says exactly that.
+
+**I9. The replay demo on a real model.** The check in front of the replay viewer accepted the real
+single-split model and refused a model from a cross-validation fold, with the message that it was scored on 822
+frames while the rebuilt split holds 447. In the recorded sample the viewer's smoothed line showed a low
+confidence while the raw line showed 1.000. The replay deliberately cycles through the four poses, so the five
+frames the smoother averages come from different poses. The smoothed line makes sense on a live stream and not
+on this replay, and I have not changed it yet.
