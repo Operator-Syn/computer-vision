@@ -58,7 +58,7 @@ SIZES = {
     "confusion-network.png": (720, 640),
     "confusion-raw-iou.png": (720, 640),
     "confusion-turning-dtw.png": (720, 640),
-    "adaptation-curves.png": (900, 600),
+    "adaptation-curves.png": (1400, 600),
     "recipe-ranking.png": (900, 700),
     "training-curve.png": (800, 560),
 }
@@ -72,6 +72,8 @@ class Confusion:
     classes: list[str]
     frames: int
     seeds: int
+    method: str
+    recipe: str
 
 
 @dataclass(frozen=True)
@@ -110,15 +112,47 @@ def _read_json(root: str, relative: str) -> dict[str, Any]:
     return data
 
 
+def _recipe_text(record: dict[str, Any]) -> tuple[str, str]:
+    """Return the method and the recipe as the record states them.
+
+    A descriptor record names its descriptor under `recipe`. A network record
+    carries the recipe it actually trained with under `effective_recipe`, so the
+    title repeats those values instead of the experiment's requested settings.
+    """
+    recipe = record["recipe"]
+    if "descriptor" in recipe:
+        return "descriptor", str(recipe["descriptor"])
+
+    effective = record.get("effective_recipe", recipe)
+    epochs = effective["stage2_epochs"]
+    blocks = effective["unfreeze_blocks"]
+    optimiser = str(effective["optimizer"]).capitalize()
+    rate = effective["stage2_lr"]
+    return "network", f"{epochs} stage-2 epochs · {blocks} open blocks · {optimiser} lr {rate:g}"
+
+
 def load_confusion(root: str, relative: str) -> Confusion:
     """Return the pooled confusion counts, the class order and the frame count."""
     data = _read_json(root, relative)
+    method, recipe = _recipe_text(data)
     return Confusion(
         counts=data["pooled_confusion_matrix"],
         classes=data["classes"],
         frames=data["frames_tested"],
         seeds=len(data["seeds"]),
+        method=method,
+        recipe=recipe,
     )
+
+
+def confusion_title(data: Confusion) -> str:
+    """Name the method, the recipe and how many frames the matrix covers."""
+    predictions = sum(sum(row) for row in data.counts)
+    if data.seeds > 1:
+        counts = f"{data.frames} frames at {data.seeds} seeds ({predictions} predictions)"
+    else:
+        counts = f"{data.frames} frames scored"
+    return f"{data.method}: {data.recipe}\n{counts}"
 
 
 def _spread(values: Sequence[float]) -> float:
@@ -217,31 +251,63 @@ def draw_confusion(data: Confusion, path: str, name: str) -> None:
     axes.set_yticks(ticks, data.classes)
     axes.set_xlabel("predicted pose")
     axes.set_ylabel("true pose")
-    predictions = sum(sum(row) for row in data.counts)
-    if data.seeds > 1:
-        axes.set_title(f"{data.frames} frames at {data.seeds} seeds ({predictions} predictions)")
-    else:
-        axes.set_title(f"{data.frames} frames scored")
+    axes.set_title(confusion_title(data))
     figure.colorbar(image, ax=axes, label="share of the true pose")
     _save(figure, path)
 
 
-def draw_adaptation(curves: list[Curve], path: str) -> None:
-    """Draw mean accuracy against N, with a band of one sample standard deviation."""
-    figure, axes = _canvas("adaptation-curves.png")
-    for curve in curves:
-        n = np.asarray(curve.n, dtype=float)
-        mean = np.asarray(curve.mean, dtype=float)
-        std = np.asarray(curve.std, dtype=float)
-        axes.plot(n, mean, marker="o", label=curve.label)
-        axes.fill_between(n, mean - std, mean + std, alpha=0.2)
+def _plot_curve(axes: Axes, curve: Curve) -> None:
+    """Draw one mean line and its one-standard-deviation band."""
+    n = np.asarray(curve.n, dtype=float)
+    mean = np.asarray(curve.mean, dtype=float)
+    std = np.asarray(curve.std, dtype=float)
+    axes.plot(n, mean, marker="o", label=curve.label)
+    axes.fill_between(n, mean - std, mean + std, alpha=0.2)
 
-    axes.set_xlabel("adaptation frames N")
-    axes.set_ylabel("mean accuracy on the scored frames")
-    axes.set_title("Adaptation cost: network recipes and descriptors")
-    axes.set_ylim(0.0, 1.0)
-    axes.grid(alpha=0.3)
-    axes.legend(fontsize=8, ncol=2, loc="lower right")
+
+def network_curves(curves: Sequence[Curve]) -> list[Curve]:
+    """Return the curves drawn from a network record, in record order."""
+    labels = {label for label, _, method in CURVE_SOURCES if method == "cnn"}
+    return [curve for curve in curves if curve.label in labels]
+
+
+def adaptation_zoom(curves: Sequence[Curve]) -> tuple[float, float]:
+    """Return the y bounds of the zoomed panel: the network values plus a margin."""
+    networks = network_curves(curves)
+    if not networks:
+        return 0.0, 1.0
+    lows = [mean - std for curve in networks for mean, std in zip(curve.mean, curve.std, strict=True)]
+    highs = [mean + std for curve in networks for mean, std in zip(curve.mean, curve.std, strict=True)]
+    low, high = min(lows), max(highs)
+    margin = max(0.005, 0.1 * (high - low))
+    return low - margin, high + margin
+
+
+def draw_adaptation(curves: list[Curve], path: str) -> None:
+    """Draw mean accuracy against N, full range on the left and network-only zoom on the right."""
+    width, height = SIZES["adaptation-curves.png"]
+    figure = plt.figure(figsize=(width / DPI, height / DPI), dpi=DPI)
+    full = figure.add_subplot(1, 2, 1)
+    zoomed = figure.add_subplot(1, 2, 2)
+
+    for curve in curves:
+        _plot_curve(full, curve)
+    for curve in network_curves(curves):
+        _plot_curve(zoomed, curve)
+
+    for axes in (full, zoomed):
+        axes.set_xlabel("adaptation frames N")
+        axes.set_ylabel("mean accuracy on the scored frames")
+        axes.grid(alpha=0.3)
+
+    full.set_title("Adaptation cost: network recipes and descriptors")
+    full.set_ylim(0.0, 1.0)
+    full.legend(fontsize=8, ncol=2, loc="lower right")
+
+    low, high = adaptation_zoom(curves)
+    zoomed.set_title("Network recipes only: y axis zoomed")
+    zoomed.set_ylim(low, high)
+    zoomed.legend(fontsize=8, loc="lower right")
     _save(figure, path)
 
 
@@ -255,25 +321,46 @@ def _short_recipe(name: str) -> str:
     return f"{epochs[1:]} ep · {blocks[1:]} blocks · {optimiser_label} {rate} · {dose}"
 
 
+def ranking_axis(rows: Sequence[RankRow]) -> tuple[float, str]:
+    """Return the x-axis lower bound, computed from the rows, and the label that states it.
+
+    The whole point of the dot plot is that the recipes differ by a few
+    hundredths of accuracy, so the axis starts just below the lowest mean
+    instead of at zero. The bound is rounded to three decimals and the label
+    repeats that exact value, so a reader can see where the axis begins.
+    """
+    values = [row.accuracy_mean for row in rows]
+    if not values:
+        return 0.0, "mean accuracy"
+    low, high = min(values), max(values)
+    margin = max(0.002, 0.1 * (high - low))
+    start = round(low - margin, 3)
+    return start, f"mean accuracy (axis starts at {start:.3f})"
+
+
 def draw_ranking(rows: list[RankRow], path: str) -> None:
-    """Draw the recipes ranked by mean accuracy, with the inherited recipe marked."""
+    """Draw one dot per recipe on a ranked vertical axis, with the inherited recipe marked."""
     figure, axes = _canvas("recipe-ranking.png")
     labels = [_short_recipe(row.name) for row in rows]
     values = [row.accuracy_mean for row in rows]
     positions = list(range(len(rows)))
     colors = ["#c0392b" if row.inherited else "#4c72b0" for row in rows]
+    start, xlabel = ranking_axis(rows)
 
-    axes.barh(positions, values, color=colors)
+    axes.scatter(values, positions, c=colors, s=40, zorder=3)
     axes.set_yticks(positions, labels, fontsize=7)
     axes.invert_yaxis()
-    axes.set_xlabel("mean accuracy over the cross-validation runs")
+    if values:
+        span = max(values) - min(values)
+        axes.set_xlim(start, max(values) + max(0.002, 0.1 * span))
+    axes.set_xlabel(xlabel)
     axes.set_title("Cross-validated recipes, best first")
     for row, position in zip(rows, positions, strict=True):
         if row.inherited:
             axes.annotate(
                 "inherited recipe",
                 xy=(row.accuracy_mean, position),
-                xytext=(4, 0),
+                xytext=(6, 0),
                 textcoords="offset points",
                 va="center",
                 fontsize=8,
