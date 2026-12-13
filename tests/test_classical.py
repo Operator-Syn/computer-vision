@@ -146,7 +146,9 @@ def test_the_single_split_command_scores_the_half_it_was_asked_for(tmp_path, cap
     manifest = tmp_path / "manifest.csv"
     write_manifest(records, manifest)
     split = split_groups(read_manifest(manifest))
-    assert len(split.validation) != len(split.test), "the halves must differ in size or this test cannot tell them apart"
+    assert len(split.validation) != len(split.test), (
+        "the halves must differ in size or this test cannot tell them apart"
+    )
     expected = split.validation if half == "validation" else split.test
 
     status = classical.main(["--manifest", str(manifest), "--descriptor", "raw_iou", "--single-split", "--on", half])
