@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Group 5-fold sweep of regularisation settings on the public silhouette corpus.
+#
+# Every configuration runs on the same five folds, so differences between rows are
+# differences between recipes and not between splits. One seed per configuration:
+# the five folds already give five draws, and the table reports their spread.
+#
+# Run from anywhere; it changes into the repository root. It uses the GPU
+# environment (.venv-gpu, see docs/pipeline.md), takes roughly 7 minutes per
+# configuration, and writes one directory per configuration under runs/ plus
+# runs/cv-summary.txt. Start it in the background:
+#
+#     nohup scripts/cv_sweep.sh > runs/cv-sweep.log 2>&1 &
+#
+# Read the summary against the noise floor it prints, not against the best row.
+
+set -u
+cd "$(dirname "$0")/.."
+
+run() {
+    local name=$1
+    shift
+    echo "=== $name: $*"
+    PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.crossval \
+        --manifest captures/manifest.csv --k 5 --seeds 0 --device cuda \
+        --out "runs/cv-$name" "$@" > "runs/cv-$name.log" 2>&1
+    echo "    exit $?"
+}
+
+# The leak, measured: the same recipe with and without the near-twin purge.
+run baseline-nopurge
+run baseline --purge 0.85
+
+# One change at a time, all purged, all against `baseline`.
+run epochs20 --purge 0.85 --stage2-epochs 20
+run smoothing0.1 --purge 0.85 --label-smoothing 0.1
+run decay0.01 --purge 0.85 --weight-decay 0.01
+run dropout0.5 --purge 0.85 --head-dropout 0.5
+run cosine20 --purge 0.85 --stage2-epochs 20 --stage2-schedule cosine
+
+# Everything that helped on its own, together.
+run combined --purge 0.85 --stage2-epochs 20 --stage2-schedule cosine \
+    --label-smoothing 0.1 --weight-decay 0.01
+
+PYTHONPATH=src .venv-gpu/bin/python - <<'PY' | tee runs/cv-summary.txt
+import json
+from pathlib import Path
+
+rows = []
+for path in sorted(Path("runs").glob("cv-*/cv.json")):
+    record = json.loads(path.read_text())
+    per_fold = {}
+    for run in record["runs"]:
+        per_fold.setdefault(run["fold"], []).append(run["accuracy"])
+    folds = [sum(values) / len(values) for _, values in sorted(per_fold.items())]
+    scored = sum(fold["test"] for fold in record["folds"])
+    rows.append((path.parent.name[3:], record["accuracy_mean"], record["accuracy_std"],
+                 record["macro_f1_mean"], scored, folds))
+
+baseline = next((row[1] for row in rows if row[0] == "baseline"), None)
+print(f"{'configuration':18s} {'accuracy':>9s} {'sd':>7s} {'macro-F1':>9s} {'test frames':>12s} {'vs baseline':>12s}   per fold")
+for name, mean, sd, f1, scored, folds in rows:
+    delta = "" if baseline is None or name == "baseline" else f"{(mean - baseline) * 100:+.2f} pts"
+    print(f"{name:18s} {mean:9.4f} {sd:7.4f} {f1:9.4f} {scored:12d} {delta:>12s}   {' '.join(f'{v:.3f}' for v in folds)}")
+print()
+print("A difference smaller than the fold-to-fold sd divided by sqrt(5) is not distinguishable from noise.")
+PY
