@@ -413,7 +413,7 @@ question I had been asked rather than the procedure that was wanted, and had to 
 three gaps above survived a full sweep. There is now a checker, `scripts/check_training_procedure.py`, that inspects the trainer and the
 recorded runs and exits non-zero when a required capability, record field, seed list, baseline,
 single test-scoring site or determinism condition is missing. Against this repository it reported 18
-of 18 then, and reports 20 of 20 now that it also checks the layout of `runs/`. On its first run it reported three failures: two were its own bugs, an over-narrow path glob
+of 18 then, and reports 19 of 19 now: it checks the layout of `runs/` and, since Phase H, requires that deterministic kernels are not forced. On its first run it reported three failures: two were its own bugs, an over-narrow path glob
 that inspected a run from before the optimiser axis existed, and a search for a counter word where
 this repository's guard is a single call site at line 849. The third made me confirm the guard, which
 is the only reason the third was worth having.
@@ -576,3 +576,40 @@ wide. The headline stays the inherited recipe's score, and none of the candidate
 What would decide it is resolution, not another sweep: more held-out frames, or more seeds per
 recipe. A fifth comparison on the same frames would add another selection-biased estimate rather
 than another answer.
+
+## Phase H. Runs that vary (12-13, night)
+
+**H1. I had made every run repeat exactly, and the procedure I am following does the opposite.** The
+procedure repeats each recipe and reports the mean and the spread, because one training run is one draw
+and a rerun does not land on the same number. My trainer had the kernels pinned deterministic, so a
+repeat of one seed was identical to the last. That is not wrong for debugging, and it gave a spread
+across seeds, but it removed the variation inside a seed that the spread is meant to show, and I had
+written "rerunning the same settings reproduces them" as though that were a virtue.
+
+**H2. What the switch does, measured.** Same recipe, same seed 0, same single split, three runs with the
+kernels free and two with them pinned:
+
+| Run | Kernels | Test accuracy | Macro-F1 |
+| --- | --- | --- | --- |
+| 1 | free | 0.9060 | 0.9060 |
+| 2 | free | 0.9239 | 0.9243 |
+| 3 | free | 0.9239 | 0.9243 |
+| 4 | pinned | 0.9239 | 0.9243 |
+| 5 | pinned | 0.9239 | 0.9243 |
+
+The free runs' validation losses part company from the second stage-2 epoch (0.52068, 0.51998, 0.51963)
+while the pinned runs match to every digit (0.51986 twice). Free kernels alone gave 1.8 points of spread.
+Two of the three free runs landed on the same accuracy, so a single repeat can look identical by chance,
+which is a reason to repeat more than twice.
+
+**H3. The change.** `fine_tune` takes `deterministic`, default off; `python -m totbb.train --deterministic`
+and, through `crossval`, `--deterministic` turn it on. The record stores `recipe.deterministic`. The tests
+that compare two code paths bit for bit pass it explicitly, and two new tests pin the default, the
+process-wide switch being set again on every run, and the command-line flag. 285 pass. The checker no
+longer asks for determinism and fails a trainer that forces it by default; I confirmed it fails on a copy
+of the trainer with the default flipped.
+
+**H4. What this does to earlier results.** Every number above this phase was made with the kernels
+pinned. They are valid draws, each repeatable, and none of them is a mean over repeats of the same seed.
+The crossed grid I had started was stopped after 26 of 120 runs and deleted, since it was a set of pinned
+draws that the next set would not be comparable with.
