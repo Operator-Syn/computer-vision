@@ -23,14 +23,14 @@ as a callable, and the command line imports it lazily.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import functools
+import hashlib
 import inspect
-import typing
 import json
 import os
 import statistics
 import tempfile
+import typing
 from collections import Counter
 from collections.abc import Callable, Sequence
 from contextlib import nullcontext
@@ -459,7 +459,8 @@ def _reusable_record(run_dir: Path, fingerprint: dict[str, Any], fold_index: int
             if not isinstance(stored_parts, dict) or stored_parts.get(name) != value
         ]
         raise ValueError(
-            f"{where} was made from different inputs; what differs: {', '.join(differs) or 'the fingerprint itself'}; {advice}"
+            f"{where} was made from different inputs; what differs: "
+            f"{', '.join(differs) or 'the fingerprint itself'}; {advice}"
         )
     try:
         record = json.loads(run_file.read_text())
