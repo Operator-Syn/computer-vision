@@ -9,7 +9,7 @@ Out: the order to read them in, and the command behind each step.
 | [data-acquisition.md](02-data-acquisition.md) | why a public dataset, where it came from, what was rejected |
 | [data-cleaning.md](03-data-cleaning.md) | threshold, crop, pad, resize, near-duplicate groups, the manifest, the known grouping leak |
 | [pipeline.md](04-pipeline.md) | every stage end to end, commands, environments, the audit gate, the live camera code |
-| [training-process.md](05-training-process.md) | the two-stage recipe, the split arithmetic, results, where each choice came from |
+| [training-process.md](05-training-process.md) | the two-stage recipe, the split arithmetic, results, why each choice was made |
 | [experiment-log.md](06-experiment-log.md) | what was tried, what failed, what was retracted and what each mistake cost, in order |
 | [throughput.md](07-throughput.md) | where an epoch's time goes, what parallelism and batching did and did not help, and how to reproduce it |
 
