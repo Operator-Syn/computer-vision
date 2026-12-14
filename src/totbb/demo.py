@@ -71,6 +71,10 @@ ORDER_SEED = 0
 # a different partition misses by far more.
 TOLERANCE_FRAMES = 2
 
+# One frame that flips between two devices moves two cells of the confusion matrix,
+# so the whole matrix gets twice the frame tolerance: two frames in, two frames out.
+MATRIX_TOLERANCE_CELLS = 2 * TOLERANCE_FRAMES
+
 WINDOW_NAME = "totbb replay"
 
 
@@ -176,8 +180,11 @@ def verify_held_out(run_dir: str | Path, manifest_path: str | Path) -> tuple[nn.
 
     An older run has no split record. Replay then rebuilds the documented single
     split and treats the record's own numbers as the test of that assumption: the
-    frame count must equal the sum of the recorded confusion matrix, and the
-    re-scored accuracy must agree to within `TOLERANCE_FRAMES`.
+    frame count must equal the sum of the recorded confusion matrix, the re-scored
+    accuracy must agree to within `TOLERANCE_FRAMES`, and the re-scored confusion
+    matrix must differ from the recorded one by at most `MATRIX_TOLERANCE_CELLS`
+    cells in total. The matrix catches a model scored on another partition of the
+    same size, which the count and the accuracy can both miss.
 
     Args:
         run_dir: directory holding `run.json` and `model.pt`.
@@ -188,18 +195,24 @@ def verify_held_out(run_dir: str | Path, manifest_path: str | Path) -> tuple[nn.
 
     Raises:
         HeldOutError: if the split record differs from the rebuilt split, the record
-            lacks the numbers needed, the counts differ, or the accuracy differs by
-            more than the tolerance.
+            lacks the numbers needed, the counts differ, the accuracy differs by more
+            than the tolerance, or the re-scored matrix differs by more than the cell
+            tolerance.
     """
     run_path, record = _read_record(run_dir)
     try:
-        matrix = record["test"]["confusion_matrix"]
+        recorded_matrix = [[int(value) for value in row] for row in record["test"]["confusion_matrix"]]
         recorded_accuracy = float(record["test"]["accuracy"])
-        expected_count = sum(sum(int(value) for value in row) for row in matrix)
     except (KeyError, TypeError, ValueError) as error:
         raise HeldOutError(
             f"{run_path} has no usable test confusion matrix and accuracy, so the held-out frames cannot be checked"
         ) from error
+    if len(recorded_matrix) != len(POSES) or any(len(row) != len(POSES) for row in recorded_matrix):
+        raise HeldOutError(
+            f"{run_path} does not record a {len(POSES)} by {len(POSES)} test confusion matrix, "
+            "so the held-out frames cannot be checked"
+        )
+    expected_count = sum(sum(row) for row in recorded_matrix)
 
     frames = rebuild_test_frames(manifest_path)
     _check_split_record(run_path.parent, manifest_path, frames)
@@ -211,7 +224,12 @@ def verify_held_out(run_dir: str | Path, manifest_path: str | Path) -> tuple[nn.
         )
 
     model = load_model(run_dir)
-    correct = sum(1 for frame in frames if predict(model, _read_mask(frame.path)).pose == frame.pose)
+    rescored = [[0] * len(POSES) for _ in POSES]
+    correct = 0
+    for frame in frames:
+        predicted = predict(model, _read_mask(frame.path)).pose
+        rescored[POSES.index(frame.pose)][POSES.index(predicted)] += 1
+        correct += int(predicted == frame.pose)
     recorded_frames = recorded_accuracy * expected_count
     if abs(correct - recorded_frames) > TOLERANCE_FRAMES:
         raise HeldOutError(
@@ -219,6 +237,17 @@ def verify_held_out(run_dir: str | Path, manifest_path: str | Path) -> tuple[nn.
             f"({correct / expected_count:.3f}), but {run_path} records {recorded_accuracy:.4f} "
             f"({recorded_frames:.1f} frames); the saved weights were not scored on the frames "
             "this manifest's group split holds out"
+        )
+    difference = sum(
+        abs(recorded - observed)
+        for recorded_row, observed_row in zip(recorded_matrix, rescored, strict=True)
+        for recorded, observed in zip(recorded_row, observed_row, strict=True)
+    )
+    if difference > MATRIX_TOLERANCE_CELLS:
+        raise HeldOutError(
+            f"the model and the frames do not belong together: re-scoring gives the confusion matrix "
+            f"{rescored}, but {run_path} records {recorded_matrix}; the {difference} cells of difference "
+            f"are more than the {MATRIX_TOLERANCE_CELLS} a re-score on another device can explain"
         )
     return model, frames
 

@@ -713,10 +713,12 @@ of 16.
 
 **J3. A run records its split.** A training run now writes `split.json` beside `run.json`: the split mode, the
 seed, the purge setting, the manifest and its SHA-256, and the frame counts. The replay refuses a model whose
-split it cannot rebuild, before it loads any weights. A run from before the record still replays, checked by
-frame count and re-scored accuracy only, which a model scored on another partition of the same size could
-pass; the record is what closes that. Mutating the writer to hash the path instead of the file contents, or to
-count one frame too many, made the new tests fail.
+split it cannot rebuild, before it loads any weights. A run from before the record still replays, and I checked
+it by frame count, re-scored accuracy and the sixteen cells of its recorded confusion matrix; on the final
+single-split model my re-score reproduced all sixteen cells exactly, so a model scored on another partition
+would have to reproduce them to within four cells; the record names the split outright for runs made after it.
+Mutating the writer to hash the path instead of the file contents, or to count one frame too
+many, made the new tests fail.
 
 **J4. Figures and records.** `scripts/make_figures.py` draws six figures into `docs/images/` from the saved
 records and computes nothing itself. The first draft of the recipe ranking was a bar chart on a zero-based

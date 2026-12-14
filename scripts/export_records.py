@@ -4,13 +4,14 @@ Only four file names are records worth keeping: `run.json`, `cv.json`,
 `curve.json` and `fingerprint.json`. Model weights and every other file stay
 behind. The copy keeps relative paths, refuses any path outside the working tree
 and the two folders it was given, does not follow symlinks, and can be run twice
-without copying anything the second time.
+without copying anything the second time. A record's text has the working-tree
+prefix rewritten to a relative path before it is written; a record that still names
+an absolute home path afterwards is copied unchanged and reported in one warning.
 """
 
 from __future__ import annotations
 
 import argparse
-import filecmp
 import os
 import shutil
 import sys
@@ -29,6 +30,7 @@ class ExportResult:
     skipped: int
     would_copy: list[str] = field(default_factory=list)
     would_bytes: int = 0
+    absolute: list[str] = field(default_factory=list)
 
 
 class RefusedPath(Exception):
@@ -67,13 +69,30 @@ def _records(runs: Path, out: Path) -> Iterator[tuple[Path, Path]]:
             yield resolved, target
 
 
-def _copy_record(source: Path, target: Path) -> None:
-    """Copy one record through a temporary file, so a failed copy leaves no partial target.
+def _record_bytes(source: Path, base: Path) -> bytes:
+    """Read one record and rewrite the working-tree prefix out of its text.
 
-    The copy goes to a hidden temporary file beside the target and is renamed
-    into place only after it is complete. A failure deletes the temporary file
-    and re-raises an OSError whose `filename` is the target the reader expects,
-    not the temporary name.
+    A record may hold an absolute path to the folder the command was run from,
+    because a run was once given that path as an argument. The prefix is removed
+    so the published record names a relative path. The rewrite is done on the
+    decoded text and every other byte is written back unchanged; a file that is
+    not valid UTF-8 is refused rather than copied raw.
+    """
+    try:
+        text = source.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise RefusedPath(f"{source} is not valid UTF-8: {error}") from error
+    return text.replace(f"{base}/", "").encode("utf-8")
+
+
+def _copy_record(source: Path, target: Path, data: bytes) -> None:
+    """Write one record through a temporary file, so a failed copy leaves no partial target.
+
+    The raw copy goes to a hidden temporary file beside the target, the rewritten
+    bytes replace it when they differ, and the file is renamed into place only
+    after it is complete. A failure deletes the temporary file and re-raises an
+    OSError whose `filename` is the target the reader expects, not the temporary
+    name.
     """
     temporary: str | None = None
     try:
@@ -81,6 +100,8 @@ def _copy_record(source: Path, target: Path) -> None:
         handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".part")
         os.close(handle)
         shutil.copyfile(source, temporary)
+        if Path(temporary).read_bytes() != data:
+            Path(temporary).write_bytes(data)
         # mkstemp creates the file readable by its owner only; a record copied into
         # the repository should read like any other file.
         os.chmod(temporary, 0o644)
@@ -104,18 +125,25 @@ def export(runs: str, out: str, dry_run: bool = False) -> ExportResult:
     skipped = 0
     would_copy: list[str] = []
     would_bytes = 0
+    absolute: list[str] = []
 
     for source, target in _records(runs_folder, out_folder):
-        if target.is_file() and filecmp.cmp(source, target, shallow=False):
+        data = _record_bytes(source, base)
+        relative = str(target.relative_to(out_folder))
+        # A path under another home directory is not the working tree's prefix, so the
+        # rewrite leaves it alone. Report it once after the copy and let the reader decide.
+        if b"/home/" in data or b"/Users/" in data:
+            absolute.append(relative)
+        if target.is_file() and target.read_bytes() == data:
             skipped += 1
             continue
-        would_copy.append(str(target.relative_to(out_folder)))
-        would_bytes += source.stat().st_size
+        would_copy.append(relative)
+        would_bytes += len(data)
         if dry_run:
             continue
-        _copy_record(source, target)
+        _copy_record(source, target, data)
         copied += 1
-        copied_bytes += source.stat().st_size
+        copied_bytes += len(data)
 
     return ExportResult(
         copied=copied,
@@ -123,6 +151,7 @@ def export(runs: str, out: str, dry_run: bool = False) -> ExportResult:
         skipped=skipped,
         would_copy=would_copy,
         would_bytes=would_bytes,
+        absolute=absolute,
     )
 
 
@@ -150,6 +179,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     print(f"{result.copied} files copied, {result.copied_bytes} bytes; {result.skipped} already up to date")
+    if result.absolute:
+        first = result.absolute[0]
+        print(
+            f"export_records: warning: {len(result.absolute)} records still hold an absolute home path, "
+            f"the first is {first}",
+            file=sys.stderr,
+        )
     return 0
 
 

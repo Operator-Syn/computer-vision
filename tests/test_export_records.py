@@ -152,3 +152,79 @@ def test_does_not_follow_a_symlink_outside_runs(tree: Path, tmp_path: Path) -> N
 
     assert er.export("runs", "results") is not None
     assert not (tree / "results" / "a" / "run.json").exists()
+
+
+def _write_bytes(path: Path, data: bytes) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
+
+
+def test_a_record_holding_the_working_tree_root_is_copied_as_a_relative_path(tree: Path) -> None:
+    root = str(tree.resolve())
+    text = f'{{"base": "{root}/runs/single-split/final", "note": "caf\u00e9"}}\n'
+    _write_bytes(tree / "runs" / "c" / "curve.json", text.encode())
+
+    er.export("runs", "results")
+
+    target = tree / "results" / "c" / "curve.json"
+    expected = '{"base": "runs/single-split/final", "note": "caf\u00e9"}\n'.encode()
+    assert target.read_bytes() == expected
+    assert root.encode() not in target.read_bytes()
+
+
+def test_a_record_without_the_working_tree_root_is_copied_byte_for_byte(tree: Path) -> None:
+    root = str(tree.resolve())
+    raw = f'{{"base": "{root}-sibling/runs/x", "note": "no prefix here"}}\n'.encode()
+    _write_bytes(tree / "runs" / "c" / "run.json", raw)
+
+    er.export("runs", "results")
+
+    assert (tree / "results" / "c" / "run.json").read_bytes() == raw
+
+
+def test_a_second_run_copies_nothing_after_the_rewrite(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = str(tree.resolve())
+    _write_bytes(tree / "runs" / "c" / "run.json", f'{{"base": "{root}/runs/single-split/final"}}\n'.encode())
+
+    assert er.main(["--runs", "runs", "--out", "results"]) == 0
+    assert "5 files copied" in capsys.readouterr().out
+    target = tree / "results" / "c" / "run.json"
+    after_first = target.read_bytes()
+
+    assert er.main(["--runs", "runs", "--out", "results"]) == 0
+    assert "0 files copied" in capsys.readouterr().out
+    assert target.read_bytes() == after_first
+
+
+def test_a_record_that_is_not_valid_utf8_is_refused_and_writes_nothing(
+    tree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write_bytes(tree / "runs" / "a" / "cv.json", b'{"pose": "\xff"}\n')
+
+    assert er.main(["--runs", "runs", "--out", "results"]) == 2
+
+    lines = capsys.readouterr().err.strip().splitlines()
+    assert len(lines) == 1
+    assert "cv.json" in lines[0]
+    assert not (tree / "results").exists()
+
+
+def test_a_foreign_absolute_path_is_kept_and_reported_in_one_warning(
+    tree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = b'{"base": "/home/someone/else/runs/final"}\n'
+    users = b'{"base": "/Users/someone/project/runs/final"}\n'
+    _write_bytes(tree / "runs" / "a" / "cv.json", home)
+    _write_bytes(tree / "runs" / "b" / "curve.json", users)
+
+    assert er.main(["--runs", "runs", "--out", "results"]) == 0
+
+    captured = capsys.readouterr()
+    assert (tree / "results" / "a" / "cv.json").read_bytes() == home
+    assert (tree / "results" / "b" / "curve.json").read_bytes() == users
+    lines = captured.err.strip().splitlines()
+    assert len(lines) == 1
+    assert "warning" in lines[0]
+    assert "2" in lines[0]
+    assert "a/cv.json" in lines[0]
