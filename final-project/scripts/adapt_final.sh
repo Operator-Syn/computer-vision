@@ -22,7 +22,7 @@ mkdir -p "$RUNS/logs"
 run() {
     local name=$1 lr=$2 blocks=$3
     echo "=== $name"
-    PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.adapt cnn \
+    PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.training.adapt cnn \
         --base-run "$BASE" --manifest captures/manifest.csv --on test --device cuda \
         --lr "$lr" --epochs 10 --unfreeze-blocks "$blocks" \
         --out "$RUNS/$name" > "$RUNS/logs/$name.log" 2>&1
