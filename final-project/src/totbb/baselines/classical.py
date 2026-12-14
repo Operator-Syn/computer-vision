@@ -28,9 +28,10 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from ..data.dataset import POSES, Record, read_manifest, split_groups
 from ..training.crossval import cross_validate as run_cross_validation
 from ..training.crossval import format_result, macro_f1, purge_fold
-from ..data.dataset import POSES, Record, read_manifest, split_groups
+from ..training.layout import LayoutError, require_experiment_folder
 from .descriptors import (
     DEFAULT_BAND,
     DEFAULT_POINTS,
@@ -40,7 +41,6 @@ from .descriptors import (
     prepare,
     recipe,
 )
-from ..training.layout import LayoutError, require_experiment_folder
 
 # The only seed a descriptor run needs: 1-nearest-neighbour draws no random
 # number, so a second seed would repeat the first run exactly.
