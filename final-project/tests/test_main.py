@@ -105,18 +105,20 @@ def test_overview_spellings_print_identical_text(capsys: pytest.CaptureFixture[s
 
 def test_table_lists_exactly_the_modules_that_can_run() -> None:
     from totbb.__main__ import COMMANDS as TABLE
+    from totbb.__main__ import MODULES
 
-    found = set()
-    for path in sorted(PACKAGE.glob("*.py")):
-        if path.name == "__main__.py":
-            continue  # the entry point itself, not a command
+    found: dict[str, str] = {}
+    for path in sorted(PACKAGE.rglob("*.py")):
+        if path.name in {"__main__.py", "__init__.py"}:
+            continue  # the entry point and the area markers, not commands
         text = path.read_text(encoding="utf-8")
         if re.search(r"^def main\(", text, re.MULTILINE) and re.search(
             r'^if __name__ == "__main__":', text, re.MULTILINE
         ):
-            found.add(path.stem)
-    assert set(TABLE) == found
-    assert found == set(COMMANDS)
+            relative = path.relative_to(PACKAGE).with_suffix("")
+            found[path.stem] = "totbb." + ".".join(relative.parts)
+    assert found == MODULES
+    assert set(TABLE) == set(MODULES) == set(COMMANDS)
 
 
 def test_every_table_entry_has_a_description() -> None:
@@ -136,10 +138,10 @@ def test_help_live_forwards_live_help(monkeypatch: pytest.MonkeyPatch) -> None:
     assert main(["help", "live"]) == 0
     assert calls == [
         {
-            "name": "totbb.live",
+            "name": "totbb.camera.live",
             "run_name": "__main__",
             "alter_sys": True,
-            "argv": ["python -m totbb live", "--help"],
+            "argv": ["python -m totbb.camera.live", "--help"],
         }
     ]
     assert sys.argv == original
@@ -152,8 +154,8 @@ def test_live_help_forwards_live_help(monkeypatch: pytest.MonkeyPatch) -> None:
     _fake_run_module(monkeypatch, calls, None)
 
     assert main(["live", "--help"]) == 0
-    assert calls[0]["name"] == "totbb.live"
-    assert calls[0]["argv"] == ["python -m totbb live", "--help"]
+    assert calls[0]["name"] == "totbb.camera.live"
+    assert calls[0]["argv"] == ["python -m totbb.camera.live", "--help"]
 
 
 def test_live_arguments_are_forwarded_exactly(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -165,10 +167,10 @@ def test_live_arguments_are_forwarded_exactly(monkeypatch: pytest.MonkeyPatch) -
     assert main(["live", "--model", "x", "--smooth", "3"]) == 0
     assert calls == [
         {
-            "name": "totbb.live",
+            "name": "totbb.camera.live",
             "run_name": "__main__",
             "alter_sys": True,
-            "argv": ["python -m totbb live", "--model", "x", "--smooth", "3"],
+            "argv": ["python -m totbb.camera.live", "--model", "x", "--smooth", "3"],
         }
     ]
 
@@ -191,8 +193,8 @@ def test_module_that_returns_normally_gives_zero(monkeypatch: pytest.MonkeyPatch
     _fake_run_module(monkeypatch, calls, None)
 
     assert main(["demo", "replay"]) == 0
-    assert calls[0]["name"] == "totbb.demo"
-    assert calls[0]["argv"] == ["python -m totbb demo", "replay"]
+    assert calls[0]["name"] == "totbb.inference.demo"
+    assert calls[0]["argv"] == ["python -m totbb.inference.demo", "replay"]
 
 
 def test_unknown_command_exits_two_with_one_line(
@@ -221,6 +223,13 @@ def test_help_for_unknown_command_exits_two_with_one_line(
     assert captured.err.splitlines() == ["unknown command 'xyz'; run python -m totbb to list them"]
 
 
+def test_unknown_command_exits_two_in_a_subprocess() -> None:
+    result = _run(["-m", "totbb", "xyz"])
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == ["unknown command 'xyz'; run python -m totbb to list them"]
+
+
 def test_real_overview_in_a_subprocess() -> None:
     result = _run(["-m", "totbb"])
     assert result.returncode == 0, result.stderr
@@ -242,7 +251,7 @@ def test_overview_imports_no_heavy_module() -> None:
         "import sys\n"
         "from totbb.__main__ import main\n"
         "main([])\n"
-        "bad = [m for m in ('cv2', 'torch', 'torchvision', 'totbb.live') if m in sys.modules]\n"
+        "bad = [m for m in ('cv2', 'torch', 'torchvision', 'totbb.camera.live') if m in sys.modules]\n"
         "print(bad)\n"
         "raise SystemExit(1 if bad else 0)\n"
     )

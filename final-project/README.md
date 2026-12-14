@@ -56,9 +56,9 @@ The dataset is "Silhouettes for Human Posture Recognition" on IEEE DataPort, DOI
 512 by 512, with 1,200 each of standing, sitting, bending and lying.
 
 Many frames are near-duplicates of each other, so a random split would let a
-frame's twin land in the test set. `src/totbb/public.py` groups frames by
+frame's twin land in the test set. `src/totbb/data/public.py` groups frames by
 similarity at IoU 0.85 on a 32 by 32 signature. The 4,800 frames fall into 3,455
-groups. The split in `src/totbb/dataset.py` keeps whole groups on one side.
+groups. The split in `src/totbb/data/dataset.py` keeps whole groups on one side.
 
 ```mermaid
 flowchart LR
@@ -133,7 +133,7 @@ held-out pool lowers the network's accuracy when it adapts the usual way, and a 
 ## Demo
 
 ```bash
-uv run python -m totbb.demo replay --run-dir runs/single-split/final --manifest captures/manifest.csv \
+uv run python -m totbb.inference.demo replay --run-dir runs/single-split/final --manifest captures/manifest.csv \
   --count 48 --fps 3 --no-window --record docs/demo/replay.mp4
 ```
 
@@ -146,7 +146,7 @@ first rebuilds the held-out frames and refuses a model that was not scored on th
 [`docs/method/09-demo.md`](docs/method/09-demo.md) describes. The model weights are not committed (`runs/` is
 git-ignored). They are attached to the `v1.0.1` release as `model.pt`, with the `run.json` that goes beside it, and
 `model.pt` has SHA-256 `7ab496df7ebe14e758ba60753733ca0598922d6dcd1783643d6dae0b9e7b16ba`. Put both in
-`runs/single-split/final/` and `totbb.predict.load_model` reads them. The replay also needs the captured frames,
+`runs/single-split/final/` and `totbb.inference.predict.load_model` reads them. The replay also needs the captured frames,
 which I have not published, so the video can be re-made only where those frames exist. I claim no accuracy on a
 webcam.
 
@@ -154,7 +154,7 @@ webcam.
 
 The repository also holds a webcam pipeline: an empty-scene model, foreground
 segmentation, the largest region, and the same normaliser. Its viewer,
-`python -m totbb.live`, shows the camera frame beside the extracted silhouette.
+`python -m totbb.camera.live`, shows the camera frame beside the extracted silhouette.
 I also planned a toy that turns the silhouette into a creature reacting to the
 player's pose; I have not built it, and no toy code is in this repository. The
 pipeline was built for the self-recording plan. It is kept as a reference and is
@@ -196,21 +196,21 @@ uv run pytest
 Training and the public dataset path need the `train` group. The tests run
 without a camera.
 
-The dataset is ingested by `totbb.public`, which writes the masks and a manifest
+The dataset is ingested by `totbb.data.public`, which writes the masks and a manifest
 whose `session` column carries the near-duplicate group id. Training and the
 split read that manifest.
 
 To find the command I want, `uv run python -m totbb` lists every command with
 one line each, and `uv run python -m totbb <command> --help` shows one command's
-options. The older `uv run python -m totbb.live` forms still work.
+options. Each command also runs directly, for example `uv run python -m totbb.camera.live`.
 
 The camera tools still work:
 
 ```bash
-uv run python -m totbb.live
-uv run python -m totbb.live --model runs/single-split/final
-uv run python -m totbb.live --model runs/single-split/final --smooth 3
-uv run python -m totbb.probe --frames 90
+uv run python -m totbb.camera.live
+uv run python -m totbb.camera.live --model runs/single-split/final
+uv run python -m totbb.camera.live --model runs/single-split/final --smooth 3
+uv run python -m totbb.camera.probe --frames 90
 ```
 
 `live` shows the camera next to the extracted silhouette. `--model` adds a demo
@@ -253,27 +253,32 @@ uv run python scripts/export_records.py --runs runs --out results
 
 ```
 src/totbb/
-├── public.py       ingest the public dataset: threshold, crop, pad, resize, group
-├── dataset.py      manifest reading, the session split and the group-disjoint split
-├── purge.py        remove near-twin frames that straddle the train and held-out boundary
-├── augment.py      mask-safe augmentation: nearest-neighbour warp, rebinarise
-├── audit.py        effective sample size, chance baseline, the noise floor
-├── train.py        two-stage fine-tuning, one-shot test, run record and split record
-├── crossval.py     group k-fold cross-validation, resumable, one run per fold and seed
-├── layout.py       refuses an output folder placed directly inside runs/
-├── normalise.py    crop, pad and resize to the canonical 128x128 mask
-├── descriptors.py  the four hand-made shape descriptors, each a distance between two masks
-├── classical.py    one-nearest-neighbour pose classification over the four descriptors
-├── adapt.py        adaptation cost: fine-tune on N held-out frames, score on unseen groups
-├── predict.py      load a saved run and score one silhouette frame with it
-├── demo.py         replay a saved run over its own held-out frames, refusing a mismatch
-├── capture.py      camera, warm-up, measured rate (live pipeline)
-├── background.py   empty-scene model and foreground segmentation (live pipeline)
-├── silhouette.py   largest-blob extraction (live pipeline)
-├── clip.py         record raw video takes (live pipeline)
-├── extract.py      derive masks from clips offline (live pipeline)
-├── live.py         interactive preview, optional demo label (live pipeline)
-└── probe.py        headless rate and segmentation measurement (live pipeline)
+├── data/
+│   ├── public.py       ingest the public dataset: threshold, crop, pad, resize, group
+│   ├── dataset.py      manifest reading, the session split and the group-disjoint split
+│   ├── purge.py        remove near-twin frames that straddle the train and held-out boundary
+│   ├── audit.py        effective sample size, chance baseline, the noise floor
+│   ├── normalise.py    crop, pad and resize to the canonical 128x128 mask
+│   ├── clip.py         record raw video takes (live pipeline)
+│   └── extract.py      derive masks from clips offline (live pipeline)
+├── training/
+│   ├── augment.py      mask-safe augmentation: nearest-neighbour warp, rebinarise
+│   ├── train.py        two-stage fine-tuning, one-shot test, run record and split record
+│   ├── crossval.py     group k-fold cross-validation, resumable, one run per fold and seed
+│   ├── layout.py       refuses an output folder placed directly inside runs/
+│   └── adapt.py        adaptation cost: fine-tune on N held-out frames, score on unseen groups
+├── baselines/
+│   ├── descriptors.py  the four hand-made shape descriptors, each a distance between two masks
+│   └── classical.py    one-nearest-neighbour pose classification over the four descriptors
+├── inference/
+│   ├── predict.py      load a saved run and score one silhouette frame with it
+│   └── demo.py         replay a saved run over its own held-out frames, refusing a mismatch
+└── camera/
+    ├── capture.py      camera, warm-up, measured rate (live pipeline)
+    ├── background.py   empty-scene model and foreground segmentation (live pipeline)
+    ├── silhouette.py   largest-blob extraction (live pipeline)
+    ├── live.py         interactive preview, optional demo label (live pipeline)
+    └── probe.py        headless rate and segmentation measurement (live pipeline)
 
 scripts/
 ├── lib/grid.sh                the one launcher every sweep script sources; owns the runs/ layout
@@ -319,9 +324,9 @@ docs/
     └── 02-recording-plan.md
 ```
 
-Before a training run, `python -m totbb.audit` reports what the split can
+Before a training run, `python -m totbb.data.audit` reports what the split can
 support: frames against independent groups, the largest-class baseline, and the
-smallest gap two runs could tell apart. `python -m totbb.train --smoke` exercises
+smallest gap two runs could tell apart. `python -m totbb.training.train --smoke` exercises
 the whole training path on synthetic shapes.
 
 ## The development camera

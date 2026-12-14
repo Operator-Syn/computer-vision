@@ -17,11 +17,11 @@ Run everything from the repository root.
 | Stage | Module | Command |
 | --- | --- | --- |
 | Download | none (see 02-data-acquisition.md) | one Hypertext Transfer Protocol (HTTP) GET, then unzip into `data/silhouettes/` |
-| Ingest and clean | `public.py` | `python -m totbb.public --root data/silhouettes --out captures/public --manifest captures/manifest.csv` |
-| Audit | `audit.py` | `uv run python -m totbb.audit --manifest captures/manifest.csv` |
-| Train, central processing unit (CPU) | `train.py` | `uv run --group train python -m totbb.train --manifest captures/manifest.csv --split group --out runs/single-split/<name>` |
-| Train, graphics processing unit (GPU) | `train.py` | `PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.train --manifest captures/manifest.csv --split group --device cuda --out runs/single-split/<name>` |
-| Cross-validate | `crossval.py` | `PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.crossval --manifest captures/manifest.csv --k 5 --seeds 0 --device cuda --purge 0.85 --resume --out runs/<experiment>/cv-<name>` |
+| Ingest and clean | `src/totbb/data/public.py` | `python -m totbb.data.public --root data/silhouettes --out captures/public --manifest captures/manifest.csv` |
+| Audit | `src/totbb/data/audit.py` | `uv run python -m totbb.data.audit --manifest captures/manifest.csv` |
+| Train, central processing unit (CPU) | `src/totbb/training/train.py` | `uv run --group train python -m totbb.training.train --manifest captures/manifest.csv --split group --out runs/single-split/<name>` |
+| Train, graphics processing unit (GPU) | `src/totbb/training/train.py` | `PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.training.train --manifest captures/manifest.csv --split group --device cuda --out runs/single-split/<name>` |
+| Cross-validate | `src/totbb/training/crossval.py` | `PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.training.crossval --manifest captures/manifest.csv --k 5 --seeds 0 --device cuda --purge 0.85 --resume --out runs/<experiment>/cv-<name>` |
 | Sweep or grid | `scripts/cv_*.sh` | see "Sweep and grid scripts" below |
 | Procedure check | `scripts/check_training_procedure.py` | `python scripts/check_training_procedure.py .` (exits non-zero when a required step is missing) |
 | Tests | `tests/` | `uv run --group train pytest` (285 pass; I ran them) |
@@ -113,21 +113,21 @@ The full recipe and the reasoning behind it are in [training-process.md](05-trai
 | `--no-pretrained` | off; trains from random weights |
 | `--smoke` | off; synthetic shapes instead of the manifest |
 
-**The optimiser and the augmentation dose are not in this table.** `python -m totbb.train` takes only the flags above. `fine_tune` accepts more, and `python -m totbb.crossval` reads its signature and forwards every option as a flag, so these exist there and nowhere else: `--optimizer` (`adam`, `adamw`, `sgd`, `rmsprop`, `nadam`, `radam`, `adafactor`), `--augment` and `--no-augment`, `--aug-rotation-deg`, `--aug-zoom` and `--aug-shift`. Defaults and what each is for are in [05-training-process.md](05-training-process.md), section 4. I have not added them to the single-run command, so a single run with a different optimiser goes through `crossval` or calls `fine_tune` directly.
+**The optimiser and the augmentation dose are not in this table.** `python -m totbb.training.train` takes only the flags above. `fine_tune` accepts more, and `python -m totbb.training.crossval` reads its signature and forwards every option as a flag, so these exist there and nowhere else: `--optimizer` (`adam`, `adamw`, `sgd`, `rmsprop`, `nadam`, `radam`, `adafactor`), `--augment` and `--no-augment`, `--aug-rotation-deg`, `--aug-zoom` and `--aug-shift`. Defaults and what each is for are in [05-training-process.md](05-training-process.md), section 4. I have not added them to the single-run command, so a single run with a different optimiser goes through `crossval` or calls `fine_tune` directly.
 
-**`--smoke` works with the default split.** Smoke records are two synthetic sessions, not near-duplicate groups, so smoke mode always uses the session split. Before this was fixed, `python -m totbb.audit --smoke` and `python -m totbb.train --smoke` stopped with `ValueError: need at least 10 groups for a group split, found 2`.
+**`--smoke` works with the default split.** Smoke records are two synthetic sessions, not near-duplicate groups, so smoke mode always uses the session split. Before this was fixed, `python -m totbb.data.audit --smoke` and `python -m totbb.training.train --smoke` stopped with `ValueError: need at least 10 groups for a group split, found 2`.
 
 ## Cross-validation, purge and resume
 
 One split of 447 test frames cannot separate recipes that differ by less than 6.6 points, so recipes are compared with class-stratified group 5-fold (`crossval.py`): every frame is scored once, 960 test frames per fold, 240 per class, and the smallest distinguishable gap falls to about 2 points. Groups are dealt to folds largest first, by frame count, so the folds come out the same size.
 
 ```bash
-PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.crossval \
+PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.training.crossval \
     --manifest captures/manifest.csv --k 5 --seeds 0 --device cuda \
     --purge 0.85 --resume --out runs/<experiment>/cv-<name> [--stage2-epochs 20 ...]
 ```
 
-- **`--purge 0.85`** removes held-out frames whose nearest training frame is at or above 0.85 IoU (73 of 447 test frames on the single split; 788 to 855 of 960 survive per fold). The folds are verified again after the purge, and `--dry-run --purge 0.85` prints the post-purge sizes and class shares without training. `python -m totbb.purge` shows what each mode would remove and re-measures the survivors with an independent comparator.
+- **`--purge 0.85`** removes held-out frames whose nearest training frame is at or above 0.85 IoU (73 of 447 test frames on the single split; 788 to 855 of 960 survive per fold). The folds are verified again after the purge, and `--dry-run --purge 0.85` prints the post-purge sizes and class shares without training. `python -m totbb.data.purge` shows what each mode would remove and re-measures the survivors with an independent comparator.
 - **`--resume`** reuses a finished (fold, seed) run only when its `fingerprint.json` matches: the effective recipe, the seed, the purge setting, the fold and the exact frames. Anything else stops with a message naming the fold and what differs, never a silent rerun and never a silent splice. A killed sweep is resumed by running its script again. Runs made before fingerprints existed have none and are refused; delete them.
 - **The headline numbers** in `cv.json` are recomputed from each confusion matrix, and a fit that reports a different value raises.
 - **Sweeps and grids** are listed in the next section. Compare configurations by the per-fold paired difference from a baseline, not by mean against mean.
@@ -220,8 +220,8 @@ runs/trial-grid/
 not stop `--out runs/cv-x` from recreating the flat layout, which is how `runs/` reached 84 entries, so
 three things hold it in place:
 
-- *The code refuses.* `totbb.layout` rejects an output directory that is `runs/` itself or sits directly
-  inside it. `python -m totbb.train`, `python -m totbb.crossval`, `fine_tune` and `cross_validate` all
+- *The code refuses.* `totbb.training.layout` rejects an output directory that is `runs/` itself or sits directly
+  inside it. `python -m totbb.training.train`, `python -m totbb.training.crossval`, `fine_tune` and `cross_validate` all
   apply it before doing any work, and the commands exit with status 2 and a message that names the shape
   to use. The rule is narrow on purpose: only a path directly inside a folder named `runs` is refused, so
   scratch folders and test directories are untouched.
@@ -258,7 +258,7 @@ A run's `run.json` holds the recipe (backbone, pretrained flag, unfreeze depth, 
 
 ## Seeding and reproducibility
 
-`seed_everything` seeds Python, NumPy and Torch. It leaves the GPU kernels free to vary unless `--deterministic` is passed (`python -m totbb.train`, and `python -m totbb.crossval`, which forwards it), so two runs of one recipe and one seed finish with slightly different accuracies: three repeats of seed 0 scored 0.9060, 0.9239 and 0.9239 on the single split. With `--deterministic` a rerun repeats exactly, and the tests use it to compare two code paths bit for bit. Because every run is one draw, a recipe is quoted as the mean over repeats with its spread, and recipes are compared by the per-fold paired difference. The record stores `recipe.deterministic`, so a number can be traced to the mode that produced it. See `docs/course/02-progress.md`.
+`seed_everything` seeds Python, NumPy and Torch. It leaves the GPU kernels free to vary unless `--deterministic` is passed (`python -m totbb.training.train`, and `python -m totbb.training.crossval`, which forwards it), so two runs of one recipe and one seed finish with slightly different accuracies: three repeats of seed 0 scored 0.9060, 0.9239 and 0.9239 on the single split. With `--deterministic` a rerun repeats exactly, and the tests use it to compare two code paths bit for bit. Because every run is one draw, a recipe is quoted as the mean over repeats with its spread, and recipes are compared by the per-fold paired difference. The record stores `recipe.deterministic`, so a number can be traced to the mode that produced it. See `docs/course/02-progress.md`.
 
 ## The live camera code
 

@@ -28,7 +28,7 @@ for lr in ${LRS:-1e-4 3e-4}; do
         for blocks in ${BLOCKS:-4 8}; do
             name="lr${lr}-e${epochs}-u${blocks}"
             echo "=== $name"
-            PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.adapt cnn \
+            PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.training.adapt cnn \
                 --base-run "$BASE" --manifest captures/manifest.csv --on validation --device cuda \
                 --n 10 40 160 --draws 3 --lr "$lr" --epochs "$epochs" --unfreeze-blocks "$blocks" \
                 --out "$RUNS/$name" > "$RUNS/logs/$name.log" 2>&1

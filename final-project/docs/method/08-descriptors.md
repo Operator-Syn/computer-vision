@@ -73,8 +73,8 @@ All commands run from the repository root.
 Cross-validation, which is the default mode:
 
 ```bash
-python -m totbb.classical --manifest captures/manifest.csv --descriptor raw_iou
-python -m totbb.classical --manifest captures/manifest.csv --descriptor all
+python -m totbb.baselines.classical --manifest captures/manifest.csv --descriptor raw_iou
+python -m totbb.baselines.classical --manifest captures/manifest.csv --descriptor all
 ```
 
 A run with `--k 5 --purge 0.85` builds five group-disjoint folds with the same function I use for the network, removes near-twins from the held-out sets with the same purge, and writes `runs/descriptors/cv-<descriptor>/cv.json`. The folds and the purge are therefore identical to the network's, so a difference between a descriptor and the network is not a difference of partition. `--descriptor all` runs the four descriptors one after another.
@@ -82,8 +82,8 @@ A run with `--k 5 --purge 0.85` builds five group-disjoint folds with the same f
 Single split, which scores one descriptor once on the validation or test half of the group split used by the training command:
 
 ```bash
-python -m totbb.classical --manifest captures/manifest.csv --descriptor hu --single-split --on validation
-python -m totbb.classical --manifest captures/manifest.csv --descriptor turning_dtw --single-split --on test
+python -m totbb.baselines.classical --manifest captures/manifest.csv --descriptor hu --single-split --on validation
+python -m totbb.baselines.classical --manifest captures/manifest.csv --descriptor turning_dtw --single-split --on test
 ```
 
 The single-split mode prints accuracy, macro-averaged F1 and the confusion matrix, and writes nothing. The cross-validation mode prints a per-fold summary and the pooled result, and writes the JSON record.

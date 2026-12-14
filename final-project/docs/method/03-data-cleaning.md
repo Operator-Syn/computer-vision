@@ -4,10 +4,10 @@ This step turns the raw silhouette images (Joint Photographic Experts Group, JPE
 In: `data/silhouettes/<class>/*.jpg` (see [data-acquisition.md](02-data-acquisition.md)).
 Out: `captures/public/<class>/NNNNN.png` and `captures/manifest.csv` (comma-separated values, CSV), 4,800 rows.
 
-All of it is `src/totbb/public.py`:
+All of it is `src/totbb/data/public.py`:
 
 ```bash
-python -m totbb.public --root data/silhouettes --out captures/public --manifest captures/manifest.csv
+python -m totbb.data.public --root data/silhouettes --out captures/public --manifest captures/manifest.csv
 ```
 
 Run it from the repository root. The manifest stores mask paths exactly as `--out` was given (`captures/public/standing/00000.png`), and `train` and `audit` read them without a root, so they resolve against the current directory.
@@ -110,7 +110,7 @@ Linking every pair above a threshold, transitively (connected components), was t
 
 At 0.85 one group would hold 345 frames, so the transitive version is not a usable replacement. The code keeps the greedy grouping.
 
-The fix is to purge from the held-out sets any frame whose nearest training frame is at or above 0.85 IoU, or alternatively the training frames that have a twin there. `totbb.purge` does both (`python -m totbb.purge --manifest captures/manifest.csv --threshold 0.85`) and then re-measures the survivors with an independent comparator. On the real split, `heldout` mode removes 73 test frames (447 to 374) and `train` mode removes 307 training frames. `crossval` and `train` take it as `--purge 0.85`. Purging does not remove a test frame's twins in validation or in the adaptation pool; it measures them and reports the count.
+The fix is to purge from the held-out sets any frame whose nearest training frame is at or above 0.85 IoU, or alternatively the training frames that have a twin there. `totbb.data.purge` does both (`python -m totbb.data.purge --manifest captures/manifest.csv --threshold 0.85`) and then re-measures the survivors with an independent comparator. On the real split, `heldout` mode removes 73 test frames (447 to 374) and `train` mode removes 307 training frames. `crossval` and `train` take it as `--purge 0.85`. Purging does not remove a test frame's twins in validation or in the adaptation pool; it measures them and reports the count.
 
 ## One transform in two places
 

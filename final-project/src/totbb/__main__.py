@@ -1,8 +1,8 @@
 """The package-level help: what exists, and how to run one thing.
 
 `python -m totbb` prints every command with one line each, the commands I actually
-use, and the demo caveat. `python -m totbb <command> [args...]` forwards to
-`totbb.<command>` as `__main__`, so each module keeps its own `--help`. Nothing
+use, and the demo caveat. `python -m totbb <command> [args...]` forwards to that
+command's module as `__main__`, so each module keeps its own `--help`. Nothing
 here imports cv2, torch or another `totbb` module, so the overview is instant even
 where the training dependencies are absent.
 
@@ -32,6 +32,23 @@ COMMANDS: Final[dict[str, str]] = {
     "public": "canonicalise the public silhouette dataset into masks and a manifest",
     "purge": "show what near-twin purging removes from the split",
     "train": "two-stage fine-tuning for silhouette pose classification",
+}
+
+# The module each command runs as `__main__`. The areas import each other, so the
+# path is spelled out here rather than derived.
+MODULES: Final[dict[str, str]] = {
+    "adapt": "totbb.training.adapt",
+    "audit": "totbb.data.audit",
+    "classical": "totbb.baselines.classical",
+    "clip": "totbb.data.clip",
+    "crossval": "totbb.training.crossval",
+    "demo": "totbb.inference.demo",
+    "extract": "totbb.data.extract",
+    "live": "totbb.camera.live",
+    "probe": "totbb.camera.probe",
+    "public": "totbb.data.public",
+    "purge": "totbb.data.purge",
+    "train": "totbb.training.train",
 }
 
 USAGE: Final = "usage: python -m totbb [command] [args...]"
@@ -77,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
 
     Side effects:
         Writes to stdout (overview) or stderr (unknown command). For a known
-        command, sets `sys.argv` to `["python -m totbb <name>", *args]`, runs the
+        command, sets `sys.argv` to `["python -m <module>", *args]`, runs the
         module as `__main__`, and restores `sys.argv` afterwards.
     """
     args = list(sys.argv[1:] if argv is None else argv)
@@ -98,9 +115,9 @@ def main(argv: list[str] | None = None) -> int:
         return _unknown(name)
 
     original = sys.argv
-    sys.argv = [f"python -m totbb {name}", *forwarded]
+    sys.argv = [f"python -m {MODULES[name]}", *forwarded]
     try:
-        runpy.run_module(f"totbb.{name}", run_name="__main__", alter_sys=True)
+        runpy.run_module(MODULES[name], run_name="__main__", alter_sys=True)
     finally:
         sys.argv = original
     return 0

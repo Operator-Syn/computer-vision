@@ -56,7 +56,7 @@ Solid arrows are data flow. Dashed lines are side branches or notes. The audit i
 | Step | File | Input | Output | Command |
 | --- | --- | --- | --- | --- |
 | Acquire | [data-acquisition.md](02-data-acquisition.md) | Kaggle or IEEE DataPort download | `data/silhouettes/<class>/*.jpg`, 4,800 files | one Hypertext Transfer Protocol (HTTP) GET, then unzip |
-| Clean | [data-cleaning.md](03-data-cleaning.md) | `data/silhouettes/` | `captures/public/<class>/NNNNN.png` and `captures/manifest.csv` | `python -m totbb.public --root data/silhouettes --out captures/public --manifest captures/manifest.csv` |
-| Audit | [pipeline.md](04-pipeline.md) | `captures/manifest.csv` | split sizes, baseline, noise floor, exit code 0 or 1 | `uv run python -m totbb.audit --manifest captures/manifest.csv` |
-| Train | [training-process.md](05-training-process.md) | `captures/manifest.csv` | `runs/single-split/<name>/model.pt` and `run.json` | `uv run --group train python -m totbb.train --manifest captures/manifest.csv --split group --out runs/single-split/<name>` |
+| Clean | [data-cleaning.md](03-data-cleaning.md) | `data/silhouettes/` | `captures/public/<class>/NNNNN.png` and `captures/manifest.csv` | `python -m totbb.data.public --root data/silhouettes --out captures/public --manifest captures/manifest.csv` |
+| Audit | [pipeline.md](04-pipeline.md) | `captures/manifest.csv` | split sizes, baseline, noise floor, exit code 0 or 1 | `uv run python -m totbb.data.audit --manifest captures/manifest.csv` |
+| Train | [training-process.md](05-training-process.md) | `captures/manifest.csv` | `runs/single-split/<name>/model.pt` and `run.json` | `uv run --group train python -m totbb.training.train --manifest captures/manifest.csv --split group --out runs/single-split/<name>` |
 | Read the record | [pipeline.md](04-pipeline.md) | `runs/single-split/<name>/run.json` | test accuracy, macro F1 score, confusion matrix, diagnostics | open the JavaScript Object Notation (JSON) file |

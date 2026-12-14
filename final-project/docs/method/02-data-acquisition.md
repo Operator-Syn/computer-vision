@@ -29,7 +29,7 @@ Four options were considered:
 | Classes | standing, sitting, bending, lying, 1,200 each |
 | Polarity | figure is DARK on a WHITE background |
 
-The class names must match the four directory names exactly. `src/totbb/dataset.py` fixes the class order as `POSES = ("standing", "sitting", "bending", "lying")`, and `public.ingest` raises `FileNotFoundError` if any of those directories is missing.
+The class names must match the four directory names exactly. `src/totbb/data/dataset.py` fixes the class order as `POSES = ("standing", "sitting", "bending", "lying")`, and `public.ingest` raises `FileNotFoundError` if any of those directories is missing.
 
 ## How it was obtained
 

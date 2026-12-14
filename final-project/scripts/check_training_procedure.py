@@ -57,11 +57,18 @@ def record(status: str, name: str, detail: str) -> None:
     results.append((status, name, detail))
 
 
+def python_sources(repo: Path, name: str | None = None) -> list[Path]:
+    """Every Python module under src/, at any depth below the package folder."""
+    pattern = f"src/**/{name}" if name else "src/**/*.py"
+    return sorted(repo.glob(pattern))
+
+
 def load_trainer(repo: Path):
     """Import the trainer from the repo's src layout, or return None."""
-    for candidate in sorted(repo.glob("src/*/train.py")):
-        package = candidate.parent.name
-        sys.path.insert(0, str(candidate.parent.parent))
+    for candidate in python_sources(repo, "train.py"):
+        relative = candidate.relative_to(repo / "src")
+        package = ".".join(relative.with_suffix("").parts[:-1])
+        sys.path.insert(0, str(repo / "src"))
         try:
             module = __import__(f"{package}.train", fromlist=["fine_tune"])
         except Exception as exc:  # an import error is a finding, not a crash
@@ -90,7 +97,7 @@ def check_capabilities(trainer) -> None:
 
 def check_augmentation_is_a_parameter(repo: Path) -> None:
     """A dose frozen in module constants cannot be swept."""
-    sources = list(repo.glob("src/*/augment.py"))
+    sources = list(python_sources(repo, "augment.py"))
     if not sources:
         record("UNKNOWN", "augmentation module", "no src/*/augment.py found")
         return
@@ -130,7 +137,7 @@ def check_record(repo: Path) -> None:
 
 def check_repeats(repo: Path) -> None:
     """The procedure reports a spread, which needs more than one seed."""
-    for candidate in sorted(repo.glob("src/*/crossval.py")):
+    for candidate in sorted(python_sources(repo, "crossval.py")):
         tree = ast.parse(candidate.read_text())
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef) and "seed" in {a.arg for a in node.args.args + node.args.kwonlyargs}:
@@ -142,7 +149,7 @@ def check_repeats(repo: Path) -> None:
 
 def check_baseline(repo: Path) -> None:
     """Accuracy needs a floor: always predict the largest class."""
-    for path in repo.glob("src/*/*.py"):
+    for path in python_sources(repo):
         text = path.read_text()
         if "largest_class_baseline" in text or "most common" in text.lower():
             record("PASS", "baseline", f"largest-class baseline in {path.name}")
@@ -157,7 +164,7 @@ def check_test_scored_once(repo: Path) -> None:
     which the test loader reaches the evaluation function once (this repository). Counting call
     sites accepts both, where grepping for a counter word accepted only the first.
     """
-    for path in repo.glob("src/*/train.py"):
+    for path in python_sources(repo, "train.py"):
         tree = ast.parse(path.read_text())
         uses = [
             node
@@ -214,14 +221,12 @@ def check_layout_is_enforced(repo: Path) -> None:
     the flat layout. This looks for a layout module that raises, and for the two entry points that
     accept an output path calling it.
     """
-    layout = list(repo.glob("src/*/layout.py"))
+    layout = list(python_sources(repo, "layout.py"))
     if not layout or "class LayoutError" not in layout[0].read_text():
         record("MISSING", "layout enforced in code", "no src/<package>/layout.py defining LayoutError")
         return
     callers = [
-        p.name
-        for p in repo.glob("src/*/*.py")
-        if p.name != "layout.py" and "require_experiment_folder(" in p.read_text()
+        p.name for p in python_sources(repo) if p.name != "layout.py" and "require_experiment_folder(" in p.read_text()
     ]
     if len(callers) >= 2:
         record("PASS", "layout enforced in code", f"refused in {', '.join(sorted(callers))}")
@@ -236,11 +241,11 @@ def check_determinism(repo: Path) -> None:
     kernels makes every repeat of one seed identical, which hides the run-to-run variation the
     spread is meant to show. Determinism is allowed as an opt-in switch, never as the default.
     """
-    text = "\n".join(p.read_text() for p in repo.glob("src/*/*.py"))
+    text = "\n".join(p.read_text() for p in python_sources(repo))
     have_seed = "manual_seed" in text or "set_random_seed" in text
     forced_on = bool(re.search(r"use_deterministic_algorithms\(\s*True", text)) or "enable_op_determinism()" in text
     default_off, found = False, False
-    for path in repo.glob("src/*/train.py"):
+    for path in python_sources(repo, "train.py"):
         tree = ast.parse(path.read_text())
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef) and node.name in ("fine_tune", "train", "fit"):

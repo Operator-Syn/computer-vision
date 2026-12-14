@@ -48,7 +48,7 @@ There is no distance to hit and nothing to mark on the floor.
 **Check before you start.** Open the preview and confirm nothing is cut off:
 
 ```bash
-uv run python -m totbb.live
+uv run python -m totbb.camera.live
 ```
 
 If your feet are clipped at the bottom, step back until they fit with margin.
@@ -114,7 +114,7 @@ Recording and labelling are two steps, so a bad take costs a reshoot rather than
 rewritten dataset:
 
 ```bash
-uv run python -m totbb.clip --participant p1
+uv run python -m totbb.data.clip --participant p1
 ```
 
 The recorder walks you through four takes, one per pose.
@@ -132,7 +132,7 @@ finishes and writes `session.json`.
 Then, whenever you like, turn the clips into masks:
 
 ```bash
-uv run python -m totbb.extract --session captures/sessions/p1/<timestamp>
+uv run python -m totbb.data.extract --session captures/sessions/p1/<timestamp>
 ```
 
 This reads the saved reference, segments every frame, and writes the 128×128 masks

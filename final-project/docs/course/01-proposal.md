@@ -53,7 +53,7 @@ so the public dataset replaced that plan.
 **Classes.** Standing, sitting, bending and lying. The dataset holds 4,800 JPEGs at
 512 by 512, with 1,200 frames per class. The figure is dark on a white background.
 
-**Ingestion.** `src/totbb/public.py` thresholds the figure as dark, crops it to its
+**Ingestion.** `src/totbb/data/public.py` thresholds the figure as dark, crops it to its
 bounding box, and pads it to a square. It never stretches the figure, because
 aspect ratio is part of the class signal. The square is resized to 128 by 128 and
 binarised again, keeping a pixel when at least half of it was figure.
@@ -64,7 +64,7 @@ sitting 884, bending 754 and lying 1,068. At IoU 0.80 most sampled frames are
 still in their own group, so the dataset is varied and not one silhouette repeated.
 Frames per group average between 1.3 and 1.5.
 
-**Split.** Group-disjoint, in `split_groups` in `src/totbb/dataset.py`. 20% of the
+**Split.** Group-disjoint, in `split_groups` in `src/totbb/data/dataset.py`. 20% of the
 groups are held out. The held-out set is split into an adaptation pool and a test
 half. Validation is 20% of the remaining groups, chosen by the same stride so each
 class stays in proportion.

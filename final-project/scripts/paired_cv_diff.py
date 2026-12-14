@@ -4,7 +4,7 @@
 Every configuration in a sweep is scored on the SAME folds, so the right comparison is
 the per-fold difference from a baseline, not the difference of two means against a
 single standard error. Pairing removes the fold-to-fold difficulty, which is most of
-the spread. This reads the `cv.json` files that `totbb.crossval` writes.
+the spread. This reads the `cv.json` files that `totbb.training.crossval` writes.
 
 Usage:
     paired_cv_diff.py RUNS_DIR [--baseline NAME] [--key accuracy|macro_f1] [--match GLOB]
