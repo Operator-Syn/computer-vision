@@ -9,8 +9,8 @@ file costs nothing to repeat, so the threshold, the minimum blob size and the
 frames kept can all be changed and the extraction re-run — without standing in
 front of the camera again. Capture stays expensive; labelling is free.
 
-The output manifest has exactly the columns `totbb.record` writes, so
-`totbb.dataset` reads either source without special cases.
+The output manifest has exactly the columns `totbb.data.public` writes, so
+`totbb.data.dataset` reads either source without special cases.
 """
 
 from __future__ import annotations
@@ -24,9 +24,9 @@ from typing import Any
 
 import cv2
 
-from .background import DEFAULT_DIFFERENCE_THRESHOLD, BackgroundModel
+from ...camera.background import DEFAULT_DIFFERENCE_THRESHOLD, BackgroundModel
 from .normalise import DEFAULT_SIZE, canonical_mask
-from .silhouette import DEFAULT_MIN_AREA_RATIO, extract
+from ...camera.silhouette import DEFAULT_MIN_AREA_RATIO, extract
 
 MANIFEST_COLUMNS = [
     "participant",
@@ -77,7 +77,7 @@ def load_session(session: str | Path) -> dict[str, Any]:
     """Read and validate a session description.
 
     Args:
-        session: session directory written by `totbb.clip`.
+        session: session directory written by `totbb.data.clip`.
 
     Returns:
         The parsed session dictionary.
@@ -112,7 +112,7 @@ def extract_session(
     """Segment every take in a session and write masks plus a manifest.
 
     Args:
-        session: session directory written by `totbb.clip`.
+        session: session directory written by `totbb.data.clip`.
         out_dir: root for the emitted masks and `manifest.csv`.
         threshold: grey-level difference that counts as foreground.
         min_area_ratio: smallest blob accepted as the player, as a frame fraction.
