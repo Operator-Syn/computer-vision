@@ -303,7 +303,7 @@ describe the live preview only.
 
 ## Plan
 
-The pipeline and training tooling are complete, with 398 tests, and the whole repository passes `ruff` and
+The pipeline and training tooling are complete, with 405 tests, and the whole repository passes `ruff` and
 `basedpyright`. The public dataset is ingested and split, and the network is trained. I reran the recipe
 search with the GPU kernels left free and three seeds per recipe, confirmed its leader on seeds the search
 never used, scored the four hand-crafted descriptors on the same folds, and ran the adaptation sweep; the
@@ -312,3 +312,10 @@ are drawn and a replay of 48 held-out frames is recorded. Still to do are the wr
 question the progress report leaves open, which needs more held-out frames or more seeds per recipe. The
 `results/` folder is committed: it is made from `runs/` by `scripts/export_records.py`, so the records can be
 regenerated on the machine that holds `runs/`, and a second run copies nothing. The model weights are attached to the `v1.0.0` release, not committed.
+
+## License
+
+The code is released under the GNU General Public License, version 3 or later, in [`LICENSE`](LICENSE). You may use,
+change and share it for any purpose, and anything you distribute that is built on it has to be open source under
+the same license. The weights attached to the `v1.0.0` release are the ones I fine-tuned; they start from
+torchvision's ImageNet-pretrained MobileNetV3-Small, whose own terms apply to that part.
