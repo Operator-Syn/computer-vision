@@ -251,6 +251,9 @@ uv run python scripts/export_records.py --runs runs --out results
 
 ## Layout
 
+The files in `docs/method/` are generated from `notebooks/01-method.ipynb`. Edit the notebook and run
+`python scripts/export_method_docs.py`; do not edit the Markdown files by hand.
+
 ```
 src/totbb/
 ├── data/
@@ -294,8 +297,15 @@ scripts/
 ├── results_tables.py          the progress report's tables, built from the saved records
 ├── make_figures.py            draw the six figures in docs/images/ from the saved records
 ├── export_records.py          copy the four small record file names from runs/ into results/
+├── export_method_docs.py      generate docs/method/ from notebooks/01-method.ipynb; --check reports drift
+├── nbstripout_safe.py         notebook clean filter and diff driver, which git calls
+├── setup_notebook_filters.py  register the notebook filter in this clone, once
 ├── check_training_procedure.py  exits non-zero when a required step or layout rule is missing
 └── profile_input_pipeline.py  where an epoch's time goes
+
+notebooks/
+├── 01-method.ipynb    the source of docs/method/; edit this, not the Markdown
+└── README.md          launching it, editing a document, checking the export
 
 runs/                  results, git-ignored: one folder per experiment (see 04-pipeline.md)
 results/               committed: the small records copied out of runs/ by scripts/export_records.py;
@@ -305,7 +315,7 @@ docs/
 ├── course/            what is submitted to the course
 │   ├── 01-proposal.md    CSC173 project proposal
 │   └── 02-progress.md    CSC173 progress report, with the measured results
-├── method/            how the experiment is built and run
+├── method/            how the experiment is built and run; generated from notebooks/01-method.ipynb
 │   ├── 01-method-overview.md    how the steps relate, with a diagram
 │   ├── 02-data-acquisition.md   where the data came from and what was rejected
 │   ├── 03-data-cleaning.md      how the dataset becomes masks, and its known leak
@@ -316,7 +326,8 @@ docs/
 │   ├── 08-descriptors.md        the four hand-made shape descriptors and how they are scored
 │   ├── 09-demo.md               the replay viewer and the check that keeps it on held-out frames
 │   ├── 10-adaptation.md         how many held-out frames adapting a model takes
-│   └── 11-results-records.md    keeping the run records and drawing the figures from them
+│   ├── 11-results-records.md    keeping the run records and drawing the figures from them
+│   └── 12-reading-the-figures.md  how to read the six figures
 ├── images/            the six figures drawn by scripts/make_figures.py
 ├── demo/              replay.mp4, the recorded replay
 └── camera/            the live camera pipeline, which is not the data source
@@ -344,7 +355,7 @@ describe the live preview only.
 
 ## Plan
 
-The pipeline and training tooling are complete, with 405 tests, and the whole repository passes `ruff` and
+The pipeline and training tooling are complete, with 523 tests, and the whole repository passes `ruff` and
 `basedpyright`. The public dataset is ingested and split, and the network is trained. I reran the recipe
 search with the GPU kernels left free and three seeds per recipe, confirmed its leader on seeds the search
 never used, scored the four hand-crafted descriptors on the same folds, and ran the adaptation sweep; the
