@@ -15,8 +15,8 @@ import cv2
 import numpy as np
 import pytest
 
-from totbb.dataset import POSES, Record, Split
-from totbb.purge import PurgeReport, purge_split, residual_neighbour_iou
+from totbb.data.dataset import POSES, Record, Split
+from totbb.data.purge import PurgeReport, purge_split, residual_neighbour_iou
 
 
 class Factory:
@@ -246,7 +246,7 @@ def test_iou_exactly_at_threshold_is_purged(tmp_path):
 
 def test_nearest_iou_agrees_with_the_independent_boolean_reference_on_random_masks():
     """F3(a): the dot-product comparator against explicit logical_and / logical_or broadcasting."""
-    from totbb.purge import _nearest_iou, reference_nearest_iou
+    from totbb.data.purge import _nearest_iou, reference_nearest_iou
 
     rng = np.random.default_rng(0)
     queries = rng.random((40, 1024)) < rng.random((40, 1))  # varied densities, some near-empty
@@ -263,7 +263,7 @@ def test_nearest_iou_agrees_with_the_independent_boolean_reference_on_random_mas
 
 def test_residual_still_reports_the_surviving_twin_when_the_comparator_is_broken(tmp_path, monkeypatch):
     """F3(b): a comparator that returns zeros blinds the purge, but not the independent check."""
-    import totbb.purge as purge_module
+    import totbb.data.purge as purge_module
 
     split = base_split(Factory(tmp_path), {"standing": 63})
     monkeypatch.setattr(purge_module, "_nearest_iou", lambda queries, references: np.zeros(len(queries)))
@@ -275,7 +275,7 @@ def test_residual_still_reports_the_surviving_twin_when_the_comparator_is_broken
 
 
 def test_residual_does_not_use_the_shared_signature_code(tmp_path, monkeypatch):
-    import totbb.purge as purge_module
+    import totbb.data.purge as purge_module
 
     split = base_split(Factory(tmp_path), {"standing": 63})
 
@@ -339,7 +339,7 @@ def test_an_empty_mask_is_refused_with_its_path(tmp_path):
 
 
 def test_the_module_docstring_states_the_actual_difference_between_grouping_and_purging():
-    import totbb.purge as purge_module
+    import totbb.data.purge as purge_module
 
     doc = purge_module.__doc__
     assert doc is not None
