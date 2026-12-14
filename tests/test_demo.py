@@ -328,6 +328,74 @@ def test_a_run_without_a_split_record_is_still_checked_by_count_and_accuracy(dem
     assert [frame.path for frame in frames] == [frame.path for frame in demo_set.test_frames]
 
 
+def _rescored_matrix(demo_set: DemoSet) -> list[list[int]]:
+    """The confusion matrix the replay computes, rows the true pose and columns the predicted one."""
+    model = load_model(demo_set.honest_run)
+    matrix = [[0] * len(POSES) for _ in POSES]
+    for frame in demo_set.test_frames:
+        predicted = predict(model, demo_module._read_mask(frame.path)).pose
+        matrix[POSES.index(frame.pose)][POSES.index(predicted)] += 1
+    return matrix
+
+
+def _forged_run(demo_set: DemoSet, tmp_path: Path, matrix: list[list[int]]) -> Path:
+    """Copy the honest run and forge only its recorded confusion matrix."""
+    copied = tmp_path / "run"
+    shutil.copytree(demo_set.honest_run, copied)
+    record = json.loads((copied / "run.json").read_text())
+    record["test"]["confusion_matrix"] = matrix
+    (copied / "run.json").write_text(json.dumps(record))
+    return copied
+
+
+def test_a_recorded_matrix_that_differs_from_the_rescore_is_refused(demo_set, tmp_path):
+    """A swap of two off-diagonal cells keeps the trace, the accuracy and the count, but not the matrix."""
+    rescored = _rescored_matrix(demo_set)
+    swapped: list[list[int]] | None = None
+    for row in range(len(POSES)):
+        columns = [column for column in range(len(POSES)) if column != row]
+        for first, second in ((a, b) for index, a in enumerate(columns) for b in columns[index + 1 :]):
+            if abs(rescored[row][first] - rescored[row][second]) >= 3:
+                candidate = [list(values) for values in rescored]
+                candidate[row][first], candidate[row][second] = candidate[row][second], candidate[row][first]
+                swapped = candidate
+                break
+        if swapped is not None:
+            break
+    assert swapped is not None, "the fixture's matrix offers no off-diagonal pair three counts apart"
+    assert sum(swapped[i][i] for i in range(len(POSES))) == sum(rescored[i][i] for i in range(len(POSES)))
+
+    with pytest.raises(HeldOutError) as raised:
+        verify_held_out(_forged_run(demo_set, tmp_path, swapped), demo_set.manifest)
+
+    message = str(raised.value)
+    assert "confusion matrix" in message
+    assert str(rescored) in message
+    assert str(swapped) in message
+
+
+def test_a_recorded_matrix_within_tolerance_is_accepted(demo_set, tmp_path):
+    """Moving one count between two off-diagonal cells costs two cells, inside the four allowed."""
+    rescored = _rescored_matrix(demo_set)
+    perturbed = [list(values) for values in rescored]
+    moved = False
+    for row in range(len(POSES)):
+        columns = [column for column in range(len(POSES)) if column != row]
+        donors = [column for column in columns if perturbed[row][column] > 0]
+        if donors:
+            donor = donors[0]
+            receiver = next(column for column in columns if column != donor)
+            perturbed[row][donor] -= 1
+            perturbed[row][receiver] += 1
+            moved = True
+            break
+    assert moved, "the fixture's matrix holds no off-diagonal count to move"
+
+    _, frames = verify_held_out(_forged_run(demo_set, tmp_path, perturbed), demo_set.manifest)
+
+    assert [frame.path for frame in frames] == [frame.path for frame in demo_set.test_frames]
+
+
 def test_every_pose_appears_in_the_first_four_frames(demo_set):
     """A short demo must show the four classes before it runs out of time."""
     ordered = order_frames(list(demo_set.test_frames))
