@@ -15,22 +15,22 @@ The package is [`final-project/src/totbb/`](final-project/src/totbb/). The fulle
 
 | Area | File | Purpose |
 | --- | --- | --- |
-| Data | `public.py` | Ingest the public silhouette dataset into canonical masks and a manifest |
+| Data (`data/`) | `public.py` | Ingest the public silhouette dataset into canonical masks and a manifest |
 | | `normalise.py` | Crop, pad and resize to the canonical 128x128 mask |
 | | `dataset.py` | Manifest reading, the session split and the group-disjoint split |
 | | `audit.py` | What a split can and cannot support: effective sample size, chance baseline, noise floor |
 | | `purge.py` | Remove near-twin frames that straddle the train and held-out boundary |
 | | `clip.py`, `extract.py` | Record raw video takes, then derive labelled masks from them offline |
-| Training | `train.py` | Two-stage transfer fine-tuning, one-shot test, run record |
+| Training (`training/`) | `train.py` | Two-stage transfer fine-tuning, one-shot test, run record |
 | | `augment.py` | Mask-safe augmentation |
 | | `crossval.py` | Group k-fold cross-validation, resumable |
 | | `adapt.py` | Adaptation cost: how many labelled frames from new groups a trained model needs |
 | | `layout.py` | Where run output may be written |
-| Baselines | `descriptors.py` | The four hand-made shape descriptors, each a distance between two masks |
+| Baselines (`baselines/`) | `descriptors.py` | The four hand-made shape descriptors, each a distance between two masks |
 | | `classical.py` | One-nearest-neighbour pose classification over those descriptors |
-| Inference | `predict.py` | Load a saved run and score one silhouette frame |
+| Inference (`inference/`) | `predict.py` | Load a saved run and score one silhouette frame |
 | | `demo.py` | Replay a saved run over its own held-out frames, refusing a mismatch |
-| Live camera | `capture.py` | Camera frame source, warm-up, measured rate |
+| Live camera (`camera/`) | `capture.py` | Camera frame source, warm-up, measured rate |
 | | `background.py` | Empty-scene model and foreground segmentation |
 | | `silhouette.py` | Largest-blob silhouette extraction |
 | | `live.py` | Interactive preview beside the extracted silhouette |
