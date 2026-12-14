@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from totbb.layout import LayoutError, require_experiment_folder
+from totbb.training.layout import LayoutError, require_experiment_folder
 
 
 @pytest.mark.parametrize(
@@ -56,7 +56,7 @@ def test_the_error_is_a_value_error_so_callers_that_catch_those_still_work():
 
 
 def test_cross_validate_refuses_before_doing_any_work(tmp_path):
-    from totbb.crossval import cross_validate
+    from totbb.training.crossval import cross_validate
 
     out = tmp_path / "runs" / "cv-x"
     with pytest.raises(LayoutError):
@@ -67,7 +67,7 @@ def test_cross_validate_refuses_before_doing_any_work(tmp_path):
 
 def test_fine_tune_refuses_before_doing_any_work(tmp_path):
     pytest.importorskip("torch", reason="needs the train dependency group")
-    from totbb.train import fine_tune
+    from totbb.training.train import fine_tune
 
     out = tmp_path / "runs" / "x"
     with pytest.raises(LayoutError):
@@ -77,7 +77,7 @@ def test_fine_tune_refuses_before_doing_any_work(tmp_path):
 
 
 def test_the_cross_validation_command_refuses_before_reading_the_manifest(tmp_path, capsys):
-    from totbb.crossval import main
+    from totbb.training.crossval import main
 
     with pytest.raises(SystemExit) as caught:
         main(["--manifest", str(tmp_path / "does-not-exist.csv"), "--out", str(tmp_path / "runs" / "cv-x")])
@@ -88,7 +88,7 @@ def test_the_cross_validation_command_refuses_before_reading_the_manifest(tmp_pa
 
 def test_the_single_run_command_refuses_a_flat_output(tmp_path, capsys):
     pytest.importorskip("torch", reason="needs the train dependency group")
-    from totbb.train import main
+    from totbb.training.train import main
 
     with pytest.raises(SystemExit) as caught:
         main(["--smoke", "--out", str(tmp_path / "runs" / "train")])
