@@ -340,8 +340,8 @@ def _fold(out_dir: str) -> None:
     """Train fold 0 once and print the wall time. Internal: used by `concurrency`."""
     from pathlib import Path
 
-    from totbb.training.crossval import group_folds, purge_fold
     from totbb.data.dataset import read_manifest
+    from totbb.training.crossval import group_folds, purge_fold
     from totbb.training.train import MaskCache, fine_tune
 
     scored = purge_fold(0.85, "heldout")(group_folds(read_manifest(MANIFEST), k=5)[0])
