@@ -38,8 +38,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ...data.audit import accuracy_interval, minimum_detectable_difference
-from ...data.dataset import POSES, Record
+from ..data.audit import accuracy_interval, minimum_detectable_difference
+from ..data.dataset import POSES, Record
 from .layout import LayoutError, require_experiment_folder
 
 # How far a fold's test class shares may sit from the dataset's before
@@ -788,8 +788,8 @@ def purge_fold(threshold: float = 0.85, drop: str = "heldout") -> Callable[[Fold
     """
 
     def hook(fold: Fold) -> Fold:
-        from ...data.dataset import Split
-        from ...data.purge import purge_split
+        from ..data.dataset import Split
+        from ..data.purge import purge_split
 
         wrapped = Split(train=fold.train, validation=fold.validation, adaptation_pool=(), test=fold.test)
         purged, _ = purge_split(wrapped, threshold=threshold, drop=drop)
@@ -927,7 +927,7 @@ def main(argv: list[str] | None = None) -> int:
     if not 0.0 <= args.purge <= 1.0:
         parser.error(f"--purge must be between 0 and 1 (0 = off), got {args.purge}")
 
-    from ...data.dataset import read_manifest
+    from ..data.dataset import read_manifest
 
     records = read_manifest(args.manifest)
     folds = group_folds(records, args.k)
