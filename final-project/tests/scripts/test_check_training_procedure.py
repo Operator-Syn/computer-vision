@@ -1,7 +1,7 @@
 """Tests for the determinism check in `scripts/check_training_procedure.py`.
 
 The script is not importable as a package, so it is loaded by path. Each test builds a
-throwaway repository under `tmp_path`: the check only walks `src/*/*.py`, so a two-file tree
+throwaway repository under `tmp_path`: the check walks `src/**/*.py`, so a two-file tree
 is enough to drive it. `CHECK_TRAINING_PROCEDURE_SCRIPT` overrides the script path so a
 mutated copy can be tested without touching the real one.
 """
