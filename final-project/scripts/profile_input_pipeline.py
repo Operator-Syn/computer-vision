@@ -29,7 +29,7 @@ The three pipelines compared in `components`:
   cached     decoded masks cached, normalised on the device, still float32 per sample
   packed     the same cache, uint8 per sample, converted on the device by a table
 
-All three give bit-identical batches; `tests/test_pipeline_equivalence.py` proves it.
+All three give bit-identical batches; `tests/training/test_pipeline_equivalence.py` proves it.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ def best_of(fn: Callable[[], object], reps: int = 4) -> float:
 
 def train_records():
     """Return the training records of the single group split."""
-    from totbb.dataset import read_manifest, split_groups
+    from totbb.data.dataset import read_manifest, split_groups
 
     return split_groups(read_manifest(MANIFEST)).train
 
@@ -68,7 +68,7 @@ _BATCHES: list[list[int]] = []
 
 def _work(batch_index: int):
     """Augment one batch with its own generator. Module level so a process pool can pickle it."""
-    from totbb.augment import augment_mask
+    from totbb.training.augment import augment_mask
 
     rng = np.random.default_rng(batch_index)
     return [augment_mask(_MASKS[i], rng) for i in _BATCHES[batch_index]]
@@ -81,7 +81,7 @@ def scaling() -> None:
 
     import cv2
 
-    from totbb.train import INPUT_SIZE
+    from totbb.training.train import INPUT_SIZE
 
     records = train_records()
     masks = []
@@ -120,7 +120,7 @@ def components() -> None:
     import torch
     from torch.utils.data import DataLoader
 
-    from totbb.train import MaskCache, MaskDataset, build_model, normalise_batch, prefetch
+    from totbb.training.train import MaskCache, MaskDataset, build_model, normalise_batch, prefetch
 
     if not torch.cuda.is_available():
         sys.exit("components needs CUDA; run it with the GPU environment (.venv-gpu)")
@@ -206,7 +206,7 @@ def levers() -> None:
     import torch
     from torch.utils.data import DataLoader
 
-    from totbb.train import MaskCache, MaskDataset, build_model, normalise_batch, prefetch
+    from totbb.training.train import MaskCache, MaskDataset, build_model, normalise_batch, prefetch
 
     if not torch.cuda.is_available():
         sys.exit("levers needs CUDA; run it with the GPU environment (.venv-gpu)")
@@ -340,9 +340,9 @@ def _fold(out_dir: str) -> None:
     """Train fold 0 once and print the wall time. Internal: used by `concurrency`."""
     from pathlib import Path
 
-    from totbb.crossval import group_folds, purge_fold
-    from totbb.dataset import read_manifest
-    from totbb.train import MaskCache, fine_tune
+    from totbb.training.crossval import group_folds, purge_fold
+    from totbb.data.dataset import read_manifest
+    from totbb.training.train import MaskCache, fine_tune
 
     scored = purge_fold(0.85, "heldout")(group_folds(read_manifest(MANIFEST), k=5)[0])
     start = time.perf_counter()
