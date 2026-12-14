@@ -262,6 +262,8 @@ class Window:
     shown: list[np.ndarray] = field(default_factory=list)
     drawn: list[list[str]] = field(default_factory=list)
     destroyed: int = 0
+    named: list[tuple[str, int]] = field(default_factory=list)
+    events: list[str] = field(default_factory=list)
 
 
 def _install_window(monkeypatch: pytest.MonkeyPatch, quit_after: int) -> Window:
@@ -284,7 +286,12 @@ def _install_window(monkeypatch: pytest.MonkeyPatch, quit_after: int) -> Window:
         current.append(str(text))
         real_put_text(image, text, org, font, scale, colour, thickness, line_type)
 
+    def fake_named_window(name: str, flags: int = cv2.WINDOW_AUTOSIZE) -> None:
+        window.named.append((name, flags))
+        window.events.append("named")
+
     def fake_imshow(name: str, image: np.ndarray) -> None:
+        window.events.append("shown")
         window.shown.append(image.copy())
         window.drawn.append(list(current))
         current.clear()
@@ -297,6 +304,7 @@ def _install_window(monkeypatch: pytest.MonkeyPatch, quit_after: int) -> Window:
         window.destroyed += 1
 
     monkeypatch.setattr(cv2, "putText", recording_put_text)
+    monkeypatch.setattr(cv2, "namedWindow", fake_named_window)
     monkeypatch.setattr(cv2, "imshow", fake_imshow)
     monkeypatch.setattr(cv2, "waitKey", fake_wait_key)
     monkeypatch.setattr(cv2, "destroyAllWindows", fake_destroy_all_windows)
@@ -327,6 +335,19 @@ def _expected_model_input() -> Tensor:
     silhouette = extract(learned_background().foreground(with_person()))
     assert silhouette is not None
     return preprocess(canonical_mask(silhouette)).unsqueeze(0)
+
+
+def test_run_opens_a_resizable_window_before_the_first_frame(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The window is created once, as a normal (resizable) window, before anything is shown into it."""
+    frames = _integration_frames()
+    _install_camera(monkeypatch, frames)
+    window = _install_window(monkeypatch, quit_after=len(frames))
+
+    live.run(device="/dev/fake", settle=3, mirror=True)
+
+    assert window.named == [(live.WINDOW, cv2.WINDOW_NORMAL)]
+    assert window.events[0] == "named"
+    assert window.events.count("named") == 1
 
 
 def test_run_labels_the_preview_with_a_fake_camera(monkeypatch: pytest.MonkeyPatch) -> None:
