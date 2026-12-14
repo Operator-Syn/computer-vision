@@ -1,4 +1,4 @@
-"""Interactive preview: camera beside extracted silhouette.
+"""Interactive preview: camera beside extracted silhouette, optionally labelled.
 
 Single responsibility: show the operator what the pipeline sees, and let them
 recalibrate without restarting.
@@ -8,29 +8,58 @@ foreground mask, the accepted silhouette's bounding box and centroid, and the
 live delivered rate — because a silhouette that fails looks identical to a
 gesture that was never formed, and the difference only shows up in this view.
 
+With `--model RUN_DIR` the preview also labels the person the model thinks it
+sees. That label is a demo, not a measured result: the model was trained on
+public-dataset silhouettes, a webcam mask is noisier and is shot from another
+angle, and its accuracy on a webcam has not been measured. Every frame that can
+show a label also shows `demo, not a measured result`.
+
 Keys while running:
-    c — clear the reference and recalibrate (step out of frame first)
+    c — clear the reference and recalibrate (step out of frame first); the label
+        window is cleared with it
     q — quit
 """
 
 from __future__ import annotations
 
 import argparse
+import sys
 import time
+from typing import TYPE_CHECKING
 
 import cv2
 import numpy as np
 
 from .background import BackgroundModel
 from .capture import Camera
+from .normalise import canonical_mask
 from .silhouette import extract
+
+if TYPE_CHECKING:
+    from torch import nn
+
+    from .predict import Prediction, Smoother
+    from .silhouette import Silhouette
 
 WINDOW = "totbb — live"
 
 # Overlay colours in BGR. Green is the accepted silhouette; amber is the
-# reference still being learned, so the two states never look alike.
+# reference still being learned, so the two states never look alike. Grey is for
+# the disclaimer, which must stay readable without competing with a label.
 ACCEPTED_COLOUR = (0, 220, 0)
 CALIBRATING_COLOUR = (0, 200, 255)
+CAPTION_COLOUR = (200, 200, 200)
+
+# The label is a demonstration over a model trained on another camera's
+# silhouettes. This sentence is drawn on every frame that carries a label, so a
+# reader of the window cannot mistake the label for a measured result.
+CAPTION = "demo, not a measured result"
+
+# How many recent probability vectors the label averages. At the delivered rate
+# of about fifteen frames per second this covers a third of a second: enough to
+# stop a single bad frame from flickering, short enough that a pose change shows
+# immediately. One means no averaging.
+DEFAULT_SMOOTH = 5
 
 
 def _annotate(frame: np.ndarray, lines: list[str], colour: tuple[int, int, int]) -> None:
@@ -59,7 +88,113 @@ def _annotate(frame: np.ndarray, lines: list[str], colour: tuple[int, int, int])
         cv2.putText(frame, line, origin, cv2.FONT_HERSHEY_SIMPLEX, 0.7, colour, 1, cv2.LINE_AA)
 
 
-def run(device: str, settle: int, mirror: bool) -> int:
+def classify(model: nn.Module, smoother: Smoother, silhouette: Silhouette | None) -> Prediction | None:
+    """Turn one accepted silhouette into the label the preview should draw.
+
+    Steps:
+        1. With no silhouette there is nobody to label: forget the averaging
+           window, so a pose from before the player left cannot come back, and
+           return None.
+        2. Normalise the silhouette into the 128x128 binary figure training
+           consumed.
+        3. Score that figure with the loaded network.
+        4. Average the probability vector with the last few frames and name the
+           mean's peak. Averaging happens here, not at the drawing site, so the
+           label and the window can never disagree.
+
+    Args:
+        model: a network from `predict.load_model`, on the CPU.
+        smoother: the averaging window for this session.
+        silhouette: the accepted silhouette, or None for a frame without one.
+
+    Returns:
+        The smoothed label, or None when there is no player in the frame.
+
+    Side effects:
+        Updates `smoother`; clears it when `silhouette` is None.
+    """
+    if silhouette is None:
+        smoother.reset()
+        return None
+
+    from .predict import predict
+
+    return smoother.update(predict(model, canonical_mask(silhouette)).probabilities)
+
+
+def label_lines(prediction: Prediction | None) -> list[str]:
+    """Return the rows drawn for one frame's label, caption always included.
+
+    Args:
+        prediction: the smoothed label, or None when no player is in frame.
+
+    Returns:
+        The pose and its whole-percent confidence when there is a prediction,
+        followed by the disclaimer. With no prediction the disclaimer is alone.
+    """
+    lines: list[str] = []
+    if prediction is not None:
+        lines.append(f"{prediction.pose}  {prediction.probability * 100:.0f}%")
+    lines.append(CAPTION)
+    return lines
+
+
+def draw_label(frame: np.ndarray, prediction: Prediction | None) -> None:
+    """Draw the label and its disclaimer along the bottom of a frame, in place.
+
+    Steps:
+        1. Build the rows, which always end with the disclaimer.
+        2. Stack them upwards from the bottom edge, so they never collide with
+           the status rows drawn from the top.
+        3. Outline each row in black before drawing it in its colour, which is
+           what keeps the text legible over a bright wall.
+
+    Args:
+        frame: BGR image to draw on. Mutated.
+        prediction: the smoothed label, or None to draw the disclaimer alone.
+
+    Side effects:
+        Writes pixels into `frame`. Callers apply the display flip before this,
+        so the text itself is never mirrored.
+    """
+    lines = label_lines(prediction)
+    bottom = frame.shape[0] - 20
+    for index, line in enumerate(lines):
+        origin = (10, bottom - 26 * (len(lines) - 1 - index))
+        colour = ACCEPTED_COLOUR if index == 0 and prediction is not None else CAPTION_COLOUR
+        cv2.putText(frame, line, origin, cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 4, cv2.LINE_AA)
+        cv2.putText(frame, line, origin, cv2.FONT_HERSHEY_SIMPLEX, 0.7, colour, 1, cv2.LINE_AA)
+
+
+def handle_key(key: int, background: BackgroundModel, smoother: Smoother | None) -> None:
+    """Apply the recalibrate key to the state it invalidates.
+
+    The reference and the label window were both built from the scene being
+    left behind, so clearing one without the other would show a pose learnt
+    before recalibration beside a freshly empty background.
+
+    Args:
+        key: the code `cv2.waitKey` returned.
+        background: the empty-scene model.
+        smoother: the label window, or None when no model is loaded.
+
+    Side effects:
+        On 'c', clears the reference and the smoother. Other keys change nothing.
+    """
+    if key != ord("c"):
+        return
+    background.reset()
+    if smoother is not None:
+        smoother.reset()
+
+
+def run(
+    device: str,
+    settle: int,
+    mirror: bool,
+    model: nn.Module | None = None,
+    smooth: int = DEFAULT_SMOOTH,
+) -> int:
     """Open the camera and run the preview until the operator quits.
 
     Args:
@@ -69,6 +204,10 @@ def run(device: str, settle: int, mirror: bool) -> int:
             right hand appears on the right. Display only — the mask and
             silhouette are computed from the unflipped frame, so measurements
             are unaffected either way.
+        model: a network from `predict.load_model`. When None the preview is
+            unlabelled and behaves exactly as before.
+        smooth: how many recent probability vectors the label averages. Must be
+            at least 1; 1 means no averaging.
 
     Returns:
         Process exit code: 0 when the operator quit with 'q' or Escape.
@@ -81,8 +220,14 @@ def run(device: str, settle: int, mirror: bool) -> int:
     Raises:
         RuntimeError: propagated from `Camera` when the device cannot be opened.
             Not caught here: a dead camera has nothing to preview.
+        ValueError: if `smooth` is below 1.
     """
-    model = BackgroundModel(settle_frames=settle)
+    background = BackgroundModel(settle_frames=settle)
+    smoother: Smoother | None = None
+    if model is not None:
+        from .predict import Smoother as SmootherWindow
+
+        smoother = SmootherWindow(window=smooth)
     processing_ms: list[float] = []
     frames_seen = 0
     rate_started = time.perf_counter()
@@ -96,28 +241,37 @@ def run(device: str, settle: int, mirror: bool) -> int:
                 # 1. While calibrating, feed frames into the reference and show
                 #    progress. The mask is not shown yet because an unlearned
                 #    model returns nothing, and an empty mask reads as a fault.
-                if not model.is_ready:
-                    model.learn(frame)
+                if not background.is_ready:
+                    background.learn(frame)
                     preview = frame.copy()
                     _annotate(
                         preview,
-                        [f"calibrating {model.progress * 100:.0f}% — step out of frame"],
+                        [f"calibrating {background.progress * 100:.0f}% — step out of frame"],
                         CALIBRATING_COLOUR,
                     )
+                    if model is not None:
+                        draw_label(preview, None)
                     cv2.imshow(WINDOW, preview)
                     key = cv2.waitKey(1) & 0xFF
                     if key in (ord("q"), 27):
                         return 0
-                    if key == ord("c"):
-                        model.reset()
+                    handle_key(key, background, smoother)
                     continue
 
                 # 2. Steady state: segment, extract, and time the work between the
                 #    two clocks so the reported cost is measured, not estimated.
                 frame_started = time.perf_counter()
-                mask = model.foreground(frame)
+                mask = background.foreground(frame)
                 silhouette = extract(mask)
                 processing_ms.append((time.perf_counter() - frame_started) * 1000.0)
+
+                # 2b. Label the silhouette with the smoothed prediction. The
+                #     mask comes from the unflipped frame, so mirroring never
+                #     reaches the model; classification happens after extraction
+                #     because it needs the canonical figure, not the frame.
+                prediction: Prediction | None = None
+                if model is not None and smoother is not None:
+                    prediction = classify(model, smoother, silhouette)
 
                 # 3. Derive the displayed rate from wall-clock frames over
                 #    wall-clock seconds, refreshed once a second so the number
@@ -156,6 +310,8 @@ def run(device: str, settle: int, mirror: bool) -> int:
                     "c recalibrate   q quit",
                 ]
                 _annotate(view, status, ACCEPTED_COLOUR if silhouette is not None else CALIBRATING_COLOUR)
+                if model is not None:
+                    draw_label(view, prediction)
                 cv2.imshow(WINDOW, np.hstack([view, mask_view]))
 
                 # 6. waitKey both pumps the window and reads the keyboard; 1 ms is
@@ -164,8 +320,7 @@ def run(device: str, settle: int, mirror: bool) -> int:
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), 27):
                     return 0
-                if key == ord("c"):
-                    model.reset()
+                handle_key(key, background, smoother)
         finally:
             cv2.destroyAllWindows()
 
@@ -177,7 +332,9 @@ def main(argv: list[str] | None = None) -> int:
         argv: argument list without the program name; None means sys.argv[1:].
 
     Returns:
-        Process exit code from `run`.
+        Process exit code from `run`: 2 when the arguments or the run folder are
+        unusable, in which case one line goes to stderr and the camera is never
+        opened.
     """
     parser = argparse.ArgumentParser(description="Live silhouette preview.")
     parser.add_argument("--device", default="/dev/video0", help="V4L2 device path (default /dev/video0)")
@@ -187,8 +344,36 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="do not flip the preview horizontally (default is mirrored, so it reads like a mirror)",
     )
+    parser.add_argument(
+        "--model",
+        default=None,
+        metavar="RUN_DIR",
+        help="run directory with run.json and model.pt; labels the person as a demo",
+    )
+    parser.add_argument(
+        "--smooth",
+        type=int,
+        default=DEFAULT_SMOOTH,
+        metavar="K",
+        help=f"average the last K labels; 1 draws the raw label (default {DEFAULT_SMOOTH})",
+    )
     args = parser.parse_args(argv)
-    return run(device=args.device, settle=args.settle, mirror=not args.no_mirror)
+
+    if args.smooth < 1:
+        print(f"--smooth must be at least 1, got {args.smooth}", file=sys.stderr)
+        return 2
+
+    model: nn.Module | None = None
+    if args.model is not None:
+        from .predict import load_model
+
+        try:
+            model = load_model(args.model)
+        except (OSError, ValueError) as error:
+            print(f"cannot load the model: {error}", file=sys.stderr)
+            return 2
+
+    return run(device=args.device, settle=args.settle, mirror=not args.no_mirror, model=model, smooth=args.smooth)
 
 
 if __name__ == "__main__":
