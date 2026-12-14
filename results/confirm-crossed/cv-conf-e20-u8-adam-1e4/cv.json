@@ -1,0 +1,321 @@
+{
+  "k": 5,
+  "seeds": [
+    3,
+    4
+  ],
+  "classes": [
+    "standing",
+    "sitting",
+    "bending",
+    "lying"
+  ],
+  "recipe": {
+    "stage2_epochs": 20,
+    "unfreeze_blocks": 8,
+    "stage2_lr": 0.0001,
+    "device": "cuda"
+  },
+  "runs": [
+    {
+      "fold": 0,
+      "seed": 3,
+      "accuracy": 0.9391727493917275,
+      "macro_f1": 0.9376651280571281
+    },
+    {
+      "fold": 0,
+      "seed": 4,
+      "accuracy": 0.9416058394160584,
+      "macro_f1": 0.9407918156644105
+    },
+    {
+      "fold": 1,
+      "seed": 3,
+      "accuracy": 0.9256198347107438,
+      "macro_f1": 0.9253078353876382
+    },
+    {
+      "fold": 1,
+      "seed": 4,
+      "accuracy": 0.9315230224321134,
+      "macro_f1": 0.9318276197827283
+    },
+    {
+      "fold": 2,
+      "seed": 3,
+      "accuracy": 0.9288343558282208,
+      "macro_f1": 0.9284230629249769
+    },
+    {
+      "fold": 2,
+      "seed": 4,
+      "accuracy": 0.9349693251533743,
+      "macro_f1": 0.9338730985789809
+    },
+    {
+      "fold": 3,
+      "seed": 3,
+      "accuracy": 0.9508771929824561,
+      "macro_f1": 0.9507059652421016
+    },
+    {
+      "fold": 3,
+      "seed": 4,
+      "accuracy": 0.9450292397660819,
+      "macro_f1": 0.9445475834028972
+    },
+    {
+      "fold": 4,
+      "seed": 3,
+      "accuracy": 0.9378172588832487,
+      "macro_f1": 0.9354965988411359
+    },
+    {
+      "fold": 4,
+      "seed": 4,
+      "accuracy": 0.9289340101522843,
+      "macro_f1": 0.9261670854745739
+    }
+  ],
+  "folds": [
+    {
+      "index": 0,
+      "train": 3023,
+      "validation": 680,
+      "test": 822,
+      "train_groups": 2213,
+      "validation_groups": 521,
+      "test_groups": 665,
+      "test_per_class": {
+        "standing": 191,
+        "sitting": 211,
+        "bending": 183,
+        "lying": 237
+      },
+      "scored_per_class": {
+        "train": {
+          "standing": 734,
+          "sitting": 764,
+          "bending": 754,
+          "lying": 771
+        },
+        "validation": {
+          "standing": 159,
+          "sitting": 166,
+          "bending": 170,
+          "lying": 185
+        },
+        "test": {
+          "standing": 191,
+          "sitting": 211,
+          "bending": 183,
+          "lying": 237
+        }
+      }
+    },
+    {
+      "index": 1,
+      "train": 3085,
+      "validation": 655,
+      "test": 847,
+      "train_groups": 2211,
+      "validation_groups": 531,
+      "test_groups": 669,
+      "test_per_class": {
+        "standing": 186,
+        "sitting": 221,
+        "bending": 202,
+        "lying": 238
+      },
+      "scored_per_class": {
+        "train": {
+          "standing": 761,
+          "sitting": 775,
+          "bending": 779,
+          "lying": 770
+        },
+        "validation": {
+          "standing": 150,
+          "sitting": 162,
+          "bending": 155,
+          "lying": 188
+        },
+        "test": {
+          "standing": 186,
+          "sitting": 221,
+          "bending": 202,
+          "lying": 238
+        }
+      }
+    },
+    {
+      "index": 2,
+      "train": 3091,
+      "validation": 652,
+      "test": 815,
+      "train_groups": 2210,
+      "validation_groups": 534,
+      "test_groups": 659,
+      "test_per_class": {
+        "standing": 189,
+        "sitting": 210,
+        "bending": 180,
+        "lying": 236
+      },
+      "scored_per_class": {
+        "train": {
+          "standing": 790,
+          "sitting": 775,
+          "bending": 757,
+          "lying": 769
+        },
+        "validation": {
+          "standing": 139,
+          "sitting": 164,
+          "bending": 160,
+          "lying": 189
+        },
+        "test": {
+          "standing": 189,
+          "sitting": 210,
+          "bending": 180,
+          "lying": 236
+        }
+      }
+    },
+    {
+      "index": 3,
+      "train": 3113,
+      "validation": 616,
+      "test": 855,
+      "train_groups": 2210,
+      "validation_groups": 529,
+      "test_groups": 668,
+      "test_per_class": {
+        "standing": 189,
+        "sitting": 222,
+        "bending": 208,
+        "lying": 236
+      },
+      "scored_per_class": {
+        "train": {
+          "standing": 789,
+          "sitting": 792,
+          "bending": 769,
+          "lying": 763
+        },
+        "validation": {
+          "standing": 130,
+          "sitting": 142,
+          "bending": 149,
+          "lying": 195
+        },
+        "test": {
+          "standing": 189,
+          "sitting": 222,
+          "bending": 208,
+          "lying": 236
+        }
+      }
+    },
+    {
+      "index": 4,
+      "train": 3072,
+      "validation": 677,
+      "test": 788,
+      "train_groups": 2210,
+      "validation_groups": 528,
+      "test_groups": 645,
+      "test_per_class": {
+        "standing": 161,
+        "sitting": 196,
+        "bending": 196,
+        "lying": 235
+      },
+      "scored_per_class": {
+        "train": {
+          "standing": 789,
+          "sitting": 767,
+          "bending": 751,
+          "lying": 765
+        },
+        "validation": {
+          "standing": 146,
+          "sitting": 176,
+          "bending": 162,
+          "lying": 193
+        },
+        "test": {
+          "standing": 161,
+          "sitting": 196,
+          "bending": 196,
+          "lying": 235
+        }
+      }
+    }
+  ],
+  "accuracy_mean": 0.9364382828716309,
+  "accuracy_std": 0.007746784924936701,
+  "macro_f1_mean": 0.9354805793356572,
+  "macro_f1_std": 0.007901670261534386,
+  "pooled_confusion_matrix": [
+    [
+      1726,
+      65,
+      30,
+      11
+    ],
+    [
+      68,
+      1967,
+      44,
+      41
+    ],
+    [
+      55,
+      56,
+      1802,
+      25
+    ],
+    [
+      50,
+      50,
+      29,
+      2235
+    ]
+  ],
+  "pooled_accuracy": 0.9365156287860431,
+  "pooled_interval": [
+    0.9286628045269834,
+    0.943556551451227
+  ],
+  "frames_tested": 4127,
+  "groups_tested": 3306,
+  "purge": {
+    "threshold": 0.85,
+    "drop": "heldout"
+  },
+  "effective_recipe": {
+    "unfreeze_blocks": 8,
+    "stage1_epochs": 5,
+    "stage2_epochs": 20,
+    "stage2_lr": 0.0001,
+    "optimizer": "adam",
+    "augment": true,
+    "aug_rotation_deg": 8.0,
+    "aug_zoom": 0.08,
+    "aug_shift": 0.04,
+    "batch_size": 32,
+    "device": "cuda",
+    "pretrained": true,
+    "deterministic": false,
+    "label_smoothing": 0.0,
+    "weight_decay": 0.0,
+    "head_dropout": null,
+    "stage2_schedule": "constant",
+    "cache_masks": true,
+    "prefetch": 2
+  },
+  "reused": []
+}
