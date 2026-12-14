@@ -22,8 +22,8 @@ import numpy as np
 import pytest
 import torch
 
-import totbb.adapt as adapt_module
-from totbb.adapt import (
+import totbb.training.adapt as adapt_module
+from totbb.training.adapt import (
     DEFAULT_N_VALUES,
     class_counts,
     draw_pool,
@@ -34,11 +34,11 @@ from totbb.adapt import (
     score_model,
     summarise_runs,
 )
-from totbb.dataset import POSES, Record, Split, read_manifest, split_groups
-from totbb.demo import HeldOutError
-from totbb.descriptors import DESCRIPTOR_NAMES, pairwise, prepare
-from totbb.predict import load_model
-from totbb.train import fine_tune, synthetic_records
+from totbb.data.dataset import POSES, Record, Split, read_manifest, split_groups
+from totbb.inference.demo import HeldOutError
+from totbb.baselines.descriptors import DESCRIPTOR_NAMES, pairwise, prepare
+from totbb.inference.predict import load_model
+from totbb.training.train import fine_tune, synthetic_records
 
 MANIFEST = Path("captures/manifest.csv")
 
@@ -270,7 +270,7 @@ def test_distances_to_the_training_frames_are_computed_once(tmp_path, monkeypatc
         calls.append(len(references))
         return real_pairwise(queries, references, descriptor, band=band)
 
-    monkeypatch.setattr("totbb.adapt.pairwise", spy)
+    monkeypatch.setattr("totbb.training.adapt.pairwise", spy)
     run_descriptor(train, pool, scored, "raw_iou", (1, 2), draws=3)
 
     assert calls.count(len(train)) == 1, calls
