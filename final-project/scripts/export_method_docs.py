@@ -339,19 +339,26 @@ def check_docs(notebook: Path, out_dir: Path) -> list[str]:
     rendered = _prepare(notebook)
     owned = {f"{stem}.md" for stem, _ in rendered}
     differs: list[str] = []
+    unreadable: list[str] = []
     missing: list[str] = []
     for stem, text in rendered:
         path = out_dir / f"{stem}.md"
         if not path.is_file():
             missing.append(f"missing: {path}")
-        elif path.read_bytes() != text.encode("utf-8"):
+            continue
+        try:
+            content = path.read_bytes()
+        except OSError:
+            unreadable.append(f"unreadable: {path}")
+            continue
+        if content != text.encode("utf-8"):
             differs.append(f"differs: {path}")
     unowned: list[str] = []
     if out_dir.is_dir():
         for path in sorted(out_dir.glob("*.md")):
             if path.name not in owned:
                 unowned.append(f"unowned: {path}")
-    return differs + unowned + missing
+    return differs + unreadable + unowned + missing
 
 
 def main(argv: list[str] | None = None) -> int:
