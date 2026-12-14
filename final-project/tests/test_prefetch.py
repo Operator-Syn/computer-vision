@@ -163,9 +163,13 @@ def _fine_tune_run(tmp_path, name, **kwargs):
 
 def _baseline_src(dest: Path) -> Path:
     """Extract the pre-change totbb package from git into `dest`, without touching the work tree."""
+    # The baseline commit predates this folder's move, so its package sits at src/totbb from the git root.
+    top = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], cwd=REPO, capture_output=True, check=True, text=True
+    ).stdout.strip()
     archive = subprocess.run(
         ["git", "archive", "--format=tar", BASELINE_COMMIT, "src/totbb"],
-        cwd=REPO,
+        cwd=top,
         capture_output=True,
         check=True,
     ).stdout
