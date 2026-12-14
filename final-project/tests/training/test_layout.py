@@ -102,7 +102,7 @@ def test_the_default_single_run_output_obeys_the_rule():
     pytest.importorskip("torch", reason="needs the train dependency group")
     import inspect
 
-    from totbb import train
+    from totbb.training import train
 
     source = inspect.getsource(train.main)
     assert '"runs/single-split/train"' in source
