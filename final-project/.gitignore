@@ -7,7 +7,7 @@ __pycache__/
 # Captured frames and evaluation recordings are data, not source.
 captures/
 recordings/
-data/
+/data/
 runs/
 *.png
 *.jpg
