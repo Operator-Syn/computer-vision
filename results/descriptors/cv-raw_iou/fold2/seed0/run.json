@@ -1,0 +1,48 @@
+{
+  "test": {
+    "accuracy": 0.8858895705521472,
+    "macro_f1": 0.8837981850214308,
+    "confusion_matrix": [
+      [
+        169,
+        8,
+        9,
+        3
+      ],
+      [
+        26,
+        172,
+        8,
+        4
+      ],
+      [
+        2,
+        11,
+        162,
+        5
+      ],
+      [
+        9,
+        3,
+        5,
+        219
+      ]
+    ],
+    "classes": [
+      "standing",
+      "sitting",
+      "bending",
+      "lying"
+    ]
+  },
+  "selection": {
+    "descriptor": "raw_iou",
+    "on": "none",
+    "reason": "1-nearest-neighbour has nothing to fit or select"
+  },
+  "history": [],
+  "recipe": {
+    "descriptor": "raw_iou",
+    "alignment": "none beyond the stored mask"
+  }
+}
