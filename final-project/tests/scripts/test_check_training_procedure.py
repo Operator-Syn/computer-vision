@@ -17,10 +17,12 @@ from types import ModuleType
 
 import pytest
 
+ROOT = Path(__file__).resolve().parents[2]
+assert (ROOT / "pyproject.toml").is_file(), f"project root not found at {ROOT}"
 SCRIPT = Path(
     os.environ.get(
         "CHECK_TRAINING_PROCEDURE_SCRIPT",
-        Path(__file__).resolve().parents[1] / "scripts" / "check_training_procedure.py",
+        ROOT / "scripts" / "check_training_procedure.py",
     )
 )
 
