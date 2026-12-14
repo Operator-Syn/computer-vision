@@ -38,7 +38,7 @@ background.
 - **Total images:** 4,800 ingested at 512 by 512 and reduced to 128 by 128 masks.
 - **Preprocessing applied:** threshold the figure as dark, crop to its bounding box, pad to a square, resize to 128 by 128, and keep a pixel when at least half of it was figure. The figure is padded and never stretched, because aspect ratio is part of the class signal.
 - **Groups:** frames are grouped by near-duplicate similarity at IoU 0.85 on a 32 by 32 signature. The 4,800 frames fall into 3,455 groups: standing 749, sitting 884, bending 754 and lying 1,068. At IoU 0.80 most sampled frames are still in their own group, so the dataset is varied and not one silhouette duplicated. Frames per group average between 1.3 and 1.5.
-- **Split:** group-disjoint, by `split_groups` in `src/totbb/dataset.py`. 20% of groups are held out, and that set is divided into an adaptation pool and a test half. Validation is 20% of the remaining groups, chosen by the same stride so each class stays in proportion.
+- **Split:** group-disjoint, by `split_groups` in `src/totbb/data/dataset.py`. 20% of groups are held out, and that set is divided into an adaptation pool and a test half. Validation is 20% of the remaining groups, chosen by the same stride so each class stays in proportion.
 
 | Set | Frames | Share of dataset | Groups |
 | --- | --- | --- | --- |
@@ -131,7 +131,7 @@ seed-0 run). Frames whose outline is least like anything in training score lowes
 test frames with no training neighbour above 0.80. Twins crossing the split are not
 what is lifting the score. They exist, though: 73 test frames (16%) have a training
 frame at or above 0.85 IoU, because grouping compares a frame only with each group's
-first frame. `totbb.purge` removes them (see `docs/method/03-data-cleaning.md`), and the 5-fold comparison below shows the effect on accuracy.
+first frame. `totbb.data.purge` removes them (see `docs/method/03-data-cleaning.md`), and the 5-fold comparison below shows the effect on accuracy.
 
 **Group 5-fold comparison of recipes.** One split of 447 test frames cannot tell two recipes apart unless they differ by 6.6 points, so every frame was scored once across five group-disjoint, class-balanced folds (960 test frames per fold, 240 per class; the smallest distinguishable gap falls to about 2 points). One seed per configuration, 15 epochs unless stated, near-twin purge at 0.85 IoU on the held-out sets, which leaves 4,127 of the 4,800 frames scored. Source: `runs/cv-*/cv.json`.
 
@@ -430,7 +430,7 @@ shape of the curves from this split and the comparison between methods from the 
 ### The recorded demo
 
 I recorded a replay of the final single-split model with
-`python -m totbb.demo replay --run-dir runs/single-split/final --manifest captures/manifest.csv --count 48 --fps 3 --no-window --record docs/demo/replay.mp4`.
+`python -m totbb.inference.demo replay --run-dir runs/single-split/final --manifest captures/manifest.csv --count 48 --fps 3 --no-window --record docs/demo/replay.mp4`.
 The video, [`docs/demo/replay.mp4`](../demo/replay.mp4), holds 48 held-out frames at 3 frames per second, 960 by 540,
 16 seconds. Each frame shows the silhouette, the true pose, the raw prediction with its confidence, right or
 wrong, and the running accuracy; no smoothed line is drawn. The command printed `played 48 held-out frames, raw
@@ -454,7 +454,7 @@ The first table measures the live camera pipeline, which is not the data source.
 Full pipeline, measured end to end: 15.4 frames per second delivered. The camera, not the code, sets the ceiling.
 
 The live viewer can also label the person it sees:
-`python -m totbb.live --model runs/single-split/final` normalises each accepted silhouette the way the
+`python -m totbb.camera.live --model runs/single-split/final` normalises each accepted silhouette the way the
 training masks were normalised, scores it with the saved model, and draws the smoothed pose and its
 confidence on the preview. That label is a demo, not a measured result. The model was trained on
 public-dataset silhouettes; a webcam mask is noisier and is shot from another angle, and I have not
@@ -478,7 +478,7 @@ git clone https://github.com/Operator-Syn/computer-vision && cd computer-vision/
 uv sync                    # runtime: camera, segmentation, normalisation
 uv sync --group train      # training
 uv run pytest              # 405 tests
-uv run python -m totbb.probe --frames 90
+uv run python -m totbb.camera.probe --frames 90
 ```
 
 PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 128×128 masks through MobileNetV3-Small, where the CUDA build adds several gigabytes of NVIDIA libraries and changes no result. It changes the time, though: the same run took 538 s on the CPU and about 100 s on the GPU. No CUDA build of torch 2.15 exists (the CUDA 12.6 index stops at 2.14.1), so the GPU runs use a separate `.venv-gpu` with torch 2.14.1; see `docs/method/04-pipeline.md`.
@@ -529,7 +529,7 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 - [x] Build the group-disjoint split
 - [x] Add the split audit: independent groups, chance baseline, noise floor
 - [x] Add the two-stage trainer
-- [x] Run `python -m totbb.audit` on the real manifest (baseline 0.273; 447 test frames resolve 6.6 points)
+- [x] Run `python -m totbb.data.audit` on the real manifest (baseline 0.273; 447 test frames resolve 6.6 points)
 - [x] Train MobileNetV3-Small and score the test set once (four seeds, mean 0.909)
 - [x] Remove near-twin leakage and compare recipes on five group folds
 - [x] Confirm the best recipe on seeds 1 and 2 (direction held; interval still includes zero)
