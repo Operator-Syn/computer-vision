@@ -27,10 +27,10 @@ from torch import Tensor, nn  # noqa: E402
 import totbb.camera.live as live  # noqa: E402
 import totbb.inference.predict as predict_module  # noqa: E402
 from totbb.camera.background import BackgroundModel  # noqa: E402
+from totbb.camera.silhouette import Silhouette, extract  # noqa: E402
 from totbb.data.dataset import POSES  # noqa: E402
 from totbb.data.normalise import canonical_mask  # noqa: E402
 from totbb.inference.predict import Prediction, Smoother, preprocess  # noqa: E402
-from totbb.camera.silhouette import Silhouette, extract  # noqa: E402
 from totbb.training.train import build_model  # noqa: E402
 
 WIDTH, HEIGHT = 240, 320
@@ -761,9 +761,7 @@ class ReadingCamera(FakeCamera):
         return super().read()
 
 
-def test_each_logged_row_is_flushed_while_the_run_is_alive(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_each_logged_row_is_flushed_while_the_run_is_alive(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The file is readable through a second handle before the run has finished."""
     frames = _integration_frames()
     log = tmp_path / "frames.csv"
