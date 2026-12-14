@@ -193,8 +193,7 @@ def test_fine_tune_prefetch_on_equals_off_equals_pre_change_train_py(tmp_path):
     runner.write_text(
         "import json, sys\n"
         "from pathlib import Path\n"
-        "from totbb.data.dataset import split\n"
-        "from totbb.training.train import fine_tune, synthetic_records\n"
+        "from totbb.train import fine_tune, split, synthetic_records\n"
         "base = Path(sys.argv[1])\n"
         "s = split(synthetic_records(per_class=12, root=base / 'masks'))\n"
         "r = fine_tune(s.train, s.validation, s.test, base / 'out', seed=0, stage1_epochs=2, stage2_epochs=1,\n"
