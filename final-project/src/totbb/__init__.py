@@ -9,11 +9,11 @@ match a tall one; normalise outside it and the comparison becomes about shape.
 
 This package is split so the measured part and the seen part stay separate:
 
-- `capture`    — camera I/O and the delivered frame rate
-- `background` — the empty-scene model and foreground segmentation
-- `silhouette` — largest-blob extraction
+- `totbb.camera.capture`    — camera I/O and the delivered frame rate
+- `totbb.camera.background` — the empty-scene model and foreground segmentation
+- `totbb.camera.silhouette` — largest-blob extraction
 
-The interactive entry point is `totbb.live`; the headless measurement entry
-point is `totbb.probe`. Importing the package performs no I/O and opens no
-device.
+The interactive entry point is `totbb.camera.live`; the headless measurement
+entry point is `totbb.camera.probe`. Importing the package performs no I/O and
+opens no device.
 """
