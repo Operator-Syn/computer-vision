@@ -1,7 +1,7 @@
 """One-nearest-neighbour pose classification over the four hand-made descriptors.
 
 Single responsibility: score a test split by the pose of the closest training
-frame, and wrap that in the call shape `totbb.crossval.cross_validate` expects.
+frame, and wrap that in the call shape `totbb.training.crossval.cross_validate` expects.
 
 There is nothing to fit. The training frames are the templates; a test frame
 takes the pose of the template with the smallest descriptor distance. Ties go to
@@ -11,9 +11,9 @@ command line runs with the single seed 0.
 
 Run it with:
 
-    python -m totbb.classical --manifest captures/manifest.csv --descriptor raw_iou
-    python -m totbb.classical --manifest captures/manifest.csv --descriptor all
-    python -m totbb.classical --manifest captures/manifest.csv --descriptor hu --single-split --on validation
+    python -m totbb.baselines.classical --manifest captures/manifest.csv --descriptor raw_iou
+    python -m totbb.baselines.classical --manifest captures/manifest.csv --descriptor all
+    python -m totbb.baselines.classical --manifest captures/manifest.csv --descriptor hu --single-split --on validation
 """
 
 from __future__ import annotations
@@ -28,9 +28,9 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from .crossval import cross_validate as run_cross_validation
-from .crossval import format_result, macro_f1, purge_fold
-from .dataset import POSES, Record, read_manifest, split_groups
+from ...training.crossval import cross_validate as run_cross_validation
+from ...training.crossval import format_result, macro_f1, purge_fold
+from ...data.dataset import POSES, Record, read_manifest, split_groups
 from .descriptors import (
     DEFAULT_BAND,
     DEFAULT_POINTS,
@@ -40,7 +40,7 @@ from .descriptors import (
     prepare,
     recipe,
 )
-from .layout import LayoutError, require_experiment_folder
+from ...training.layout import LayoutError, require_experiment_folder
 
 # The only seed a descriptor run needs: 1-nearest-neighbour draws no random
 # number, so a second seed would repeat the first run exactly.
@@ -78,7 +78,7 @@ def fit(
 ) -> dict[str, Any]:
     """Classify `test` by the pose of its nearest training frame.
 
-    Has the call shape of `totbb.train.fine_tune`, so `cross_validate` can run
+    Has the call shape of `totbb.training.train.fine_tune`, so `cross_validate` can run
     it unchanged. `validation` is accepted and not used: a nearest-neighbour
     classifier has no setting to choose on it.
 
@@ -88,7 +88,7 @@ def fit(
         test: frames to classify.
         out_dir: directory for this run's `run.json`. Created if absent.
         seed: accepted and ignored, so a run repeats exactly.
-        descriptor: one of `totbb.descriptors.DESCRIPTOR_NAMES`.
+        descriptor: one of `totbb.baselines.descriptors.DESCRIPTOR_NAMES`.
         points: turning-angle samples, for `turning_dtw`.
         band: Sakoe-Chiba radius, for `turning_dtw`.
         scale: square root of the normalised area, for `aligned_iou`.
