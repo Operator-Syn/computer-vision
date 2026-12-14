@@ -23,6 +23,7 @@ train = [
     "torchvision>=0.29.2",
 ]
 figures = ["matplotlib>=3.8"]
+notebooks = ["jupyterlab>=4.1", "ipykernel", "nbformat", "nbconvert", "nbstripout"]
 
 # PyTorch is pinned to the CPU-only wheels. The workload is 128x128 masks and a
 # MobileNetV3-Small over a few thousand images, where a full CUDA build adds

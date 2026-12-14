@@ -1,3 +1,5 @@
+<!-- Generated from notebooks/01-method.ipynb. Edit the notebook, not this file. -->
+
 # Method overview
 
 This is the index to the four method documents and how they connect.

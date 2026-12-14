@@ -1,3 +1,5 @@
+<!-- Generated from notebooks/01-method.ipynb. Edit the notebook, not this file. -->
+
 # Reading the figures
 
 I drew six figures from the saved records (`scripts/make_figures.py`). This page shows each one and says what to

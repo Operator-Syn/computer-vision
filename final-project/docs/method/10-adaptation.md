@@ -1,3 +1,5 @@
+<!-- Generated from notebooks/01-method.ipynb. Edit the notebook, not this file. -->
+
 # Adaptation cost
 
 The network and the four hand-made descriptors are trained without any frame from the

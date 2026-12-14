@@ -1,3 +1,5 @@
+<!-- Generated from notebooks/01-method.ipynb. Edit the notebook, not this file. -->
+
 # Results records and figures
 
 The experiments write their results into `runs/`. That folder is not kept in version control: it holds model

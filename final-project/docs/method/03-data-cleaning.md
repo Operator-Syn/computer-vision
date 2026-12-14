@@ -1,3 +1,5 @@
+<!-- Generated from notebooks/01-method.ipynb. Edit the notebook, not this file. -->
+
 # Data cleaning
 
 This step turns the raw silhouette images (Joint Photographic Experts Group, JPEG) into 128x128 binary masks, groups near-duplicate frames, and writes a manifest.

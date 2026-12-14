@@ -1,3 +1,5 @@
+<!-- Generated from notebooks/01-method.ipynb. Edit the notebook, not this file. -->
+
 # Pipeline
 
 This is the whole path from download to run record, with the exact command for each stage.
