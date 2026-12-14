@@ -215,7 +215,8 @@ training masks were, scored by the saved run, and the pose with its whole-percen
 confidence is drawn on the preview. `--smooth K` averages the last K frames so
 the label does not flicker; the default is 5, and 1 draws the raw label. A run
 folder that cannot be loaded is reported in one line and the camera is never
-opened.
+opened. `--model` needs the training dependencies, installed with
+`uv sync --group train`.
 
 The label is a demo, not a measured result. The model was trained on
 public-dataset silhouettes, a webcam mask is noisier and is shot from another
