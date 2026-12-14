@@ -466,7 +466,7 @@ Full pipeline, measured end to end: 15.4 frames per second delivered. The camera
 Reproducing the state:
 
 ```bash
-git clone https://github.com/Operator-Syn/computer-vision && cd computer-vision
+git clone https://github.com/Operator-Syn/computer-vision && cd computer-vision/final-project
 uv sync                    # runtime: camera, segmentation, normalisation
 uv sync --group train      # training
 uv run pytest              # 405 tests
