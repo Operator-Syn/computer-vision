@@ -16,7 +16,7 @@ import cv2
 import numpy as np
 import pytest
 
-from totbb import classical
+from totbb.baselines import classical
 from totbb.training.crossval import cross_validate
 from totbb.data.dataset import POSES, Record, read_manifest, split_groups
 from totbb.baselines.descriptors import DESCRIPTOR_NAMES
