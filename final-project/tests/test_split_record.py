@@ -20,10 +20,10 @@ import pytest
 
 torch = pytest.importorskip("torch", reason="training tests need the train dependency group")
 
-from totbb.dataset import POSES, Record, Split, split, split_groups  # noqa: E402
-from totbb.demo import HeldOutError, verify_held_out  # noqa: E402
-from totbb.purge import purge_split  # noqa: E402
-from totbb.train import main, synthetic_records  # noqa: E402
+from totbb.data.dataset import POSES, Record, Split, split, split_groups  # noqa: E402
+from totbb.inference.demo import HeldOutError, verify_held_out  # noqa: E402
+from totbb.data.purge import purge_split  # noqa: E402
+from totbb.training.train import main, synthetic_records  # noqa: E402
 
 GROUPS_PER_POSE = 10
 FRAMES_PER_GROUP = 4
