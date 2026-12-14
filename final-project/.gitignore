@@ -16,3 +16,5 @@ runs/
 
 # GPU training environment, separate from the locked CPU one.
 .venv-gpu/
+.venv-notebooks/
+.ipynb_checkpoints/
