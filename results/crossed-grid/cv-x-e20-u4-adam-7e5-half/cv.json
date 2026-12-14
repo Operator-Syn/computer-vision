@@ -1,0 +1,356 @@
+{
+  "k": 5,
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "classes": [
+    "standing",
+    "sitting",
+    "bending",
+    "lying"
+  ],
+  "recipe": {
+    "stage2_epochs": 20,
+    "unfreeze_blocks": 4,
+    "optimizer": "adam",
+    "stage2_lr": 7e-05,
+    "aug_rotation_deg": 4.0,
+    "aug_zoom": 0.04,
+    "aug_shift": 0.02,
+    "device": "cuda"
+  },
+  "runs": [
+    {
+      "fold": 0,
+      "seed": 0,
+      "accuracy": 0.9318734793187348,
+      "macro_f1": 0.9303295471920432
+    },
+    {
+      "fold": 0,
+      "seed": 1,
+      "accuracy": 0.9355231143552312,
+      "macro_f1": 0.9347358926040384
+    },
+    {
+      "fold": 0,
+      "seed": 2,
+      "accuracy": 0.9367396593673966,
+      "macro_f1": 0.9361843023125754
+    },
+    {
+      "fold": 1,
+      "seed": 0,
+      "accuracy": 0.9161747343565525,
+      "macro_f1": 0.9165965453617979
+    },
+    {
+      "fold": 1,
+      "seed": 1,
+      "accuracy": 0.9090909090909091,
+      "macro_f1": 0.9092846829603021
+    },
+    {
+      "fold": 1,
+      "seed": 2,
+      "accuracy": 0.9232585596221959,
+      "macro_f1": 0.9240408015828325
+    },
+    {
+      "fold": 2,
+      "seed": 0,
+      "accuracy": 0.9263803680981595,
+      "macro_f1": 0.9256759024255307
+    },
+    {
+      "fold": 2,
+      "seed": 1,
+      "accuracy": 0.9226993865030675,
+      "macro_f1": 0.9215193265488559
+    },
+    {
+      "fold": 2,
+      "seed": 2,
+      "accuracy": 0.9116564417177914,
+      "macro_f1": 0.9104594978097581
+    },
+    {
+      "fold": 3,
+      "seed": 0,
+      "accuracy": 0.9485380116959065,
+      "macro_f1": 0.9482475066631546
+    },
+    {
+      "fold": 3,
+      "seed": 1,
+      "accuracy": 0.9391812865497076,
+      "macro_f1": 0.9385998443264453
+    },
+    {
+      "fold": 3,
+      "seed": 2,
+      "accuracy": 0.927485380116959,
+      "macro_f1": 0.9270412600154719
+    },
+    {
+      "fold": 4,
+      "seed": 0,
+      "accuracy": 0.9149746192893401,
+      "macro_f1": 0.9110331683486533
+    },
+    {
+      "fold": 4,
+      "seed": 1,
+      "accuracy": 0.9276649746192893,
+      "macro_f1": 0.9248095261908337
+    },
+    {
+      "fold": 4,
+      "seed": 2,
+      "accuracy": 0.9149746192893401,
+      "macro_f1": 0.9118026042861702
+    }
+  ],
+  "folds": [
+    {
+      "index": 0,
+      "train": 3023,
+      "validation": 680,
+      "test": 822,
+      "train_groups": 2213,
+      "validation_groups": 521,
+      "test_groups": 665,
+      "test_per_class": {
+        "standing": 191,
+        "sitting": 211,
+        "bending": 183,
+        "lying": 237
+      },
+      "scored_per_class": {
+        "train": {
+          "standing": 734,
+          "sitting": 764,
+          "bending": 754,
+          "lying": 771
+        },
+        "validation": {
+          "standing": 159,
+          "sitting": 166,
+          "bending": 170,
+          "lying": 185
+        },
+        "test": {
+          "standing": 191,
+          "sitting": 211,
+          "bending": 183,
+          "lying": 237
+        }
+      }
+    },
+    {
+      "index": 1,
+      "train": 3085,
+      "validation": 655,
+      "test": 847,
+      "train_groups": 2211,
+      "validation_groups": 531,
+      "test_groups": 669,
+      "test_per_class": {
+        "standing": 186,
+        "sitting": 221,
+        "bending": 202,
+        "lying": 238
+      },
+      "scored_per_class": {
+        "train": {
+          "standing": 761,
+          "sitting": 775,
+          "bending": 779,
+          "lying": 770
+        },
+        "validation": {
+          "standing": 150,
+          "sitting": 162,
+          "bending": 155,
+          "lying": 188
+        },
+        "test": {
+          "standing": 186,
+          "sitting": 221,
+          "bending": 202,
+          "lying": 238
+        }
+      }
+    },
+    {
+      "index": 2,
+      "train": 3091,
+      "validation": 652,
+      "test": 815,
+      "train_groups": 2210,
+      "validation_groups": 534,
+      "test_groups": 659,
+      "test_per_class": {
+        "standing": 189,
+        "sitting": 210,
+        "bending": 180,
+        "lying": 236
+      },
+      "scored_per_class": {
+        "train": {
+          "standing": 790,
+          "sitting": 775,
+          "bending": 757,
+          "lying": 769
+        },
+        "validation": {
+          "standing": 139,
+          "sitting": 164,
+          "bending": 160,
+          "lying": 189
+        },
+        "test": {
+          "standing": 189,
+          "sitting": 210,
+          "bending": 180,
+          "lying": 236
+        }
+      }
+    },
+    {
+      "index": 3,
+      "train": 3113,
+      "validation": 616,
+      "test": 855,
+      "train_groups": 2210,
+      "validation_groups": 529,
+      "test_groups": 668,
+      "test_per_class": {
+        "standing": 189,
+        "sitting": 222,
+        "bending": 208,
+        "lying": 236
+      },
+      "scored_per_class": {
+        "train": {
+          "standing": 789,
+          "sitting": 792,
+          "bending": 769,
+          "lying": 763
+        },
+        "validation": {
+          "standing": 130,
+          "sitting": 142,
+          "bending": 149,
+          "lying": 195
+        },
+        "test": {
+          "standing": 189,
+          "sitting": 222,
+          "bending": 208,
+          "lying": 236
+        }
+      }
+    },
+    {
+      "index": 4,
+      "train": 3072,
+      "validation": 677,
+      "test": 788,
+      "train_groups": 2210,
+      "validation_groups": 528,
+      "test_groups": 645,
+      "test_per_class": {
+        "standing": 161,
+        "sitting": 196,
+        "bending": 196,
+        "lying": 235
+      },
+      "scored_per_class": {
+        "train": {
+          "standing": 789,
+          "sitting": 767,
+          "bending": 751,
+          "lying": 765
+        },
+        "validation": {
+          "standing": 146,
+          "sitting": 176,
+          "bending": 162,
+          "lying": 193
+        },
+        "test": {
+          "standing": 161,
+          "sitting": 196,
+          "bending": 196,
+          "lying": 235
+        }
+      }
+    }
+  ],
+  "accuracy_mean": 0.9257477029327055,
+  "accuracy_std": 0.010064885630800317,
+  "macro_f1_mean": 0.9246906939085642,
+  "macro_f1_std": 0.010375064428735948,
+  "pooled_confusion_matrix": [
+    [
+      2529,
+      141,
+      56,
+      22
+    ],
+    [
+      95,
+      2911,
+      109,
+      65
+    ],
+    [
+      73,
+      93,
+      2703,
+      38
+    ],
+    [
+      65,
+      84,
+      77,
+      3320
+    ]
+  ],
+  "pooled_accuracy": 0.9258541313302641,
+  "pooled_interval": [
+    0.917458198579963,
+    0.9334579924451296
+  ],
+  "frames_tested": 4127,
+  "groups_tested": 3306,
+  "purge": {
+    "threshold": 0.85,
+    "drop": "heldout"
+  },
+  "effective_recipe": {
+    "unfreeze_blocks": 4,
+    "stage1_epochs": 5,
+    "stage2_epochs": 20,
+    "stage2_lr": 7e-05,
+    "optimizer": "adam",
+    "augment": true,
+    "aug_rotation_deg": 4.0,
+    "aug_zoom": 0.04,
+    "aug_shift": 0.02,
+    "batch_size": 32,
+    "device": "cuda",
+    "pretrained": true,
+    "deterministic": false,
+    "label_smoothing": 0.0,
+    "weight_decay": 0.0,
+    "head_dropout": null,
+    "stage2_schedule": "constant",
+    "cache_masks": true,
+    "prefetch": 2
+  },
+  "reused": []
+}
