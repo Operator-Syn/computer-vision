@@ -1,0 +1,51 @@
+{
+  "test": {
+    "accuracy": 0.7079754601226994,
+    "macro_f1": 0.70893812052023,
+    "confusion_matrix": [
+      [
+        150,
+        18,
+        14,
+        7
+      ],
+      [
+        45,
+        131,
+        24,
+        10
+      ],
+      [
+        25,
+        10,
+        140,
+        5
+      ],
+      [
+        36,
+        26,
+        18,
+        156
+      ]
+    ],
+    "classes": [
+      "standing",
+      "sitting",
+      "bending",
+      "lying"
+    ]
+  },
+  "selection": {
+    "descriptor": "turning_dtw",
+    "on": "none",
+    "reason": "1-nearest-neighbour has nothing to fit or select"
+  },
+  "history": [],
+  "recipe": {
+    "descriptor": "turning_dtw",
+    "points": 32,
+    "band": 1,
+    "normalisation": "warping path length",
+    "start": "topmost then leftmost contour point"
+  }
+}
