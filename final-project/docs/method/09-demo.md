@@ -1,3 +1,5 @@
+<!-- Generated from notebooks/01-method.ipynb. Edit the notebook, not this file. -->
+
 # The replay demo
 
 The demo plays held-out frames through a saved model and shows what it predicts. Its
