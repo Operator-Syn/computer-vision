@@ -9,6 +9,7 @@ player left is never revived.
 from __future__ import annotations
 
 import csv
+import io
 import json
 import sys
 from dataclasses import dataclass, field
@@ -23,14 +24,14 @@ torch = pytest.importorskip("torch", reason="the labelled preview needs the trai
 
 from torch import Tensor, nn  # noqa: E402
 
-import totbb.live as live  # noqa: E402
-import totbb.predict as predict_module  # noqa: E402
-from totbb.background import BackgroundModel  # noqa: E402
-from totbb.dataset import POSES  # noqa: E402
-from totbb.normalise import canonical_mask  # noqa: E402
-from totbb.predict import Prediction, Smoother, preprocess  # noqa: E402
-from totbb.silhouette import Silhouette, extract  # noqa: E402
-from totbb.train import build_model  # noqa: E402
+import totbb.camera.live as live  # noqa: E402
+import totbb.inference.predict as predict_module  # noqa: E402
+from totbb.camera.background import BackgroundModel  # noqa: E402
+from totbb.data.dataset import POSES  # noqa: E402
+from totbb.data.normalise import canonical_mask  # noqa: E402
+from totbb.inference.predict import Prediction, Smoother, preprocess  # noqa: E402
+from totbb.camera.silhouette import Silhouette, extract  # noqa: E402
+from totbb.training.train import build_model  # noqa: E402
 
 WIDTH, HEIGHT = 240, 320
 ROOM_VALUE = 60
@@ -543,7 +544,7 @@ def test_main_reports_missing_training_dependencies_in_one_line(
 ) -> None:
     """Without torch, the label is unavailable and the run says how to fix it."""
     _forbid_camera(monkeypatch)
-    monkeypatch.setitem(sys.modules, "totbb.predict", None)
+    monkeypatch.setitem(sys.modules, "totbb.inference.predict", None)
 
     assert live.main(["--model", "/some/run"]) == 2
 
@@ -742,6 +743,50 @@ def test_run_closes_the_log_when_the_camera_fails(monkeypatch: pytest.MonkeyPatc
     assert cameras[0].exited
     assert len(opened) == 1
     assert opened[0].closed
+
+
+class ReadingCamera(FakeCamera):
+    """A fake camera that, when it dies, reads the log through a second handle."""
+
+    def __init__(self, device: str, frames: list[np.ndarray], fail_after: int, log: Path, seen: list[bytes]) -> None:
+        super().__init__(device, frames)
+        self.fail_after = fail_after
+        self.log = log
+        self.seen = seen
+
+    def read(self) -> np.ndarray:
+        if self.index >= self.fail_after:
+            self.seen.append(self.log.read_bytes())
+            raise RuntimeError("the camera stopped")
+        return super().read()
+
+
+def test_each_logged_row_is_flushed_while_the_run_is_alive(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The file is readable through a second handle before the run has finished."""
+    frames = _integration_frames()
+    log = tmp_path / "frames.csv"
+    seen: list[bytes] = []
+    cameras: list[ReadingCamera] = []
+
+    def factory(device: str) -> ReadingCamera:
+        camera = ReadingCamera(device, frames, fail_after=7, log=log, seen=seen)
+        cameras.append(camera)
+        return camera
+
+    monkeypatch.setattr(live, "Camera", factory)
+    _install_window(monkeypatch, quit_after=100)
+
+    with pytest.raises(RuntimeError):
+        live.run(device="/dev/fake", settle=3, mirror=True, log=log)
+
+    assert len(cameras) == 1
+    final = log.read_bytes()
+    assert seen == [final], "the rows were still buffered when the camera failed"
+    rows = list(csv.reader(io.StringIO(final.decode("utf-8"))))
+    assert len(rows) == 5  # the header plus the four frames logged before the failure
+    assert rows[0] == ["frame", "seconds", "silhouette", "pose", "probability", *POSES]
 
 
 def test_main_refuses_log_without_a_model(
