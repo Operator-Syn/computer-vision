@@ -47,6 +47,7 @@ TEST_FILES: dict[str, set[str]] = {
         "test_export_method_docs",
         "test_export_records",
         "test_figures",
+        "test_setup_notebook_filters",
     },
 }
 
