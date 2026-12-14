@@ -23,9 +23,11 @@ Keys while running:
 from __future__ import annotations
 
 import argparse
+import csv
 import pickle
 import sys
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import cv2
@@ -33,6 +35,7 @@ import numpy as np
 
 from .background import BackgroundModel
 from .capture import Camera
+from .dataset import POSES
 from .normalise import canonical_mask
 from .silhouette import extract
 
@@ -195,6 +198,8 @@ def run(
     mirror: bool,
     model: nn.Module | None = None,
     smooth: int = DEFAULT_SMOOTH,
+    *,
+    log: Path | None = None,
 ) -> int:
     """Open the camera and run the preview until the operator quits.
 
@@ -209,14 +214,22 @@ def run(
             unlabelled and behaves exactly as before.
         smooth: how many recent probability vectors the label averages. Must be
             at least 1; 1 means no averaging.
+        log: when set, a CSV path that receives one row per post-calibration
+            frame: the frame number, elapsed seconds, whether a silhouette was
+            found, and the smoothed label with its four probabilities. It
+            records how the label behaved, not whether it was right. The file is
+            created exclusively, so an existing path is refused instead of
+            overwritten, and it is closed when `run` returns or raises.
 
     Returns:
-        Process exit code: 0 when the operator quit with 'q' or Escape.
+        Process exit code: 0 when the operator quit with 'q' or Escape, 2 when
+        `log` cannot be created.
 
     Side effects:
         Opens the camera, opens an OpenCV window, writes to it, and blocks until
         a quit key is pressed. On exit the window is destroyed and the camera
-        released, including when the loop raises.
+        released, including when the loop raises. When `log` is set, creates and
+        flushes that file.
 
     Raises:
         RuntimeError: propagated from `Camera` when the device cannot be opened.
@@ -234,99 +247,154 @@ def run(
     rate_started = time.perf_counter()
     rate = 0.0
 
-    with Camera(device=device) as camera:
-        try:
-            # A normal window can be resized by the operator; the default one is fixed at the
-            # frame size, which is wider than most screens once the mask is shown beside it.
-            cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
-            while True:
-                frame = camera.read()
+    log_file = None
+    log_writer = None
+    log_started: float | None = None
+    logged = 0
+    try:
+        if log is not None:
+            try:
+                # Exclusive creation is the atomic test: an existing path must
+                # never be truncated, and the camera must stay shut on failure.
+                log_file = log.open("x", newline="", encoding="utf-8")
+            except FileExistsError:
+                print(f"cannot write the log: {log} already exists", file=sys.stderr)
+                return 2
+            except OSError as error:
+                reason = (str(error).splitlines() or [type(error).__name__])[0]
+                print(f"cannot write the log: {reason}", file=sys.stderr)
+                return 2
+            log_writer = csv.writer(log_file)
+            log_writer.writerow(["frame", "seconds", "silhouette", "pose", "probability", *POSES])
+            log_file.flush()
 
-                # 1. While calibrating, feed frames into the reference and show
-                #    progress. The mask is not shown yet because an unlearned
-                #    model returns nothing, and an empty mask reads as a fault.
-                if not background.is_ready:
-                    background.learn(frame)
-                    preview = frame.copy()
-                    _annotate(
-                        preview,
-                        [f"calibrating {background.progress * 100:.0f}% — step out of frame"],
-                        CALIBRATING_COLOUR,
-                    )
+        with Camera(device=device) as camera:
+            try:
+                # A normal window can be resized by the operator; the default one is fixed at the
+                # frame size, which is wider than most screens once the mask is shown beside it.
+                cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
+                while True:
+                    frame = camera.read()
+
+                    # 1. While calibrating, feed frames into the reference and show
+                    #    progress. The mask is not shown yet because an unlearned
+                    #    model returns nothing, and an empty mask reads as a fault.
+                    if not background.is_ready:
+                        background.learn(frame)
+                        preview = frame.copy()
+                        _annotate(
+                            preview,
+                            [f"calibrating {background.progress * 100:.0f}% — step out of frame"],
+                            CALIBRATING_COLOUR,
+                        )
+                        if model is not None:
+                            draw_label(preview, None)
+                        cv2.imshow(WINDOW, preview)
+                        key = cv2.waitKey(1) & 0xFF
+                        if key in (ord("q"), 27):
+                            return 0
+                        handle_key(key, background, smoother)
+                        continue
+
+                    # 2. Steady state: segment, extract, and time the work between the
+                    #    two clocks so the reported cost is measured, not estimated.
+                    frame_started = time.perf_counter()
+                    mask = background.foreground(frame)
+                    silhouette = extract(mask)
+                    processing_ms.append((time.perf_counter() - frame_started) * 1000.0)
+
+                    # 2b. Label the silhouette with the smoothed prediction. The
+                    #     mask comes from the unflipped frame, so mirroring never
+                    #     reaches the model; classification happens after extraction
+                    #     because it needs the canonical figure, not the frame.
+                    prediction: Prediction | None = None
+                    if model is not None and smoother is not None:
+                        prediction = classify(model, smoother, silhouette)
+
+                    # 3. Derive the displayed rate from wall-clock frames over
+                    #    wall-clock seconds, refreshed once a second so the number
+                    #    does not jitter on every frame.
+                    frames_seen += 1
+                    now = time.perf_counter()
+                    if now - rate_started >= 1.0:
+                        rate = frames_seen / (now - rate_started)
+                        frames_seen = 0
+                        rate_started = now
+
+                    # 4. Compose the view: camera on the left with the accepted
+                    #    bbox, mask on the right. Both are mirrored together when
+                    #    requested so the operator's left and right stay consistent
+                    #    with what they see of themselves.
+                    view = frame.copy()
+                    if silhouette is not None:
+                        x, y, w, h = silhouette.bbox
+                        cv2.rectangle(view, (x, y), (x + w, y + h), ACCEPTED_COLOUR, 2)
+                        centre = (int(silhouette.centroid[0]), int(silhouette.centroid[1]))
+                        cv2.circle(view, centre, 5, ACCEPTED_COLOUR, -1)
+
+                    mask_view = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
+
+                    if mirror:
+                        view = cv2.flip(view, 1)
+                        mask_view = cv2.flip(mask_view, 1)
+
+                    # 5. Report what was measured, labelling the rate for what it is:
+                    #    delivered frames per second, which is the experience rate,
+                    #    not an inference-only figure.
+                    status = [
+                        f"delivered {rate:5.1f} fps",
+                        f"process   {np.median(processing_ms[-30:]):5.1f} ms"
+                        if processing_ms
+                        else "process    --.- ms",
+                        "player found" if silhouette is not None else "no player",
+                        "c recalibrate   q quit",
+                    ]
+                    _annotate(view, status, ACCEPTED_COLOUR if silhouette is not None else CALIBRATING_COLOUR)
                     if model is not None:
-                        draw_label(preview, None)
-                    cv2.imshow(WINDOW, preview)
+                        draw_label(view, prediction)
+                    cv2.imshow(WINDOW, np.hstack([view, mask_view]))
+
+                    # 6. Write the row for the frame just drawn, from the same
+                    #    smoothed prediction, so the log cannot disagree with the
+                    #    view. Calibration frames returned above and never reach it.
+                    if log_writer is not None and log_file is not None:
+                        now_log = time.perf_counter()
+                        if log_started is None:
+                            log_started = now_log
+                        if prediction is None:
+                            pose_cell = ""
+                            probability_cell = ""
+                            pose_cells = [""] * len(POSES)
+                        else:
+                            pose_cell = prediction.pose
+                            probability_cell = f"{prediction.probability:.6f}"
+                            pose_cells = [f"{value:.6f}" for value in prediction.probabilities]
+                        log_writer.writerow(
+                            [
+                                logged,
+                                f"{now_log - log_started:.6f}",
+                                "1" if silhouette is not None else "0",
+                                pose_cell,
+                                probability_cell,
+                                *pose_cells,
+                            ]
+                        )
+                        # Flush per row: an interrupted run keeps what it logged.
+                        log_file.flush()
+                        logged += 1
+
+                    # 7. waitKey both pumps the window and reads the keyboard; 1 ms is
+                    #    enough because the loop is paced by the camera, not by this
+                    #    call.
                     key = cv2.waitKey(1) & 0xFF
                     if key in (ord("q"), 27):
                         return 0
                     handle_key(key, background, smoother)
-                    continue
-
-                # 2. Steady state: segment, extract, and time the work between the
-                #    two clocks so the reported cost is measured, not estimated.
-                frame_started = time.perf_counter()
-                mask = background.foreground(frame)
-                silhouette = extract(mask)
-                processing_ms.append((time.perf_counter() - frame_started) * 1000.0)
-
-                # 2b. Label the silhouette with the smoothed prediction. The
-                #     mask comes from the unflipped frame, so mirroring never
-                #     reaches the model; classification happens after extraction
-                #     because it needs the canonical figure, not the frame.
-                prediction: Prediction | None = None
-                if model is not None and smoother is not None:
-                    prediction = classify(model, smoother, silhouette)
-
-                # 3. Derive the displayed rate from wall-clock frames over
-                #    wall-clock seconds, refreshed once a second so the number
-                #    does not jitter on every frame.
-                frames_seen += 1
-                now = time.perf_counter()
-                if now - rate_started >= 1.0:
-                    rate = frames_seen / (now - rate_started)
-                    frames_seen = 0
-                    rate_started = now
-
-                # 4. Compose the view: camera on the left with the accepted
-                #    bbox, mask on the right. Both are mirrored together when
-                #    requested so the operator's left and right stay consistent
-                #    with what they see of themselves.
-                view = frame.copy()
-                if silhouette is not None:
-                    x, y, w, h = silhouette.bbox
-                    cv2.rectangle(view, (x, y), (x + w, y + h), ACCEPTED_COLOUR, 2)
-                    centre = (int(silhouette.centroid[0]), int(silhouette.centroid[1]))
-                    cv2.circle(view, centre, 5, ACCEPTED_COLOUR, -1)
-
-                mask_view = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
-
-                if mirror:
-                    view = cv2.flip(view, 1)
-                    mask_view = cv2.flip(mask_view, 1)
-
-                # 5. Report what was measured, labelling the rate for what it is:
-                #    delivered frames per second, which is the experience rate,
-                #    not an inference-only figure.
-                status = [
-                    f"delivered {rate:5.1f} fps",
-                    f"process   {np.median(processing_ms[-30:]):5.1f} ms" if processing_ms else "process    --.- ms",
-                    "player found" if silhouette is not None else "no player",
-                    "c recalibrate   q quit",
-                ]
-                _annotate(view, status, ACCEPTED_COLOUR if silhouette is not None else CALIBRATING_COLOUR)
-                if model is not None:
-                    draw_label(view, prediction)
-                cv2.imshow(WINDOW, np.hstack([view, mask_view]))
-
-                # 6. waitKey both pumps the window and reads the keyboard; 1 ms is
-                #    enough because the loop is paced by the camera, not by this
-                #    call.
-                key = cv2.waitKey(1) & 0xFF
-                if key in (ord("q"), 27):
-                    return 0
-                handle_key(key, background, smoother)
-        finally:
-            cv2.destroyAllWindows()
+            finally:
+                cv2.destroyAllWindows()
+    finally:
+        if log_file is not None:
+            log_file.close()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -361,10 +429,20 @@ def main(argv: list[str] | None = None) -> int:
         metavar="K",
         help=f"average the last K labels; 1 draws the raw label (default {DEFAULT_SMOOTH})",
     )
+    parser.add_argument(
+        "--log",
+        default=None,
+        metavar="PATH",
+        help="write one CSV row per frame to PATH; never overwrites an existing file; needs --model",
+    )
     args = parser.parse_args(argv)
 
     if args.smooth < 1:
         print(f"--smooth must be at least 1, got {args.smooth}", file=sys.stderr)
+        return 2
+
+    if args.log is not None and args.model is None:
+        print("--log needs --model: the log records the label the model draws", file=sys.stderr)
         return 2
 
     model: nn.Module | None = None
@@ -390,7 +468,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"cannot load the model: {reason}", file=sys.stderr)
             return 2
 
-    return run(device=args.device, settle=args.settle, mirror=not args.no_mirror, model=model, smooth=args.smooth)
+    return run(
+        device=args.device,
+        settle=args.settle,
+        mirror=not args.no_mirror,
+        model=model,
+        smooth=args.smooth,
+        log=Path(args.log) if args.log is not None else None,
+    )
 
 
 if __name__ == "__main__":
