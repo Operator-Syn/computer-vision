@@ -8,6 +8,8 @@ player left is never revived.
 
 from __future__ import annotations
 
+import json
+import sys
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -26,6 +28,7 @@ from totbb.dataset import POSES  # noqa: E402
 from totbb.normalise import canonical_mask  # noqa: E402
 from totbb.predict import Prediction, Smoother, preprocess  # noqa: E402
 from totbb.silhouette import Silhouette, extract  # noqa: E402
+from totbb.train import build_model  # noqa: E402
 
 WIDTH, HEIGHT = 240, 320
 ROOM_VALUE = 60
@@ -304,6 +307,21 @@ def _integration_frames() -> list[np.ndarray]:
     return [empty_room()] * 3 + [empty_room()] * 2 + [with_person()] * 4
 
 
+def black_room() -> np.ndarray:
+    """A uniformly black scene, so the caption's pixels sit on black in both
+    the expected frame and the composed one."""
+    return np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8)
+
+
+def person_on_black() -> np.ndarray:
+    """The same asymmetric blob as `with_person`, on the black scene."""
+    frame = black_room()
+    frame[80:260, 95:145] = FIGURE_VALUE
+    frame[55:85, 105:135] = FIGURE_VALUE
+    frame[110:150, 55:95] = FIGURE_VALUE
+    return frame
+
+
 def _expected_model_input() -> Tensor:
     """The tensor the unflipped person frame must produce."""
     silhouette = extract(learned_background().foreground(with_person()))
@@ -351,6 +369,42 @@ def test_run_labels_the_preview_with_a_fake_camera(monkeypatch: pytest.MonkeyPat
     # The model saw the unflipped figure, and the caption came with the label.
     assert len(model.inputs) == 4
     assert torch.equal(model.inputs[-1], _expected_model_input())
+
+
+def test_run_draws_the_label_after_the_mirror_flip(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The composed left half must carry unmirrored text, pixel for pixel.
+
+    The string-recording tests above cannot see orientation: putText writes the
+    same pixels whichever side of the flip it happens on. This one reads the
+    array `imshow` received and compares the caption's pixels with the same
+    caption drawn on an unflipped black frame.
+    """
+    frames = [black_room()] * 3 + [person_on_black()] * 3
+    _install_camera(monkeypatch, frames)
+    window = _install_window(monkeypatch, quit_after=len(frames))
+    model = RecordingModel([0.0, 0.0, 8.0, 0.0])
+
+    assert live.run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=1) == 0
+
+    # The left half of the composed view is the camera side; the right half is
+    # the mask, which never carries text.
+    composed = window.shown[3][:, :WIDTH]
+
+    # The caption alone, at the same baseline draw_label uses when a prediction
+    # is present: the caption is the last row, so it sits at the bottom edge.
+    expected = black_room()
+    live.draw_label(expected, None)
+    painted = expected.any(axis=2)
+    assert painted.sum() > 0
+
+    assert np.array_equal(composed[painted], expected[painted])
+
+    # A mirrored caption would satisfy the comparison only if the two variants
+    # were identical, which the asymmetric text rules out.
+    mirrored = cv2.flip(expected, 1)
+    assert not np.array_equal(mirrored, expected)
+    mirrored_painted = mirrored.any(axis=2)
+    assert not np.array_equal(composed[mirrored_painted], mirrored[mirrored_painted])
 
 
 def test_run_without_model_draws_no_label_or_caption(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -408,3 +462,89 @@ def test_main_refuses_a_zero_smoothing_window(
 
     errors = capsys.readouterr().err.strip().splitlines()
     assert len(errors) == 1
+
+
+# A run record the loader accepts, so each corrupt or unreadable weights case is
+# the only reason a load can fail.
+_VALID_RECORD = {"recipe": {"unfreeze_blocks": 0}, "test": {"classes": list(POSES)}}
+
+
+@pytest.fixture(scope="module")
+def unreadable_weights(tmp_path_factory) -> dict[str, bytes]:
+    """Bytes for each way a `model.pt` can be present but unusable."""
+    torch.set_num_threads(2)
+    state = build_model(0, pretrained=False).state_dict()
+    saved = tmp_path_factory.mktemp("weights") / "model.pt"
+    torch.save(state, saved)
+    data = saved.read_bytes()
+
+    # A valid state dict whose head is the wrong width: the file loads, then
+    # load_state_dict rejects the shapes.
+    wrong = dict(state)
+    wrong["classifier.3.weight"] = wrong["classifier.3.weight"][:2]
+    wrong["classifier.3.bias"] = wrong["classifier.3.bias"][:2]
+    wrong_path = saved.with_name("wrong.pt")
+    torch.save(wrong, wrong_path)
+
+    return {
+        "garbage": b"PK\x03\x04garbage",
+        "empty": b"",
+        "truncated": data[: len(data) // 2],
+        "wrong_shapes": wrong_path.read_bytes(),
+    }
+
+
+@pytest.mark.parametrize("case", ["garbage", "empty", "truncated", "wrong_shapes"])
+def test_main_reports_an_unusable_weights_file_in_one_line(
+    case: str,
+    unreadable_weights: dict[str, bytes],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path,
+) -> None:
+    """A bad model.pt exits 2 with one line and never opens the camera."""
+    _forbid_camera(monkeypatch)
+    (tmp_path / "run.json").write_text(json.dumps(_VALID_RECORD))
+    (tmp_path / "model.pt").write_bytes(unreadable_weights[case])
+
+    assert live.main(["--model", str(tmp_path)]) == 2
+
+    errors = capsys.readouterr().err.splitlines()
+    assert len(errors) == 1
+    assert errors[0].startswith("cannot load the model: ")
+    assert errors[0].removeprefix("cannot load the model: ").strip()
+
+
+def test_main_reports_missing_training_dependencies_in_one_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Without torch, the label is unavailable and the run says how to fix it."""
+    _forbid_camera(monkeypatch)
+    monkeypatch.setitem(sys.modules, "totbb.predict", None)
+
+    assert live.main(["--model", "/some/run"]) == 2
+
+    errors = capsys.readouterr().err.splitlines()
+    assert len(errors) == 1
+    assert "uv sync --group train" in errors[0]
+
+
+def test_main_passes_the_documented_smoothing_window_to_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The default is 5, and --smooth overrides it."""
+    _forbid_camera(monkeypatch)
+    calls: list[dict[str, Any]] = []
+
+    def record(**kwargs: Any) -> int:
+        calls.append(kwargs)
+        return 0
+
+    monkeypatch.setattr(live, "run", record)
+    monkeypatch.setattr(predict_module, "load_model", lambda path: object())
+
+    assert live.DEFAULT_SMOOTH == 5
+
+    assert live.main(["--model", "/some/run"]) == 0
+    assert calls[-1]["smooth"] == 5
+
+    assert live.main(["--model", "/some/run", "--smooth", "3"]) == 0
+    assert calls[-1]["smooth"] == 3
