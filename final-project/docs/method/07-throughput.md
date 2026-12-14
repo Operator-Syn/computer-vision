@@ -84,7 +84,7 @@ over a full epoch with and without augmentation; the trainer's history, test met
 checkpoint selection hash identically to the previous `train.py`; the table conversion is
 checked on CUDA over 256 augmented samples; and a real GPU fold reproduced the stored result of
 the original sweep exactly (15 epochs, accuracy 0.9343). Tests:
-`tests/test_pipeline_equivalence.py` and `tests/test_prefetch.py`.
+`tests/training/test_pipeline_equivalence.py` and `tests/training/test_prefetch.py`.
 
 ## Parallelising the augmentation did not help
 
