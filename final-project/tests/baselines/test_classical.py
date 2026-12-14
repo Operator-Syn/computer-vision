@@ -2,7 +2,7 @@
 
 The tiny dataset here draws one distinctive outline per pose, with a second copy
 moved by a pixel to stand in for a held-out frame. The synthetic records of
-`totbb.train` are used for the cross-validation and command-line checks.
+`totbb.training.train` are used for the cross-validation and command-line checks.
 """
 
 from __future__ import annotations
@@ -17,10 +17,10 @@ import numpy as np
 import pytest
 
 from totbb import classical
-from totbb.crossval import cross_validate
-from totbb.dataset import POSES, Record, read_manifest, split_groups
-from totbb.descriptors import DESCRIPTOR_NAMES
-from totbb.train import synthetic_records
+from totbb.training.crossval import cross_validate
+from totbb.data.dataset import POSES, Record, read_manifest, split_groups
+from totbb.baselines.descriptors import DESCRIPTOR_NAMES
+from totbb.training.train import synthetic_records
 
 
 def shape(pose: str, offset: int = 0) -> np.ndarray:
