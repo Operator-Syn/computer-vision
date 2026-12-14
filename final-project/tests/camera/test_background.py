@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from totbb.background import BackgroundModel
+from totbb.camera.background import BackgroundModel
 
 
 def room(value: int = 120, height: int = 120, width: int = 160) -> np.ndarray:
