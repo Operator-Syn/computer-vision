@@ -200,6 +200,31 @@ def test_setup_registers_cat_as_the_smudge_command(project: Path) -> None:
     assert _config(project, "filter.nbstripout.required") == "true"
 
 
+def test_setup_registers_keep_id_for_the_clean_filter_and_the_diff_driver(project: Path) -> None:
+    result = _setup(project, project, ".venv-notebooks/bin/python")
+    assert result.returncode == 0, result.stderr
+
+    assert "--keep-id" in shlex.split(_config(project, "filter.nbstripout.clean"))
+    assert "--keep-id" in shlex.split(_config(project, "diff.ipynb.textconv"))
+
+
+def test_missing_git_exits_non_zero_without_a_traceback(project: Path, tmp_path: Path) -> None:
+    environment = _git_environment()
+    environment["NBSTRIPOUT_PYTHON"] = ".venv-notebooks/bin/python"
+    environment["PATH"] = str(tmp_path / "empty")
+    result = subprocess.run(
+        [sys.executable, str(project / "scripts" / "setup_notebook_filters.py")],
+        cwd=project,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "Traceback" not in result.stderr
+    assert "git" in result.stderr
+
+
 def test_staged_notebook_has_no_outputs_and_keeps_cell_ids(project: Path) -> None:
     _write_notebook(project)
     result = _setup(project, project, ".venv-notebooks/bin/python")
