@@ -33,7 +33,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from ...data.dataset import POSES, Record, read_manifest, split_groups
+from ..data.dataset import POSES, Record, read_manifest, split_groups
 from .predict import Prediction, Smoother, load_model, predict
 
 FRAME_WIDTH = 960
