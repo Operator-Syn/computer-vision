@@ -141,7 +141,7 @@ accuracy 43/48 (0.896)`. That is the accuracy of those 48 frames only. The same 
 test frames, and the 48 are interleaved by pose, so they are a short sample and not an estimate. The replay
 first rebuilds the held-out frames and refuses a model that was not scored on them, as
 [`docs/method/09-demo.md`](docs/method/09-demo.md) describes. The model weights are not committed (`runs/` is
-git-ignored). They are attached to the `v1.0.0` release as `model.pt`, with the `run.json` that goes beside it, and
+git-ignored). They are attached to the `v1.0.1` release as `model.pt`, with the `run.json` that goes beside it, and
 `model.pt` has SHA-256 `7ab496df7ebe14e758ba60753733ca0598922d6dcd1783643d6dae0b9e7b16ba`. Put both in
 `runs/single-split/final/` and `totbb.predict.load_model` reads them. The replay also needs the captured frames,
 which I have not published, so the video can be re-made only where those frames exist. I claim no accuracy on a
@@ -311,11 +311,11 @@ numbers and what changed are in [`docs/course/02-progress.md`](docs/course/02-pr
 are drawn and a replay of 48 held-out frames is recorded. Still to do are the written report and the recipe
 question the progress report leaves open, which needs more held-out frames or more seeds per recipe. The
 `results/` folder is committed: it is made from `runs/` by `scripts/export_records.py`, so the records can be
-regenerated on the machine that holds `runs/`, and a second run copies nothing. The model weights are attached to the `v1.0.0` release, not committed.
+regenerated on the machine that holds `runs/`, and a second run copies nothing. The model weights are attached to the `v1.0.1` release, not committed.
 
 ## License
 
 The code is released under the GNU General Public License, version 3 or later, in [`LICENSE`](LICENSE). You may use,
 change and share it for any purpose, and anything you distribute that is built on it has to be open source under
-the same license. The weights attached to the `v1.0.0` release are the ones I fine-tuned; they start from
+the same license. The weights attached to the `v1.0.1` release are the ones I fine-tuned; they start from
 torchvision's ImageNet-pretrained MobileNetV3-Small, whose own terms apply to that part.
