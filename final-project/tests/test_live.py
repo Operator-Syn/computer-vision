@@ -8,9 +8,11 @@ player left is never revived.
 
 from __future__ import annotations
 
+import csv
 import json
 import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import cv2
@@ -569,3 +571,251 @@ def test_main_passes_the_documented_smoothing_window_to_run(monkeypatch: pytest.
 
     assert live.main(["--model", "/some/run", "--smooth", "3"]) == 0
     assert calls[-1]["smooth"] == 3
+
+
+# ---------------------------------------------------------------------------
+# Per-frame log
+# ---------------------------------------------------------------------------
+
+
+class FailingCamera(FakeCamera):
+    """A fake camera that dies after a fixed number of frames."""
+
+    def __init__(self, device: str, frames: list[np.ndarray], fail_after: int) -> None:
+        super().__init__(device, frames)
+        self.fail_after = fail_after
+
+    def read(self) -> np.ndarray:
+        if self.index >= self.fail_after:
+            raise RuntimeError("the camera stopped")
+        return super().read()
+
+
+def _log_rows(path: Path) -> list[list[str]]:
+    """Read a written log back, with the builtin open so a recording patch is not disturbed."""
+    with open(path, newline="", encoding="utf-8") as handle:
+        return list(csv.reader(handle))
+
+
+def _record_path_opens(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """Record every Path.open handle, so a test can assert it was closed."""
+    opened: list[Any] = []
+    real_open = Path.open
+
+    def recording_open(self: Path, *args: Any, **kwargs: Any) -> Any:
+        handle = real_open(self, *args, **kwargs)
+        opened.append(handle)
+        return handle
+
+    monkeypatch.setattr(Path, "open", recording_open)
+    return opened
+
+
+def _stable_drawn(window: Window) -> list[list[str]]:
+    """The drawn text minus the two lines whose numbers depend on elapsed time."""
+    return [[text for text in frame if not text.startswith(("delivered", "process"))] for frame in window.drawn]
+
+
+def _forbid_camera_construction(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*args: Any, **kwargs: Any) -> None:
+        del args, kwargs
+        raise AssertionError("the camera must not be constructed")
+
+    monkeypatch.setattr(live, "Camera", fail)
+
+
+def test_log_header_lists_the_columns_with_the_pose_names(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The header is the documented order and the pose names come from POSES."""
+    frames = _integration_frames()
+    _install_camera(monkeypatch, frames)
+    _install_window(monkeypatch, quit_after=len(frames))
+    opened = _record_path_opens(monkeypatch)
+    log = tmp_path / "frames.csv"
+
+    model = RecordingModel([0.0, 0.0, 8.0, 0.0])
+    assert live.run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=2, log=log) == 0
+
+    rows = _log_rows(log)
+    assert rows[0] == ["frame", "seconds", "silhouette", "pose", "probability", *POSES]
+
+    # The log is closed when run returns, not when the garbage collector gets to it.
+    assert len(opened) == 1
+    assert opened[0].closed
+
+
+def test_run_logs_one_row_per_post_calibration_frame(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Nine frames, three of them calibration, leave six rows; only the player rows carry a label."""
+    frames = _integration_frames()
+    _install_camera(monkeypatch, frames)
+    _install_window(monkeypatch, quit_after=len(frames))
+    log = tmp_path / "frames.csv"
+    model = RecordingModel([0.0, 0.0, 8.0, 0.0])
+
+    assert live.run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=2, log=log) == 0
+
+    body = _log_rows(log)[1:]
+    assert len(body) == 6
+
+    for row in body[:2]:
+        assert row[2] == "0"
+        assert row[3] == ""
+        assert row[4] == ""
+        assert row[5:] == ["", "", "", ""]
+
+    for row in body[2:]:
+        assert row[2] == "1"
+        assert row[3] == POSES[2]
+        assert row[4] != ""
+        assert all(cell != "" for cell in row[5:])
+
+    # Frames are counted from zero over the logged frames only, and the clock
+    # starts at zero and never goes backwards.
+    assert [int(row[0]) for row in body] == list(range(6))
+    seconds = [float(row[1]) for row in body]
+    assert seconds[0] == 0.0
+    assert seconds == sorted(seconds)
+
+    # One model call per frame that had a player: the log must not score twice.
+    assert len(model.inputs) == 4
+
+
+def test_log_matches_what_the_window_drew(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The logged label is the drawn one, and the four columns are in POSES order."""
+    frames = _integration_frames()
+    _install_camera(monkeypatch, frames)
+    window = _install_window(monkeypatch, quit_after=len(frames))
+    log = tmp_path / "frames.csv"
+    # Distinct logits make the four probabilities strictly ordered, so a swapped
+    # column changes the order the test reads back.
+    model = RecordingModel([4.0, 2.0, 0.0, -2.0])
+
+    assert live.run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=2, log=log) == 0
+
+    body = _log_rows(log)[1:]
+    steady_drawn = window.drawn[3:]
+    assert len(steady_drawn) == len(body)
+
+    for row, drawn in zip(body, steady_drawn, strict=True):
+        # draw_label writes each row twice: once outlined, once coloured.
+        labels = list(dict.fromkeys(text for text in drawn if text.endswith("%")))
+        if row[3] == "":
+            assert labels == []
+            continue
+        assert len(labels) == 1
+        pose_text, percent_text = labels[0].rsplit("  ", 1)
+        assert pose_text == row[3]
+        assert percent_text == f"{float(row[4]) * 100:.0f}%"
+
+        probabilities = [float(cell) for cell in row[5:]]
+        assert sum(probabilities) == pytest.approx(1.0, abs=1e-5)
+        assert probabilities == sorted(probabilities, reverse=True)
+        # The probability column is the probability of the pose column.
+        assert probabilities[POSES.index(row[3])] == pytest.approx(float(row[4]), abs=1e-6)
+
+
+def test_run_closes_the_log_when_the_camera_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A camera read that raises mid-run still closes the file on the way out."""
+    frames = _integration_frames()
+    cameras: list[FailingCamera] = []
+
+    def factory(device: str) -> FailingCamera:
+        camera = FailingCamera(device, frames, fail_after=5)
+        cameras.append(camera)
+        return camera
+
+    monkeypatch.setattr(live, "Camera", factory)
+    _install_window(monkeypatch, quit_after=100)
+    opened = _record_path_opens(monkeypatch)
+    log = tmp_path / "frames.csv"
+
+    with pytest.raises(RuntimeError):
+        live.run(
+            device="/dev/fake",
+            settle=3,
+            mirror=True,
+            model=RecordingModel([0.0, 0.0, 8.0, 0.0]),
+            smooth=1,
+            log=log,
+        )
+
+    assert len(cameras) == 1
+    assert cameras[0].exited
+    assert len(opened) == 1
+    assert opened[0].closed
+
+
+def test_main_refuses_log_without_a_model(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """--log alone is unusable: one line, exit 2, nothing started and no file created."""
+    _forbid_camera(monkeypatch)
+    log = tmp_path / "frames.csv"
+
+    assert live.main(["--log", str(log)]) == 2
+
+    errors = capsys.readouterr().err.strip().splitlines()
+    assert len(errors) == 1
+    assert not log.exists()
+
+
+def test_main_refuses_an_existing_log(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """An existing file is never overwritten, and its bytes are untouched."""
+    _forbid_camera_construction(monkeypatch)
+    monkeypatch.setattr(predict_module, "load_model", lambda path: object())
+    log = tmp_path / "frames.csv"
+    log.write_bytes(b"already here\n")
+
+    assert live.main(["--model", "/some/run", "--log", str(log)]) == 2
+
+    errors = capsys.readouterr().err.strip().splitlines()
+    assert errors == [f"cannot write the log: {log} already exists"]
+    assert log.read_bytes() == b"already here\n"
+
+
+def test_main_refuses_a_log_in_a_missing_folder(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """A missing parent is one line and no camera; no folder is created on the way."""
+    _forbid_camera_construction(monkeypatch)
+    monkeypatch.setattr(predict_module, "load_model", lambda path: object())
+    log = tmp_path / "missing" / "frames.csv"
+
+    assert live.main(["--model", "/some/run", "--log", str(log)]) == 2
+
+    errors = capsys.readouterr().err.strip().splitlines()
+    assert len(errors) == 1
+    assert errors[0].startswith("cannot write the log: ")
+    assert not log.exists()
+    assert not log.parent.exists()
+
+
+def test_run_without_log_creates_no_file_and_draws_the_same_frames(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The default path is the old behaviour: no file, same view."""
+    frames = _integration_frames()
+
+    _install_camera(monkeypatch, frames)
+    first = _install_window(monkeypatch, quit_after=len(frames))
+    assert (
+        live.run(device="/dev/fake", settle=3, mirror=True, model=RecordingModel([0.0, 0.0, 8.0, 0.0]), smooth=2) == 0
+    )
+    assert list(tmp_path.iterdir()) == []
+
+    _install_camera(monkeypatch, frames)
+    second = _install_window(monkeypatch, quit_after=len(frames))
+    assert (
+        live.run(
+            device="/dev/fake",
+            settle=3,
+            mirror=True,
+            model=RecordingModel([0.0, 0.0, 8.0, 0.0]),
+            smooth=2,
+            log=None,
+        )
+        == 0
+    )
+
+    assert _stable_drawn(first) == _stable_drawn(second)
