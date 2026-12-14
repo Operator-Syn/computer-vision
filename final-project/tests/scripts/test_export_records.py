@@ -15,9 +15,13 @@ from types import ModuleType
 import pytest
 
 
+ROOT = Path(__file__).resolve().parents[2]
+assert (ROOT / "pyproject.toml").is_file(), f"project root not found at {ROOT}"
+
+
 def _load(name: str) -> ModuleType:
     """Load a script from scripts/ by path; scripts/ is not a package."""
-    path = Path(__file__).resolve().parents[1] / "scripts" / f"{name}.py"
+    path = ROOT / "scripts" / f"{name}.py"
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
