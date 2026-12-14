@@ -453,6 +453,14 @@ The first table measures the live camera pipeline, which is not the data source.
 
 Full pipeline, measured end to end: 15.4 frames per second delivered. The camera, not the code, sets the ceiling.
 
+The live viewer can also label the person it sees:
+`python -m totbb.live --model runs/single-split/final` normalises each accepted silhouette the way the
+training masks were normalised, scores it with the saved model, and draws the smoothed pose and its
+confidence on the preview. That label is a demo, not a measured result. The model was trained on
+public-dataset silhouettes; a webcam mask is noisier and is shot from another angle, and I have not
+measured its accuracy on a webcam. Every frame that can show a label also says
+`demo, not a measured result`.
+
 **Environment.** Every dependency is pinned and reproducible from a clean clone.
 
 | Component | Version |

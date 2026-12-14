@@ -173,6 +173,12 @@ stateDiagram-v2
 
 Press `c` with nobody in frame to relearn the room.
 
+With `--model runs/single-split/final` the viewer also labels the person it sees.
+That label is a demo, not a result. The model was trained on public-dataset
+silhouettes; a webcam mask is noisier and is shot from another angle, and I have
+not measured the model's accuracy on a webcam. Every frame that can show a label
+also carries the caption `demo, not a measured result`.
+
 ## Requirements
 
 Python 3.12, pinned to 3.12.16 in `.python-version`, so `uv sync` builds the same
@@ -198,11 +204,26 @@ The camera tools still work:
 
 ```bash
 uv run python -m totbb.live
+uv run python -m totbb.live --model runs/single-split/final
+uv run python -m totbb.live --model runs/single-split/final --smooth 3
 uv run python -m totbb.probe --frames 90
 ```
 
-`live` shows the camera next to the extracted silhouette. Press `c` to
-recalibrate the background with nobody in frame, and `q` to quit. `clip` and
+`live` shows the camera next to the extracted silhouette. `--model` adds a demo
+label to the camera view: the accepted silhouette is normalised the same way the
+training masks were, scored by the saved run, and the pose with its whole-percent
+confidence is drawn on the preview. `--smooth K` averages the last K frames so
+the label does not flicker; the default is 5, and 1 draws the raw label. A run
+folder that cannot be loaded is reported in one line and the camera is never
+opened. `--model` needs the training dependencies, installed with
+`uv sync --group train`.
+
+The label is a demo, not a measured result. The model was trained on
+public-dataset silhouettes, a webcam mask is noisier and is shot from another
+angle, and I have not measured its accuracy on a webcam. That is why every frame
+that can show a label also shows `demo, not a measured result`. Press `c` to
+recalibrate the background with nobody in frame, which also forgets the label
+window, and `q` to quit. `clip` and
 `extract` record raw takes and derive masks from them. They are not used for the
 experiment. [`docs/camera/02-recording-plan.md`](docs/camera/02-recording-plan.md) and
 [`docs/camera/01-pose-guide.md`](docs/camera/01-pose-guide.md) describe them and are kept as
@@ -239,7 +260,7 @@ src/totbb/
 ├── silhouette.py   largest-blob extraction (live pipeline)
 ├── clip.py         record raw video takes (live pipeline)
 ├── extract.py      derive masks from clips offline (live pipeline)
-├── live.py         interactive preview (live pipeline)
+├── live.py         interactive preview, optional demo label (live pipeline)
 └── probe.py        headless rate and segmentation measurement (live pipeline)
 
 scripts/

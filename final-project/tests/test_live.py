@@ -1,0 +1,550 @@
+"""Behavioural tests for the live preview and its optional model label.
+
+Every test runs on synthetic frames and a fake window: no camera is opened and
+no OpenCV window is created. The point of the label is that it is a demo, so the
+tests pin the caption along with the pose, and pin that a pose from before the
+player left is never revived.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import dataclass, field
+from typing import Any
+
+import cv2
+import numpy as np
+import pytest
+
+torch = pytest.importorskip("torch", reason="the labelled preview needs the train dependency group")
+
+from torch import Tensor, nn  # noqa: E402
+
+import totbb.live as live  # noqa: E402
+import totbb.predict as predict_module  # noqa: E402
+from totbb.background import BackgroundModel  # noqa: E402
+from totbb.dataset import POSES  # noqa: E402
+from totbb.normalise import canonical_mask  # noqa: E402
+from totbb.predict import Prediction, Smoother, preprocess  # noqa: E402
+from totbb.silhouette import Silhouette, extract  # noqa: E402
+from totbb.train import build_model  # noqa: E402
+
+WIDTH, HEIGHT = 240, 320
+ROOM_VALUE = 60
+FIGURE_VALUE = 240
+
+
+def empty_room() -> np.ndarray:
+    """A uniform, evenly lit frame with nobody in it."""
+    return np.full((HEIGHT, WIDTH, 3), ROOM_VALUE, dtype=np.uint8)
+
+
+def with_person() -> np.ndarray:
+    """A tall asymmetric blob: torso, head, and one arm out to the left.
+
+    The arm is what makes the shape asymmetric, so a horizontally mirrored mask
+    is a different array and a test can tell the two apart.
+    """
+    frame = empty_room()
+    frame[80:260, 95:145] = FIGURE_VALUE
+    frame[55:85, 105:135] = FIGURE_VALUE
+    frame[110:150, 55:95] = FIGURE_VALUE
+    return frame
+
+
+def learned_background() -> BackgroundModel:
+    """A background model that has seen nothing but the empty room."""
+    background = BackgroundModel(settle_frames=3)
+    for _ in range(3):
+        background.learn(empty_room())
+    return background
+
+
+def person_silhouette() -> Silhouette:
+    silhouette = extract(learned_background().foreground(with_person()))
+    assert silhouette is not None
+    return silhouette
+
+
+class RecordingModel(nn.Module):
+    """A stand-in network that records its input and returns fixed logits."""
+
+    def __init__(self, logits: list[float] | None = None) -> None:
+        super().__init__()
+        self.logits = logits if logits is not None else [0.0] * len(POSES)
+        self.inputs: list[Tensor] = []
+
+    def forward(self, images: Tensor) -> Tensor:
+        self.inputs.append(images.clone())
+        return torch.tensor([self.logits], dtype=torch.float32)
+
+
+class SequenceModel(nn.Module):
+    """Return the next logits in a fixed list, holding the last one."""
+
+    def __init__(self, sequence: list[str]) -> None:
+        super().__init__()
+        self.sequence = sequence
+        self.calls = 0
+
+    def forward(self, images: Tensor) -> Tensor:
+        pose = self.sequence[min(self.calls, len(self.sequence) - 1)]
+        self.calls += 1
+        logits = [-8.0] * len(POSES)
+        logits[POSES.index(pose)] = 12.0
+        return torch.tensor([logits], dtype=torch.float32)
+
+
+def test_classify_without_player_returns_none_and_resets() -> None:
+    """No silhouette means no label, and the window must not carry over."""
+    model = SequenceModel([POSES[0], POSES[0], POSES[1]])
+    smoother = Smoother(3)
+    silhouette = person_silhouette()
+
+    for _ in range(3):
+        live.classify(model, smoother, silhouette)  # a full window of "standing"
+
+    assert live.classify(model, smoother, None) is None
+
+    # A fresh window holds only this prediction. If the old one survived, the
+    # mean of three standing vectors and one sitting vector would still be
+    # standing, which is what the player must never see after walking away.
+    prediction = live.classify(model, smoother, silhouette)
+    assert prediction is not None
+    assert prediction.pose == POSES[1]
+    assert prediction.probability > 0.99
+
+
+def test_classify_hands_the_model_a_canonical_unflipped_mask(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The whole segmentation path must end in a binary 128x128 figure."""
+    silhouette = person_silhouette()
+    expected_mask = canonical_mask(silhouette)
+    captured: dict[str, np.ndarray] = {}
+    real_predict = predict_module.predict
+
+    def recording_predict(model: nn.Module, mask: np.ndarray) -> Prediction:
+        captured["mask"] = mask
+        return real_predict(model, mask)
+
+    monkeypatch.setattr(predict_module, "predict", recording_predict)
+    model = RecordingModel([0.0, 0.0, 8.0, 0.0])
+
+    prediction = live.classify(model, Smoother(1), silhouette)
+
+    assert prediction is not None
+    assert prediction.pose in POSES
+    mask = captured["mask"]
+    assert mask.dtype == np.uint8
+    assert mask.shape == (128, 128)
+    assert set(np.unique(mask).tolist()) == {0, 255}
+    assert np.count_nonzero(mask) > 500
+    assert np.array_equal(mask, expected_mask)
+
+    # The recorded asymmetric figure must not be mirrored on the way in.
+    assert len(model.inputs) == 1
+    assert torch.equal(model.inputs[0], preprocess(expected_mask).unsqueeze(0))
+
+
+def test_smoother_averages_the_window_and_resets_after_a_pause() -> None:
+    """K=3 with two standing frames then one sitting stays standing."""
+    standing, sitting = POSES[0], POSES[1]
+    model = SequenceModel([standing, standing, sitting, sitting])
+    smoother = Smoother(3)
+    silhouette = person_silhouette()
+
+    live.classify(model, smoother, silhouette)
+    live.classify(model, smoother, silhouette)
+    third = live.classify(model, smoother, silhouette)
+    assert third is not None
+    assert third.pose == standing
+    assert third.probability == pytest.approx(2 / 3, abs=0.01)
+
+    assert live.classify(model, smoother, None) is None
+    after = live.classify(model, smoother, silhouette)
+    assert after is not None
+    assert after.pose == sitting
+    assert after.probability > 0.99
+
+
+def test_recalibrate_key_resets_the_smoother() -> None:
+    """Pressing c forgets the label window along with the reference."""
+    background = learned_background()
+    assert background.is_ready
+    model = SequenceModel([POSES[0], POSES[1]])
+    smoother = Smoother(3)
+    silhouette = person_silhouette()
+
+    live.classify(model, smoother, silhouette)
+
+    live.handle_key(ord("c"), background, smoother)
+
+    assert not background.is_ready
+    after = live.classify(model, smoother, silhouette)
+    assert after is not None
+    assert after.pose == POSES[1]
+    assert after.probability > 0.99
+
+
+def test_label_always_carries_the_caption(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A label is never drawn without saying it is a demo."""
+    low = Prediction(POSES[0], 0.001, (0.001, 0.001, 0.001, 0.001))
+    assert live.CAPTION in live.label_lines(low)
+    assert live.label_lines(None) == [live.CAPTION]
+    assert f"{POSES[0]}  0%" in live.label_lines(low)
+
+    drawn: list[tuple[str, tuple[int, int, int]]] = []
+    real_put_text = cv2.putText
+
+    def recording_put_text(
+        image: np.ndarray,
+        text: str,
+        org: tuple[int, int],
+        font: int,
+        scale: float,
+        colour: tuple[int, int, int],
+        thickness: int = 1,
+        line_type: int = cv2.LINE_AA,
+    ) -> None:
+        drawn.append((text, colour))
+        real_put_text(image, text, org, font, scale, colour, thickness, line_type)
+
+    monkeypatch.setattr(cv2, "putText", recording_put_text)
+    frame = np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8)
+    live.draw_label(frame, low)
+
+    texts = [text for text, _ in drawn]
+    assert live.CAPTION in texts
+    assert (f"{POSES[0]}  0%", live.ACCEPTED_COLOUR) in drawn
+
+
+class FakeCamera:
+    """A camera that replays a fixed list of frames and records its lifecycle."""
+
+    def __init__(self, device: str, frames: list[np.ndarray]) -> None:
+        self.device = device
+        self.frames = frames
+        self.index = 0
+        self.entered = False
+        self.exited = False
+
+    def __enter__(self) -> FakeCamera:
+        self.entered = True
+        return self
+
+    def __exit__(self, *exception: object) -> bool:
+        self.exited = True
+        return False
+
+    def read(self) -> np.ndarray:
+        frame = self.frames[min(self.index, len(self.frames) - 1)]
+        self.index += 1
+        return frame.copy()
+
+
+def _install_camera(monkeypatch: pytest.MonkeyPatch, frames: list[np.ndarray]) -> list[FakeCamera]:
+    """Replace the camera with one that replays a fixed list of frames."""
+    cameras: list[FakeCamera] = []
+
+    def factory(device: str) -> FakeCamera:
+        camera = FakeCamera(device, frames)
+        cameras.append(camera)
+        return camera
+
+    monkeypatch.setattr(live, "Camera", factory)
+    return cameras
+
+
+@dataclass
+class Window:
+    """What the fake window saw: frames, the text on each, teardown count."""
+
+    shown: list[np.ndarray] = field(default_factory=list)
+    drawn: list[list[str]] = field(default_factory=list)
+    destroyed: int = 0
+
+
+def _install_window(monkeypatch: pytest.MonkeyPatch, quit_after: int) -> Window:
+    """Capture what the loop draws; quit after a fixed number of frames."""
+    window = Window()
+    current: list[str] = []
+    keys = {"count": 0}
+    real_put_text = cv2.putText
+
+    def recording_put_text(
+        image: np.ndarray,
+        text: str,
+        org: tuple[int, int],
+        font: int,
+        scale: float,
+        colour: tuple[int, int, int],
+        thickness: int = 1,
+        line_type: int = cv2.LINE_AA,
+    ) -> None:
+        current.append(str(text))
+        real_put_text(image, text, org, font, scale, colour, thickness, line_type)
+
+    def fake_imshow(name: str, image: np.ndarray) -> None:
+        window.shown.append(image.copy())
+        window.drawn.append(list(current))
+        current.clear()
+
+    def fake_wait_key(delay: int) -> int:
+        keys["count"] += 1
+        return ord("q") if keys["count"] >= quit_after else -1
+
+    def fake_destroy_all_windows() -> None:
+        window.destroyed += 1
+
+    monkeypatch.setattr(cv2, "putText", recording_put_text)
+    monkeypatch.setattr(cv2, "imshow", fake_imshow)
+    monkeypatch.setattr(cv2, "waitKey", fake_wait_key)
+    monkeypatch.setattr(cv2, "destroyAllWindows", fake_destroy_all_windows)
+    return window
+
+
+def _integration_frames() -> list[np.ndarray]:
+    return [empty_room()] * 3 + [empty_room()] * 2 + [with_person()] * 4
+
+
+def black_room() -> np.ndarray:
+    """A uniformly black scene, so the caption's pixels sit on black in both
+    the expected frame and the composed one."""
+    return np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8)
+
+
+def person_on_black() -> np.ndarray:
+    """The same asymmetric blob as `with_person`, on the black scene."""
+    frame = black_room()
+    frame[80:260, 95:145] = FIGURE_VALUE
+    frame[55:85, 105:135] = FIGURE_VALUE
+    frame[110:150, 55:95] = FIGURE_VALUE
+    return frame
+
+
+def _expected_model_input() -> Tensor:
+    """The tensor the unflipped person frame must produce."""
+    silhouette = extract(learned_background().foreground(with_person()))
+    assert silhouette is not None
+    return preprocess(canonical_mask(silhouette)).unsqueeze(0)
+
+
+def test_run_labels_the_preview_with_a_fake_camera(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The loop composes the label after the flip and still exits cleanly."""
+    frames = _integration_frames()
+    cameras = _install_camera(monkeypatch, frames)
+    window = _install_window(monkeypatch, quit_after=len(frames))
+    model = RecordingModel([0.0, 0.0, 8.0, 0.0])
+
+    result = live.run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=2)
+
+    assert result == 0
+    assert len(cameras) == 1
+    camera = cameras[0]
+    assert camera.entered
+    assert camera.exited
+    assert window.destroyed == 1
+
+    shown = window.shown
+    drawn = window.drawn
+    assert len(shown) == len(frames)
+    # Calibration shows one frame; steady state shows camera beside mask.
+    assert shown[0].shape == (HEIGHT, WIDTH, 3)
+    assert shown[3].shape == (HEIGHT, WIDTH * 2, 3)
+
+    # Calibration and the steady frames with nobody in them carry the caption
+    # but no pose: a label from before the player entered must not appear.
+    assert live.CAPTION in drawn[0]
+    assert live.CAPTION in drawn[4]
+    assert not any(text.startswith(POSES[0]) for text in drawn[4])
+    assert not any(text.startswith(POSES[1]) for text in drawn[4])
+    assert not any(text.startswith(POSES[2]) for text in drawn[4])
+    assert not any(text.startswith(POSES[3]) for text in drawn[4])
+
+    # With the player in frame the pose and its whole-percent confidence show.
+    later = [text for frame_text in drawn for text in frame_text]
+    assert any(text.startswith(POSES[2]) and text.endswith("%") for text in later)
+    assert live.CAPTION in later
+
+    # The model saw the unflipped figure, and the caption came with the label.
+    assert len(model.inputs) == 4
+    assert torch.equal(model.inputs[-1], _expected_model_input())
+
+
+def test_run_draws_the_label_after_the_mirror_flip(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The composed left half must carry unmirrored text, pixel for pixel.
+
+    The string-recording tests above cannot see orientation: putText writes the
+    same pixels whichever side of the flip it happens on. This one reads the
+    array `imshow` received and compares the caption's pixels with the same
+    caption drawn on an unflipped black frame.
+    """
+    frames = [black_room()] * 3 + [person_on_black()] * 3
+    _install_camera(monkeypatch, frames)
+    window = _install_window(monkeypatch, quit_after=len(frames))
+    model = RecordingModel([0.0, 0.0, 8.0, 0.0])
+
+    assert live.run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=1) == 0
+
+    # The left half of the composed view is the camera side; the right half is
+    # the mask, which never carries text.
+    composed = window.shown[3][:, :WIDTH]
+
+    # The caption alone, at the same baseline draw_label uses when a prediction
+    # is present: the caption is the last row, so it sits at the bottom edge.
+    expected = black_room()
+    live.draw_label(expected, None)
+    painted = expected.any(axis=2)
+    assert painted.sum() > 0
+
+    assert np.array_equal(composed[painted], expected[painted])
+
+    # A mirrored caption would satisfy the comparison only if the two variants
+    # were identical, which the asymmetric text rules out.
+    mirrored = cv2.flip(expected, 1)
+    assert not np.array_equal(mirrored, expected)
+    mirrored_painted = mirrored.any(axis=2)
+    assert not np.array_equal(composed[mirrored_painted], mirrored[mirrored_painted])
+
+
+def test_run_without_model_draws_no_label_or_caption(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without --model the preview is exactly the old one."""
+    frames = _integration_frames()
+    _install_camera(monkeypatch, frames)
+    window = _install_window(monkeypatch, quit_after=len(frames))
+
+    result = live.run(device="/dev/fake", settle=3, mirror=False)
+
+    assert result == 0
+    texts = [text for frame_text in window.drawn for text in frame_text]
+    assert live.CAPTION not in texts
+    assert not any(text.startswith(pose) for text in texts for pose in POSES)
+    assert any(text.startswith("delivered") for text in texts)
+
+
+def _forbid_camera(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*args: Any, **kwargs: Any) -> None:
+        del args, kwargs
+        raise AssertionError("the camera must not be constructed")
+
+    monkeypatch.setattr(live, "Camera", fail)
+    monkeypatch.setattr(live, "run", fail)
+
+
+def test_main_refuses_a_missing_run_folder(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    _forbid_camera(monkeypatch)
+
+    assert live.main(["--model", "/nonexistent/run"]) == 2
+
+    errors = capsys.readouterr().err.strip().splitlines()
+    assert len(errors) == 1
+
+
+def test_main_refuses_an_invalid_run_folder(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path
+) -> None:
+    _forbid_camera(monkeypatch)
+    (tmp_path / "run.json").write_text("{}")
+    (tmp_path / "model.pt").write_bytes(b"not weights")
+
+    assert live.main(["--model", str(tmp_path)]) == 2
+
+    errors = capsys.readouterr().err.strip().splitlines()
+    assert len(errors) == 1
+
+
+def test_main_refuses_a_zero_smoothing_window(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _forbid_camera(monkeypatch)
+
+    assert live.main(["--smooth", "0"]) == 2
+
+    errors = capsys.readouterr().err.strip().splitlines()
+    assert len(errors) == 1
+
+
+# A run record the loader accepts, so each corrupt or unreadable weights case is
+# the only reason a load can fail.
+_VALID_RECORD = {"recipe": {"unfreeze_blocks": 0}, "test": {"classes": list(POSES)}}
+
+
+@pytest.fixture(scope="module")
+def unreadable_weights(tmp_path_factory) -> dict[str, bytes]:
+    """Bytes for each way a `model.pt` can be present but unusable."""
+    torch.set_num_threads(2)
+    state = build_model(0, pretrained=False).state_dict()
+    saved = tmp_path_factory.mktemp("weights") / "model.pt"
+    torch.save(state, saved)
+    data = saved.read_bytes()
+
+    # A valid state dict whose head is the wrong width: the file loads, then
+    # load_state_dict rejects the shapes.
+    wrong = dict(state)
+    wrong["classifier.3.weight"] = wrong["classifier.3.weight"][:2]
+    wrong["classifier.3.bias"] = wrong["classifier.3.bias"][:2]
+    wrong_path = saved.with_name("wrong.pt")
+    torch.save(wrong, wrong_path)
+
+    return {
+        "garbage": b"PK\x03\x04garbage",
+        "empty": b"",
+        "truncated": data[: len(data) // 2],
+        "wrong_shapes": wrong_path.read_bytes(),
+    }
+
+
+@pytest.mark.parametrize("case", ["garbage", "empty", "truncated", "wrong_shapes"])
+def test_main_reports_an_unusable_weights_file_in_one_line(
+    case: str,
+    unreadable_weights: dict[str, bytes],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path,
+) -> None:
+    """A bad model.pt exits 2 with one line and never opens the camera."""
+    _forbid_camera(monkeypatch)
+    (tmp_path / "run.json").write_text(json.dumps(_VALID_RECORD))
+    (tmp_path / "model.pt").write_bytes(unreadable_weights[case])
+
+    assert live.main(["--model", str(tmp_path)]) == 2
+
+    errors = capsys.readouterr().err.splitlines()
+    assert len(errors) == 1
+    assert errors[0].startswith("cannot load the model: ")
+    assert errors[0].removeprefix("cannot load the model: ").strip()
+
+
+def test_main_reports_missing_training_dependencies_in_one_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Without torch, the label is unavailable and the run says how to fix it."""
+    _forbid_camera(monkeypatch)
+    monkeypatch.setitem(sys.modules, "totbb.predict", None)
+
+    assert live.main(["--model", "/some/run"]) == 2
+
+    errors = capsys.readouterr().err.splitlines()
+    assert len(errors) == 1
+    assert "uv sync --group train" in errors[0]
+
+
+def test_main_passes_the_documented_smoothing_window_to_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The default is 5, and --smooth overrides it."""
+    _forbid_camera(monkeypatch)
+    calls: list[dict[str, Any]] = []
+
+    def record(**kwargs: Any) -> int:
+        calls.append(kwargs)
+        return 0
+
+    monkeypatch.setattr(live, "run", record)
+    monkeypatch.setattr(predict_module, "load_model", lambda path: object())
+
+    assert live.DEFAULT_SMOOTH == 5
+
+    assert live.main(["--model", "/some/run"]) == 0
+    assert calls[-1]["smooth"] == 5
+
+    assert live.main(["--model", "/some/run", "--smooth", "3"]) == 0
+    assert calls[-1]["smooth"] == 3
