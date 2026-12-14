@@ -15,9 +15,9 @@ import pytest
 
 torch = pytest.importorskip("torch", reason="predictor tests need the train dependency group")
 
-from totbb.dataset import POSES, split  # noqa: E402
-from totbb.predict import Smoother, load_model, predict, preprocess  # noqa: E402
-from totbb.train import (  # noqa: E402
+from totbb.data.dataset import POSES, split  # noqa: E402
+from totbb.inference.predict import Smoother, load_model, predict, preprocess  # noqa: E402
+from totbb.training.train import (  # noqa: E402
     MaskDataset,
     build_model,
     fine_tune,
