@@ -6,7 +6,7 @@ once.
 
 The stored masks were already cropped to the figure, padded to a square and
 scaled to 128x128 by the importer (`docs/method/03-data-cleaning.md`,
-`src/totbb/public.py`). So "raw" here means no extra alignment on top of the
+`src/totbb/data/public.py`). So "raw" here means no extra alignment on top of the
 stored mask: it is the mask as written to disk, not the source photograph.
 
 The four descriptors are:
@@ -39,7 +39,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
-from .dataset import Record
+from ...data.dataset import Record
 
 MASK_SIZE = 128
 
