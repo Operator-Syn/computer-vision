@@ -140,9 +140,12 @@ confidence, right or wrong, and the running accuracy. The command printed `playe
 accuracy 43/48 (0.896)`. That is the accuracy of those 48 frames only. The same model scores 0.9329 on all 447
 test frames, and the 48 are interleaved by pose, so they are a short sample and not an estimate. The replay
 first rebuilds the held-out frames and refuses a model that was not scored on them, as
-[`docs/method/09-demo.md`](docs/method/09-demo.md) describes. The model weights are not in the repository
-(`runs/` is git-ignored), so the video can be re-made only on a machine that has trained the model. I claim no
-accuracy on a webcam.
+[`docs/method/09-demo.md`](docs/method/09-demo.md) describes. The model weights are not committed (`runs/` is
+git-ignored). They are attached to the `v1.0.0` release as `model.pt`, with the `run.json` that goes beside it, and
+`model.pt` has SHA-256 `7ab496df7ebe14e758ba60753733ca0598922d6dcd1783643d6dae0b9e7b16ba`. Put both in
+`runs/single-split/final/` and `totbb.predict.load_model` reads them. The replay also needs the captured frames,
+which I have not published, so the video can be re-made only where those frames exist. I claim no accuracy on a
+webcam.
 
 ## The live camera pipeline
 
@@ -308,4 +311,4 @@ numbers and what changed are in [`docs/course/02-progress.md`](docs/course/02-pr
 are drawn and a replay of 48 held-out frames is recorded. Still to do are the written report and the recipe
 question the progress report leaves open, which needs more held-out frames or more seeds per recipe. The
 `results/` folder is committed: it is made from `runs/` by `scripts/export_records.py`, so the records can be
-regenerated on the machine that holds `runs/`, and a second run copies nothing. The model weights are not in the repository.
+regenerated on the machine that holds `runs/`, and a second run copies nothing. The model weights are attached to the `v1.0.0` release, not committed.
