@@ -248,6 +248,7 @@ def test_verify_folds_rejects_a_record_tested_twice():
     records = make_records(groups_per_class=10)
     folds = group_folds(records, k=5)
     bad = [replace(folds[0], test=(*folds[0].test, *folds[1].test[:1])), *folds[1:]]
+    assert isinstance(bad[0].test, tuple)
 
     with pytest.raises(AssertionError, match="exactly one"):
         verify_folds(bad, records)
