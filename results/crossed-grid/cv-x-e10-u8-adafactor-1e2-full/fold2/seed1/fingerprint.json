@@ -1,0 +1,12 @@
+{
+  "sha256": "8a285f49113ebb37ba0d62d5cb31daa603fba148bdf1be677af8b6b38a37abd0",
+  "parts": {
+    "recipe": "b799d993fb408e7525f42bacddfbfb58482871cf4387f9e226ffeccf691f9d1b",
+    "seed": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+    "purge": "b0aeec2e3a6ef3d65607a95f6009c4e5281bc85d20f0da9bcb7b0e1aeb980e0c",
+    "fold": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+    "train": "db402449b0dc52ffaf573141044136fce7e1f71e819d1fa2a0f3d4f2c963d054",
+    "validation": "ec886b2aa5366e86fe56065f968e8f4877f869581ad416929e523f8f59ed1110",
+    "test": "ba4a096395f488452d9d2fa0431b6e5feec8a8daeee193cc4916c11537ba79dc"
+  }
+}
