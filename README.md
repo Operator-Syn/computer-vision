@@ -254,8 +254,8 @@ scripts/
 └── profile_input_pipeline.py  where an epoch's time goes
 
 runs/                  results, git-ignored: one folder per experiment (see 04-pipeline.md)
-results/               generated: the small records copied out of runs/ by scripts/export_records.py;
-                       it does not exist until that script is run
+results/               committed: the small records copied out of runs/ by scripts/export_records.py;
+                       the records can be regenerated from runs/, and a second run copies nothing
 
 docs/
 ├── course/            what is submitted to the course
@@ -307,5 +307,5 @@ never used, scored the four hand-crafted descriptors on the same folds, and ran 
 numbers and what changed are in [`docs/course/02-progress.md`](docs/course/02-progress.md). The six figures
 are drawn and a replay of 48 held-out frames is recorded. Still to do are the written report and the recipe
 question the progress report leaves open, which needs more held-out frames or more seeds per recipe. The
-`results/` folder is made by `scripts/export_records.py` and is not yet committed, and the model weights are
-not in the repository.
+`results/` folder is committed: it is made from `runs/` by `scripts/export_records.py`, so the records can be
+regenerated and a second run copies nothing. The model weights are not in the repository.
