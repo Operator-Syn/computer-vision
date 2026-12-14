@@ -22,9 +22,9 @@ import pytest
 
 torch = pytest.importorskip("torch", reason="demo tests need the train dependency group")
 
-import totbb.demo as demo_module  # noqa: E402
-from totbb.dataset import POSES, Record, split_groups  # noqa: E402
-from totbb.demo import (  # noqa: E402
+import totbb.inference.demo as demo_module  # noqa: E402
+from totbb.data.dataset import POSES, Record, split_groups  # noqa: E402
+from totbb.inference.demo import (  # noqa: E402
     CORRECT_COLOR,
     FRAME_HEIGHT,
     FRAME_WIDTH,
@@ -36,8 +36,8 @@ from totbb.demo import (  # noqa: E402
     rebuild_test_frames,
     verify_held_out,
 )
-from totbb.predict import Prediction, load_model, predict  # noqa: E402
-from totbb.train import fine_tune, synthetic_records  # noqa: E402
+from totbb.inference.predict import Prediction, load_model, predict  # noqa: E402
+from totbb.training.train import fine_tune, synthetic_records  # noqa: E402
 
 GROUPS_PER_POSE = 10
 FRAMES_PER_GROUP = 4
