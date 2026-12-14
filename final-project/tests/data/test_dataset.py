@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from totbb.dataset import GAP_FRAMES, POSES, Record, read_manifest, sessions_in, split
+from totbb.data.dataset import GAP_FRAMES, POSES, Record, read_manifest, sessions_in, split
 
 HEADER = [
     "participant",
