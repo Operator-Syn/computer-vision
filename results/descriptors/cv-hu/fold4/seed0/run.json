@@ -1,0 +1,50 @@
+{
+  "test": {
+    "accuracy": 0.5126903553299492,
+    "macro_f1": 0.5064190413428992,
+    "confusion_matrix": [
+      [
+        72,
+        24,
+        11,
+        54
+      ],
+      [
+        23,
+        102,
+        43,
+        28
+      ],
+      [
+        25,
+        55,
+        91,
+        25
+      ],
+      [
+        69,
+        17,
+        10,
+        139
+      ]
+    ],
+    "classes": [
+      "standing",
+      "sitting",
+      "bending",
+      "lying"
+    ]
+  },
+  "selection": {
+    "descriptor": "hu",
+    "on": "none",
+    "reason": "1-nearest-neighbour has nothing to fit or select"
+  },
+  "history": [],
+  "recipe": {
+    "descriptor": "hu",
+    "moments": "Hu moments of the largest outer contour",
+    "method": "cv2.CONTOURS_MATCH_I1",
+    "zero_moment_threshold": 1e-05
+  }
+}
