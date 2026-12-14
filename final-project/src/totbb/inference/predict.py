@@ -23,8 +23,8 @@ import numpy as np
 import torch
 from torch import nn
 
-from .dataset import POSES
-from .train import INPUT_SIZE, build_model, normalise_batch
+from ...data.dataset import POSES
+from ...training.train import INPUT_SIZE, build_model, normalise_batch
 
 
 @dataclass(frozen=True)
