@@ -19,7 +19,7 @@ adaptation frames cannot support a validation split of their own.
 **The scored set is not the adaptation pool.** The draw reads only the pool, and the
 score is taken on the validation half or, once at the end, on the test half.
 
-Run it as `python -m totbb.adapt descriptors` or `python -m totbb.adapt cnn --base-run
+Run it as `python -m totbb.training.adapt descriptors` or `python -m totbb.training.adapt cnn --base-run
 <dir>`; `docs/method/10-adaptation.md` holds the design and the command line.
 """
 
@@ -40,12 +40,12 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader
 
-from .classical import _score
-from .dataset import POSES, Record, Split, read_manifest, split_groups
-from .demo import HeldOutError, verify_held_out
-from .descriptors import DEFAULT_BAND, DEFAULT_POINTS, DEFAULT_SCALE, DESCRIPTOR_NAMES, pairwise, prepare, recipe
+from ...baselines.classical import _score
+from ...data.dataset import POSES, Record, Split, read_manifest, split_groups
+from ...inference.demo import HeldOutError, verify_held_out
+from ...baselines.descriptors import DEFAULT_BAND, DEFAULT_POINTS, DEFAULT_SCALE, DESCRIPTOR_NAMES, pairwise, prepare, recipe
 from .layout import LayoutError, require_experiment_folder
-from .predict import load_model
+from ...inference.predict import load_model
 from .train import MaskCache, MaskDataset, _epoch_pass, _make_optimizer, normalise_batch, seed_everything
 
 # The sizes the curve is read at. The last one is the whole pool, and the first one
@@ -261,7 +261,7 @@ def run_descriptor(
         train: training frames; the only templates before adaptation.
         pool: frames a draw may be taken from.
         scored: frames to classify.
-        descriptor: one of `totbb.descriptors.DESCRIPTOR_NAMES`.
+        descriptor: one of `totbb.baselines.descriptors.DESCRIPTOR_NAMES`.
         n_values: adaptation-set sizes to run.
         draws: number of draws per size.
         points: turning-angle samples, for `turning_dtw`.
@@ -704,7 +704,7 @@ def _run_cnn(args: argparse.Namespace) -> int:
 def _parser() -> argparse.ArgumentParser:
     """Build the subcommand parser."""
     parser = argparse.ArgumentParser(
-        prog="python -m totbb.adapt",
+        prog="python -m totbb.training.adapt",
         description="Adaptation-cost sweep: score a model after N frames drawn from the held-out pool.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
