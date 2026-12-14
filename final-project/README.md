@@ -202,7 +202,7 @@ split read that manifest.
 
 To find the command I want, `uv run python -m totbb` lists every command with
 one line each, and `uv run python -m totbb <command> --help` shows one command's
-options. The older `uv run python -m totbb.camera.live` forms still work.
+options. Each command also runs directly, for example `uv run python -m totbb.camera.live`.
 
 The camera tools still work:
 
