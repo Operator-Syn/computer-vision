@@ -41,13 +41,16 @@ def project_root() -> Path:
 
 def check_repository(root: Path) -> None:
     """Fail before touching config when the project is not inside a git checkout."""
-    result = subprocess.run(
-        ["git", "rev-parse", "--is-inside-work-tree"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--is-inside-work-tree"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError as exc:
+        raise SystemExit(f"error: git is not installed or not on PATH ({exc})") from exc
     if result.returncode != 0:
         detail = (result.stderr or result.stdout).strip()
         raise SystemExit(f"error: {root} is not inside a git checkout ({detail})")
