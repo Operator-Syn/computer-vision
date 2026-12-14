@@ -218,6 +218,14 @@ folder that cannot be loaded is reported in one line and the camera is never
 opened. `--model` needs the training dependencies, installed with
 `uv sync --group train`.
 
+With `--log PATH` the viewer writes one row for every frame after calibration: the
+frame number, seconds since the first row, whether a silhouette was found, and the
+label it drew with its four probabilities. It never overwrites an existing file.
+This log describes how steady the label is and how often a silhouette was found;
+it cannot say how often the label is right, because there is no ground truth for
+the live camera as there is for the dataset. I use it to hand someone the shape
+of a session they could not watch.
+
 The label is a demo, not a measured result. The model was trained on
 public-dataset silhouettes, a webcam mask is noisier and is shot from another
 angle, and I have not measured its accuracy on a webcam. That is why every frame
