@@ -200,6 +200,10 @@ The dataset is ingested by `totbb.public`, which writes the masks and a manifest
 whose `session` column carries the near-duplicate group id. Training and the
 split read that manifest.
 
+To find the command I want, `uv run python -m totbb` lists every command with
+one line each, and `uv run python -m totbb <command> --help` shows one command's
+options. The older `uv run python -m totbb.live` forms still work.
+
 The camera tools still work:
 
 ```bash
