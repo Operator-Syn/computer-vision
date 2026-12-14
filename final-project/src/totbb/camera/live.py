@@ -33,10 +33,10 @@ from typing import TYPE_CHECKING
 import cv2
 import numpy as np
 
-from .background import BackgroundModel
-from .capture import Camera
 from ..data.dataset import POSES
 from ..data.normalise import canonical_mask
+from .background import BackgroundModel
+from .capture import Camera
 from .silhouette import extract
 
 if TYPE_CHECKING:
