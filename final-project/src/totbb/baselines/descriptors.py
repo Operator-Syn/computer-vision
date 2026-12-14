@@ -39,7 +39,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
-from ...data.dataset import Record
+from ..data.dataset import Record
 
 MASK_SIZE = 128
 
