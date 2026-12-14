@@ -1,0 +1,415 @@
+{
+  "settings": {
+    "subcommand": "cnn",
+    "manifest": "captures/manifest.csv",
+    "on": "validation",
+    "pool_frames": 527,
+    "scored_frames": 767,
+    "n_values": [
+      10,
+      40,
+      160
+    ],
+    "draws": 3,
+    "device": "cuda"
+  },
+  "base_run": {
+    "dir": "runs/single-split/final",
+    "recorded_test_accuracy": 0.9329
+  },
+  "methods": [
+    {
+      "method": "cnn",
+      "recipe": {
+        "optimizer": "adam",
+        "epochs": 20,
+        "lr": 0.0003,
+        "unfreeze_blocks": 4,
+        "batch_size": "min(32, N)",
+        "augmentation": "default dose, seeded per draw",
+        "batch_norm": "evaluation mode",
+        "selection": "last epoch",
+        "seed": "the draw"
+      },
+      "runs": [
+        {
+          "n": 10,
+          "draw": 0,
+          "adaptation_frames": 10,
+          "class_counts": {
+            "standing": 3,
+            "sitting": 1,
+            "bending": 4,
+            "lying": 2
+          },
+          "accuracy": 0.8083441981747066,
+          "macro_f1": 0.8024183062731317,
+          "confusion_matrix": [
+            [
+              177,
+              0,
+              9,
+              0
+            ],
+            [
+              74,
+              101,
+              29,
+              6
+            ],
+            [
+              12,
+              0,
+              164,
+              8
+            ],
+            [
+              5,
+              1,
+              3,
+              178
+            ]
+          ]
+        },
+        {
+          "n": 10,
+          "draw": 1,
+          "adaptation_frames": 10,
+          "class_counts": {
+            "standing": 4,
+            "sitting": 2,
+            "bending": 2,
+            "lying": 2
+          },
+          "accuracy": 0.7809647979139505,
+          "macro_f1": 0.7847299199346116,
+          "confusion_matrix": [
+            [
+              147,
+              37,
+              1,
+              1
+            ],
+            [
+              7,
+              203,
+              0,
+              0
+            ],
+            [
+              25,
+              27,
+              131,
+              1
+            ],
+            [
+              1,
+              62,
+              6,
+              118
+            ]
+          ]
+        },
+        {
+          "n": 10,
+          "draw": 2,
+          "adaptation_frames": 10,
+          "class_counts": {
+            "standing": 2,
+            "sitting": 3,
+            "bending": 2,
+            "lying": 3
+          },
+          "accuracy": 0.864406779661017,
+          "macro_f1": 0.8657078194445355,
+          "confusion_matrix": [
+            [
+              170,
+              13,
+              1,
+              2
+            ],
+            [
+              29,
+              176,
+              3,
+              2
+            ],
+            [
+              23,
+              7,
+              144,
+              10
+            ],
+            [
+              2,
+              10,
+              2,
+              173
+            ]
+          ]
+        },
+        {
+          "n": 40,
+          "draw": 0,
+          "adaptation_frames": 40,
+          "class_counts": {
+            "standing": 6,
+            "sitting": 9,
+            "bending": 14,
+            "lying": 11
+          },
+          "accuracy": 0.834419817470665,
+          "macro_f1": 0.8300908973290009,
+          "confusion_matrix": [
+            [
+              177,
+              0,
+              7,
+              2
+            ],
+            [
+              60,
+              114,
+              30,
+              6
+            ],
+            [
+              5,
+              0,
+              176,
+              3
+            ],
+            [
+              3,
+              1,
+              10,
+              173
+            ]
+          ]
+        },
+        {
+          "n": 40,
+          "draw": 1,
+          "adaptation_frames": 40,
+          "class_counts": {
+            "standing": 14,
+            "sitting": 7,
+            "bending": 10,
+            "lying": 9
+          },
+          "accuracy": 0.8852672750977836,
+          "macro_f1": 0.886820684649848,
+          "confusion_matrix": [
+            [
+              173,
+              6,
+              4,
+              3
+            ],
+            [
+              39,
+              164,
+              5,
+              2
+            ],
+            [
+              9,
+              2,
+              170,
+              3
+            ],
+            [
+              2,
+              5,
+              8,
+              172
+            ]
+          ]
+        },
+        {
+          "n": 40,
+          "draw": 2,
+          "adaptation_frames": 40,
+          "class_counts": {
+            "standing": 9,
+            "sitting": 12,
+            "bending": 9,
+            "lying": 10
+          },
+          "accuracy": 0.878748370273794,
+          "macro_f1": 0.8791600076960087,
+          "confusion_matrix": [
+            [
+              181,
+              2,
+              1,
+              2
+            ],
+            [
+              29,
+              161,
+              17,
+              3
+            ],
+            [
+              15,
+              2,
+              161,
+              6
+            ],
+            [
+              3,
+              6,
+              7,
+              171
+            ]
+          ]
+        },
+        {
+          "n": 160,
+          "draw": 0,
+          "adaptation_frames": 160,
+          "class_counts": {
+            "standing": 34,
+            "sitting": 38,
+            "bending": 45,
+            "lying": 43
+          },
+          "accuracy": 0.9126466753585397,
+          "macro_f1": 0.9128675827840749,
+          "confusion_matrix": [
+            [
+              175,
+              2,
+              5,
+              4
+            ],
+            [
+              18,
+              178,
+              11,
+              3
+            ],
+            [
+              5,
+              2,
+              171,
+              6
+            ],
+            [
+              2,
+              4,
+              5,
+              176
+            ]
+          ]
+        },
+        {
+          "n": 160,
+          "draw": 1,
+          "adaptation_frames": 160,
+          "class_counts": {
+            "standing": 48,
+            "sitting": 33,
+            "bending": 44,
+            "lying": 35
+          },
+          "accuracy": 0.9048239895697523,
+          "macro_f1": 0.9056696429778474,
+          "confusion_matrix": [
+            [
+              179,
+              2,
+              5,
+              0
+            ],
+            [
+              20,
+              173,
+              17,
+              0
+            ],
+            [
+              10,
+              1,
+              171,
+              2
+            ],
+            [
+              3,
+              3,
+              10,
+              171
+            ]
+          ]
+        },
+        {
+          "n": 160,
+          "draw": 2,
+          "adaptation_frames": 160,
+          "class_counts": {
+            "standing": 36,
+            "sitting": 44,
+            "bending": 41,
+            "lying": 39
+          },
+          "accuracy": 0.9009126466753585,
+          "macro_f1": 0.901243176139455,
+          "confusion_matrix": [
+            [
+              178,
+              3,
+              2,
+              3
+            ],
+            [
+              26,
+              179,
+              0,
+              5
+            ],
+            [
+              9,
+              7,
+              155,
+              13
+            ],
+            [
+              2,
+              4,
+              2,
+              179
+            ]
+          ]
+        }
+      ],
+      "summary": [
+        {
+          "n": 10,
+          "draws": 3,
+          "accuracy_mean": 0.8179052585832247,
+          "accuracy_std": 0.042534709198147155,
+          "macro_f1_mean": 0.817618681884093,
+          "macro_f1_std": 0.04257515256925757
+        },
+        {
+          "n": 40,
+          "draws": 3,
+          "accuracy_mean": 0.8661451542807476,
+          "accuracy_std": 0.027667612416161672,
+          "macro_f1_mean": 0.8653571965582859,
+          "macro_f1_std": 0.03078076329210941
+        },
+        {
+          "n": 160,
+          "draws": 3,
+          "accuracy_mean": 0.9061277705345502,
+          "accuracy_std": 0.005974674960828972,
+          "macro_f1_mean": 0.9065934673004591,
+          "macro_f1_std": 0.005867009118295045
+        }
+      ]
+    }
+  ]
+}
