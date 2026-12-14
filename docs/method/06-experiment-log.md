@@ -726,8 +726,8 @@ axis, which drew 24 bars that looked identical; it is now a dot plot whose axis 
 mean, and the axis label says where. A test that swaps two source records showed that the first version of the
 tests would have passed with the confusion matrix of the wrong method, so each figure is now tested against its
 own record. `scripts/export_records.py` copies the four small record file names from `runs/` into `results/`.
-On this machine that is 888 files and 3,585,599 bytes; a second run copies nothing. I have not committed
-`results/`.
+That is 888 files and 3,585,011 bytes as committed; a second run copies nothing. I have committed `results/`.
+The 14 adaptation curves originally held the absolute path of the base run, which the copy now removes.
 
 **J5. The recorded demo.** I recorded a replay of the final single-split model: 48 held-out frames at 3 frames
 per second, 960 by 540, 16 seconds, `docs/demo/replay.mp4`. It printed `played 48 held-out frames, raw accuracy
