@@ -8,13 +8,13 @@ on this repository, not copied from a paper.
 
 ```bash
 # dataset -> canonical masks + manifest (once)
-python -m totbb.public --root data/silhouettes --out captures/public --manifest captures/manifest.csv
+python -m totbb.data.public --root data/silhouettes --out captures/public --manifest captures/manifest.csv
 
 # the documented path (CPU)
-uv run --group train python -m totbb.train --manifest captures/manifest.csv --split group --out runs/single-split/<name>
+uv run --group train python -m totbb.training.train --manifest captures/manifest.csv --split group --out runs/single-split/<name>
 
 # the fast path (GPU)
-PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.train --manifest captures/manifest.csv --split group --device cuda --out runs/single-split/<name>
+PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.training.train --manifest captures/manifest.csv --split group --device cuda --out runs/single-split/<name>
 ```
 
 Each run writes `runs/single-split/<name>/model.pt` and `run.json`. The run record holds
@@ -77,8 +77,8 @@ Checkpoint selection is by validation accuracy, within and across stages. The te
 is scored once, after every setting is fixed.
 
 **What can be varied.** The values above are defaults, not constants. `fine_tune` takes each of
-these as an option, and `python -m totbb.crossval` forwards every one as a flag. The single-run
-command `python -m totbb.train` takes only some of them, so optimiser and augmentation runs go
+these as an option, and `python -m totbb.training.crossval` forwards every one as a flag. The single-run
+command `python -m totbb.training.train` takes only some of them, so optimiser and augmentation runs go
 through `crossval`.
 
 | Option | Values | Default |
@@ -158,7 +158,7 @@ choice is a judgement.
 | Settings are logged as numbers, not formatted text | A formatted log line can make different settings look identical: 1e-4 and 1.5e-4 both print as `1e-04`. The run record stores each learning rate as a number (`0.001` and `7e-05`). |
 | Augmentation is a helper, not more data | Flips, small rotations and zooms of the same 3,059 frames cannot show the model a body shape or a pose it has not seen. They make memorising one frame harder; they do not replace more data. The dose is a parameter and not a constant, because on a small dataset it is the lever that is actually available: `--aug-rotation-deg`, `--aug-zoom`, `--aug-shift` and `--no-augment` expose it, the values are written into the run record, and the dose grid sweeps off, weak, default and strong on the same folds. The off row is what makes "augmentation helps" a measurement here instead of an assumption. |
 | Group near-duplicates before splitting | Neighbouring frames are almost the same picture: 1,345 of the 4,800 frames are near-twins of an earlier frame. If twins land on both sides of the split, the model can score by recognising a twin. So frames are grouped by outline similarity and whole groups are held out. The grouping is imperfect, and section 8 says how. |
-| Check the split before training | An accuracy number means nothing if a class is missing from a set, or if the test set is too small to resolve the difference being claimed. `totbb.audit` refuses to train when a class is missing, and prints the always-the-largest-class baseline and the smallest difference the test set can resolve. |
+| Check the split before training | An accuracy number means nothing if a class is missing from a set, or if the test set is too small to resolve the difference being claimed. `totbb.data.audit` refuses to train when a class is missing, and prints the always-the-largest-class baseline and the smallest difference the test set can resolve. |
 | Held-out data is not used to choose settings | The adaptation pool is there to be spent on the adaptation experiment, and the test set is there to be scored once. Choosing settings on either would make the final number optimistic. Validation chooses checkpoints and settings. |
 | Validation and test are reported apart | Validation was used to pick checkpoints, so it is the optimistic number and test is the estimate. Neither is quoted as the other. The seeds show why: seed 2 had the best validation score (0.9179) and seed 0 the best test score (0.9239). |
 
@@ -243,12 +243,12 @@ at the inherited rate was worse (-1.06). The tables, intervals and fold counts a
 ## 8. What is not done
 
 - **Near-twin purge: built, with a limit.** Grouping compares a frame only with each group's first frame, so
-  73 test frames (16%) have a training frame at 0.85 IoU or above. `totbb.purge` drops
+  73 test frames (16%) have a training frame at 0.85 IoU or above. `totbb.data.purge` drops
   from the held-out sets any frame whose nearest training frame is at or above 0.85
   (see `03-data-cleaning.md`). It compares held-out frames with training frames only, so a test
   frame with a twin in validation or the adaptation pool survives; those are counted and
   reported. Linking all pairs transitively does not work: at 0.85 it builds a 345-frame cluster.
-- **The descriptor arm.** Built since this was written: `totbb.descriptors` and `totbb.classical`,
+- **The descriptor arm.** Built since this was written: `totbb.baselines.descriptors` and `totbb.baselines.classical`,
   described in `08-descriptors.md`, with their scores in the progress report.
 - **ResNet18 ablation.** Planned, not implemented.
 - **Adaptation sweep.** Built and run since this was written, with N from 0 to 527;
@@ -258,7 +258,7 @@ at the inherited rate was worse (-1.06). The tables, intervals and fold counts a
   +1.24 to +2.45, ahead on all five folds), and so did the same depth and epochs at the inherited rate (+1.41).
   Adafactor at half dose did not (+0.85, interval -0.50 to +2.20). The five-fold intervals share training data
   and are optimistic, and whether the optimiser or the dose matters on this dataset is not established.
-- **The single-run command lacks the new options.** `python -m totbb.train` does not take `--optimizer`
+- **The single-run command lacks the new options.** `python -m totbb.training.train` does not take `--optimizer`
   or the augmentation flags; only `crossval` does. Adding them is a few lines and has not been done.
 - **Other axes are untried, and the same expiry applies.** The backbone is MobileNetV3-Small. The
   augmentation set has flip, rotation, zoom, shift and morphology but no automatic policy such as
