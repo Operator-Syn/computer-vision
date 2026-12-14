@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -533,6 +534,17 @@ def test_check_exits_1_for_a_document_the_folder_lacks(tmp_path: Path) -> None:
     result = _check(notebook, docs)
     assert result.returncode == 1
     assert "12-reading-the-figures.md" in result.stderr + result.stdout
+
+
+def test_check_exits_1_for_an_owned_file_it_cannot_read(tmp_path: Path) -> None:
+    notebook, docs = _copy_tree(tmp_path)
+    path = docs / "04-pipeline.md"
+    path.chmod(0o000)
+    if os.access(path, os.R_OK):
+        pytest.skip("the process can read a 000 file, for example when running as root")
+    result = _check(notebook, docs)
+    assert result.returncode == 1
+    assert f"unreadable: {path}" in result.stderr
 
 
 def test_check_writes_nothing(tmp_path: Path) -> None:
