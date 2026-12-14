@@ -226,9 +226,7 @@ def check_layout_is_enforced(repo: Path) -> None:
         record("MISSING", "layout enforced in code", "no src/<package>/layout.py defining LayoutError")
         return
     callers = [
-        p.name
-        for p in python_sources(repo)
-        if p.name != "layout.py" and "require_experiment_folder(" in p.read_text()
+        p.name for p in python_sources(repo) if p.name != "layout.py" and "require_experiment_folder(" in p.read_text()
     ]
     if len(callers) >= 2:
         record("PASS", "layout enforced in code", f"refused in {', '.join(sorted(callers))}")
