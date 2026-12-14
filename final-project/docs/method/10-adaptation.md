@@ -157,9 +157,9 @@ standard deviation, and mean macro-F1 with its standard deviation.
 From the repository root:
 
 ```bash
-python -m totbb.adapt descriptors
-python -m totbb.adapt descriptors --descriptor raw_iou --on validation
-python -m totbb.adapt cnn --base-run runs/single-split/<name>
+python -m totbb.training.adapt descriptors
+python -m totbb.training.adapt descriptors --descriptor raw_iou --on validation
+python -m totbb.training.adapt cnn --base-run runs/single-split/<name>
 ```
 
 The first runs all four descriptors on the validation half; the second runs one of them;
