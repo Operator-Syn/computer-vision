@@ -26,8 +26,8 @@ from pathlib import Path
 import pytest
 
 from totbb.data.audit import accuracy_interval
-from totbb.training.crossval import CVResult, Fold, cross_validate, group_folds, verify_folds
 from totbb.data.dataset import POSES, Record
+from totbb.training.crossval import CVResult, Fold, cross_validate, group_folds, verify_folds
 
 
 def make_records(groups_per_class: int | dict[str, int] = 10, frames_per_group: int = 1) -> list[Record]:
