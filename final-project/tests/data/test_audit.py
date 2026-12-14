@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from totbb.audit import (
+from totbb.data.audit import (
     accuracy_interval,
     audit_split,
     format_audit,
@@ -20,7 +20,7 @@ from totbb.audit import (
     summarise,
     take_ids,
 )
-from totbb.dataset import POSES, Record, split
+from totbb.data.dataset import POSES, Record, split
 
 
 def make_records(sessions=("s1", "s2"), per_class=50, poses=POSES) -> list[Record]:
@@ -158,6 +158,6 @@ def test_the_interval_is_centred_on_the_baseline_not_on_one_half():
 
 def test_smoke_mode_runs_with_the_default_split():
     """The documented smoke command must not trip over the group split."""
-    from totbb.audit import main
+    from totbb.data.audit import main
 
     assert main(["--smoke"]) == 0
