@@ -56,7 +56,7 @@ run() {
     local name="$1"; shift
     echo "=== $name: $*"
     # $SEEDS, $FIXED_ARGS and $CV_EXTRA are left unquoted on purpose: each holds several words.
-    PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.crossval \
+    PYTHONPATH=src .venv-gpu/bin/python -u -m totbb.training.crossval \
         --manifest captures/manifest.csv --k 5 --seeds $SEEDS --device cuda $FIXED_ARGS \
         --out "$RUNS/cv-$name" --resume $CV_EXTRA "$@" >> "$RUNS/logs/cv-$name.log" 2>&1
     echo "    exit $? ($name)"
