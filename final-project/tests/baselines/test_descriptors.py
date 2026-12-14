@@ -16,8 +16,8 @@ import cv2
 import numpy as np
 import pytest
 
-from totbb.dataset import Record
-from totbb.descriptors import (
+from totbb.data.dataset import Record
+from totbb.baselines.descriptors import (
     DESCRIPTOR_NAMES,
     dtw_distances,
     hu_distances,
