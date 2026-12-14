@@ -1,0 +1,320 @@
+{
+  "k": 5,
+  "seeds": [
+    3,
+    4
+  ],
+  "classes": [
+    "standing",
+    "sitting",
+    "bending",
+    "lying"
+  ],
+  "recipe": {
+    "stage2_epochs": 20,
+    "unfreeze_blocks": 8,
+    "device": "cuda"
+  },
+  "runs": [
+    {
+      "fold": 0,
+      "seed": 3,
+      "accuracy": 0.940389294403893,
+      "macro_f1": 0.9398715730432319
+    },
+    {
+      "fold": 0,
+      "seed": 4,
+      "accuracy": 0.9525547445255474,
+      "macro_f1": 0.9522589054670172
+    },
+    {
+      "fold": 1,
+      "seed": 3,
+      "accuracy": 0.9256198347107438,
+      "macro_f1": 0.9256615219459593
+    },
+    {
+      "fold": 1,
+      "seed": 4,
+      "accuracy": 0.9244391971664699,
+      "macro_f1": 0.92511017382609
+    },
+    {
+      "fold": 2,
+      "seed": 3,
+      "accuracy": 0.9263803680981595,
+      "macro_f1": 0.9255668327429896
+    },
+    {
+      "fold": 2,
+      "seed": 4,
+      "accuracy": 0.9349693251533743,
+      "macro_f1": 0.9337098613916962
+    },
+    {
+      "fold": 3,
+      "seed": 3,
+      "accuracy": 0.927485380116959,
+      "macro_f1": 0.9269278827896815
+    },
+    {
+      "fold": 3,
+      "seed": 4,
+      "accuracy": 0.9461988304093567,
+      "macro_f1": 0.945868008153925
+    },
+    {
+      "fold": 4,
+      "seed": 3,
+      "accuracy": 0.916243654822335,
+      "macro_f1": 0.9124394666076708
+    },
+    {
+      "fold": 4,
+      "seed": 4,
+      "accuracy": 0.9263959390862944,
+      "macro_f1": 0.9228900800134187
+    }
+  ],
+  "folds": [
+    {
+      "index": 0,
+      "train": 3023,
+      "validation": 680,
+      "test": 822,
+      "train_groups": 2213,
+      "validation_groups": 521,
+      "test_groups": 665,
+      "test_per_class": {
+        "standing": 191,
+        "sitting": 211,
+        "bending": 183,
+        "lying": 237
+      },
+      "scored_per_class": {
+        "train": {
+          "standing": 734,
+          "sitting": 764,
+          "bending": 754,
+          "lying": 771
+        },
+        "validation": {
+          "standing": 159,
+          "sitting": 166,
+          "bending": 170,
+          "lying": 185
+        },
+        "test": {
+          "standing": 191,
+          "sitting": 211,
+          "bending": 183,
+          "lying": 237
+        }
+      }
+    },
+    {
+      "index": 1,
+      "train": 3085,
+      "validation": 655,
+      "test": 847,
+      "train_groups": 2211,
+      "validation_groups": 531,
+      "test_groups": 669,
+      "test_per_class": {
+        "standing": 186,
+        "sitting": 221,
+        "bending": 202,
+        "lying": 238
+      },
+      "scored_per_class": {
+        "train": {
+          "standing": 761,
+          "sitting": 775,
+          "bending": 779,
+          "lying": 770
+        },
+        "validation": {
+          "standing": 150,
+          "sitting": 162,
+          "bending": 155,
+          "lying": 188
+        },
+        "test": {
+          "standing": 186,
+          "sitting": 221,
+          "bending": 202,
+          "lying": 238
+        }
+      }
+    },
+    {
+      "index": 2,
+      "train": 3091,
+      "validation": 652,
+      "test": 815,
+      "train_groups": 2210,
+      "validation_groups": 534,
+      "test_groups": 659,
+      "test_per_class": {
+        "standing": 189,
+        "sitting": 210,
+        "bending": 180,
+        "lying": 236
+      },
+      "scored_per_class": {
+        "train": {
+          "standing": 790,
+          "sitting": 775,
+          "bending": 757,
+          "lying": 769
+        },
+        "validation": {
+          "standing": 139,
+          "sitting": 164,
+          "bending": 160,
+          "lying": 189
+        },
+        "test": {
+          "standing": 189,
+          "sitting": 210,
+          "bending": 180,
+          "lying": 236
+        }
+      }
+    },
+    {
+      "index": 3,
+      "train": 3113,
+      "validation": 616,
+      "test": 855,
+      "train_groups": 2210,
+      "validation_groups": 529,
+      "test_groups": 668,
+      "test_per_class": {
+        "standing": 189,
+        "sitting": 222,
+        "bending": 208,
+        "lying": 236
+      },
+      "scored_per_class": {
+        "train": {
+          "standing": 789,
+          "sitting": 792,
+          "bending": 769,
+          "lying": 763
+        },
+        "validation": {
+          "standing": 130,
+          "sitting": 142,
+          "bending": 149,
+          "lying": 195
+        },
+        "test": {
+          "standing": 189,
+          "sitting": 222,
+          "bending": 208,
+          "lying": 236
+        }
+      }
+    },
+    {
+      "index": 4,
+      "train": 3072,
+      "validation": 677,
+      "test": 788,
+      "train_groups": 2210,
+      "validation_groups": 528,
+      "test_groups": 645,
+      "test_per_class": {
+        "standing": 161,
+        "sitting": 196,
+        "bending": 196,
+        "lying": 235
+      },
+      "scored_per_class": {
+        "train": {
+          "standing": 789,
+          "sitting": 767,
+          "bending": 751,
+          "lying": 765
+        },
+        "validation": {
+          "standing": 146,
+          "sitting": 176,
+          "bending": 162,
+          "lying": 193
+        },
+        "test": {
+          "standing": 161,
+          "sitting": 196,
+          "bending": 196,
+          "lying": 235
+        }
+      }
+    }
+  ],
+  "accuracy_mean": 0.9320676568493134,
+  "accuracy_std": 0.009965852448898823,
+  "macro_f1_mean": 0.9310304305981679,
+  "macro_f1_std": 0.010808511606035421,
+  "pooled_confusion_matrix": [
+    [
+      1713,
+      68,
+      40,
+      11
+    ],
+    [
+      79,
+      1945,
+      54,
+      42
+    ],
+    [
+      47,
+      56,
+      1809,
+      26
+    ],
+    [
+      46,
+      55,
+      36,
+      2227
+    ]
+  ],
+  "pooled_accuracy": 0.9321541070995881,
+  "pooled_interval": [
+    0.9240726236944106,
+    0.9394318011666154
+  ],
+  "frames_tested": 4127,
+  "groups_tested": 3306,
+  "purge": {
+    "threshold": 0.85,
+    "drop": "heldout"
+  },
+  "effective_recipe": {
+    "unfreeze_blocks": 8,
+    "stage1_epochs": 5,
+    "stage2_epochs": 20,
+    "stage2_lr": 7e-05,
+    "optimizer": "adam",
+    "augment": true,
+    "aug_rotation_deg": 8.0,
+    "aug_zoom": 0.08,
+    "aug_shift": 0.04,
+    "batch_size": 32,
+    "device": "cuda",
+    "pretrained": true,
+    "deterministic": false,
+    "label_smoothing": 0.0,
+    "weight_decay": 0.0,
+    "head_dropout": null,
+    "stage2_schedule": "constant",
+    "cache_masks": true,
+    "prefetch": 2
+  },
+  "reused": []
+}
