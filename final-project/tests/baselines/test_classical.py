@@ -17,9 +17,9 @@ import numpy as np
 import pytest
 
 from totbb.baselines import classical
-from totbb.training.crossval import cross_validate
-from totbb.data.dataset import POSES, Record, read_manifest, split_groups
 from totbb.baselines.descriptors import DESCRIPTOR_NAMES
+from totbb.data.dataset import POSES, Record, read_manifest, split_groups
+from totbb.training.crossval import cross_validate
 from totbb.training.train import synthetic_records
 
 
