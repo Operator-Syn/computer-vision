@@ -14,7 +14,7 @@ a live stream, where consecutive frames hold one pose; the smoothed label is the
 drawn under the raw one. The accuracy is never computed from the smoothed label,
 because smoothing would hide exactly the errors the demo is for.
 
-Run it as `python -m totbb.demo replay --run-dir <dir> --manifest <csv>`.
+Run it as `python -m totbb.inference.demo replay --run-dir <dir> --manifest <csv>`.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from .dataset import POSES, Record, read_manifest, split_groups
+from ...data.dataset import POSES, Record, read_manifest, split_groups
 from .predict import Prediction, Smoother, load_model, predict
 
 FRAME_WIDTH = 960
@@ -93,7 +93,7 @@ def _read_record(run_dir: str | Path) -> tuple[Path, dict[str, Any]]:
 def rebuild_test_frames(manifest_path: str | Path) -> tuple[Record, ...]:
     """Rebuild the single group split's test frames from a manifest.
 
-    This is the split `totbb.train --split group` builds with its defaults and no
+    This is the split `totbb.training.train --split group` builds with its defaults and no
     purge: `split_groups(records)`, whose group choice is a fixed stride through the
     sorted group ids and needs no seed.
 
@@ -119,7 +119,7 @@ def _read_mask(path: Path) -> np.ndarray:
 def _check_split_record(run_dir: Path, manifest_path: str | Path, frames: Sequence[Record]) -> None:
     """Refuse a run whose recorded split is not the one this replay rebuilds.
 
-    The record is written by `totbb.train` beside `run.json`. This replay can rebuild
+    The record is written by `totbb.training.train` beside `run.json`. This replay can rebuild
     only the group split of the manifest it was given, so every field that changes
     which frames a score covered must agree. A missing record means an older run, and
     is left to the count and accuracy checks in `verify_held_out`.
@@ -454,7 +454,7 @@ def _run(args: argparse.Namespace) -> int:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="python -m totbb.demo",
+        prog="python -m totbb.inference.demo",
         description="Replay a saved run over its held-out frames, after proving they are held out.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
