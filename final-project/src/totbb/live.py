@@ -236,6 +236,9 @@ def run(
 
     with Camera(device=device) as camera:
         try:
+            # A normal window can be resized by the operator; the default one is fixed at the
+            # frame size, which is wider than most screens once the mask is shown beside it.
+            cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
             while True:
                 frame = camera.read()
 
