@@ -56,9 +56,9 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
-from ...data.audit import audit_split, format_audit
+from ..data.audit import audit_split, format_audit
 from .augment import MAX_ROTATION_DEG, MAX_SHIFT, MAX_ZOOM, MORPH_CHANCE, augment_mask
-from ...data.dataset import POSES, Record, read_manifest, split, split_groups
+from ..data.dataset import POSES, Record, read_manifest, split, split_groups
 from .layout import LayoutError, require_experiment_folder
 
 if TYPE_CHECKING:
@@ -1066,7 +1066,7 @@ def main(argv: list[str] | None = None) -> int:
     result = split_groups(records) if use_group_split else split(records, seed=args.seed)
     purge_report = None
     if args.purge > 0:
-        from ...data.purge import purge_split
+        from ..data.purge import purge_split
 
         result, purge_report = purge_split(result, threshold=args.purge, drop=args.purge_drop)
         print(f"purged near-twins at IoU >= {args.purge} (drop={args.purge_drop}): {purge_report.summary()}")
