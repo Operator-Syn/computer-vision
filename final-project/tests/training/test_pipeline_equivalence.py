@@ -8,11 +8,12 @@ verbatim copy of the pre-change per-sample code (`_legacy_item`) or the pre-chan
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
-import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import numpy as np
@@ -270,21 +271,22 @@ def test_fine_tune_uses_a_given_mask_cache(tmp_path):
 
 
 def test_fine_tune_matches_pre_change_train_py(tmp_path):
-    show = subprocess.run(
-        ["git", "show", f"{BASELINE_COMMIT}:src/totbb/train.py"], cwd=REPO, capture_output=True, text=True
+    archive = subprocess.run(
+        ["git", "archive", "--format=tar", BASELINE_COMMIT, "src/totbb"],
+        cwd=REPO.parent,
+        capture_output=True,
     )
-    if show.returncode != 0:
+    if archive.returncode != 0:
         pytest.skip(f"baseline commit {BASELINE_COMMIT} not available")
-    scratch = tmp_path / "baseline_src"
-    shutil.copytree(REPO / "src" / "totbb", scratch / "totbb")
-    (scratch / "totbb" / "train.py").write_text(show.stdout)
+    scratch = tmp_path / "baseline"
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+        tar.extractall(scratch, filter="data")
 
     runner = tmp_path / "runner.py"
     runner.write_text(
         "import json, sys\n"
         "from pathlib import Path\n"
-        "from totbb.data.dataset import split\n"
-        "from totbb.training.train import fine_tune, synthetic_records\n"
+        "from totbb.train import fine_tune, split, synthetic_records\n"
         "base = Path(sys.argv[1])\n"
         "recs = synthetic_records(per_class=12, root=base / 'masks')\n"
         "s = split(recs)\n"
@@ -293,8 +295,8 @@ def test_fine_tune_matches_pre_change_train_py(tmp_path):
         "Path(sys.argv[2]).write_text(json.dumps(r))\n"
     )
     result_file = tmp_path / "baseline.json"
-    env = {**os.environ, "PYTHONPATH": str(scratch)}
-    # No -I here: the scratch copy must be importable through PYTHONPATH.
+    env = {**os.environ, "PYTHONPATH": str(scratch / "src")}
+    # No -I here: the scratch baseline tree must be importable through PYTHONPATH.
     done = subprocess.run(
         [sys.executable, str(runner), str(tmp_path / "baseline_run"), str(result_file)],
         env=env,
