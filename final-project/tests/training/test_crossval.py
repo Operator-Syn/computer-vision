@@ -443,7 +443,11 @@ def test_without_out_dir_fit_still_receives_a_usable_directory(tmp_path):
 
 
 def test_importing_crossval_does_not_import_torch():
-    code = "import sys, totbb.training.crossval; sys.exit(1 if 'torch' in sys.modules else 0)"
+    code = (
+        "import sys; "
+        f"sys.path.insert(0, {str(Path(__file__).resolve().parents[2] / 'src')!r}); "
+        "import totbb.training.crossval; sys.exit(1 if 'torch' in sys.modules else 0)"
+    )
 
     completed = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
 
