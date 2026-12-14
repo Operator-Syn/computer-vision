@@ -1,3 +1,5 @@
+<!-- Generated from notebooks/01-method.ipynb. Edit the notebook, not this file. -->
+
 # Hand-made shape descriptors
 
 In this step I score four classical shape descriptors on the same pose-recognition task as the fine-tuned network. Each descriptor is a distance between two binary masks, and each classifier is one-nearest-neighbour: a test frame takes the pose of the training frame with the smallest distance. Nothing is fitted and nothing is random, so a descriptor run needs one seed.
