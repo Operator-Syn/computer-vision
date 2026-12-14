@@ -8,7 +8,7 @@ prove that.
 ## Running it
 
 ```bash
-PYTHONPATH=src .venv/bin/python -m totbb.demo replay \
+PYTHONPATH=src .venv/bin/python -m totbb.inference.demo replay \
   --run-dir runs/single-split/<name> \
   --manifest captures/manifest.csv
 ```
