@@ -21,8 +21,8 @@ import pytest
 torch = pytest.importorskip("torch", reason="pipeline tests need the train dependency group")
 cv2 = pytest.importorskip("cv2")
 
-from totbb.dataset import Record  # noqa: E402
-from totbb.train import (  # noqa: E402
+from totbb.data.dataset import Record  # noqa: E402
+from totbb.training.train import (  # noqa: E402
     IMAGENET_MEAN,
     IMAGENET_STD,
     MaskCache,
@@ -32,13 +32,14 @@ from totbb.train import (  # noqa: E402
     synthetic_records,
 )
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
+assert (REPO / "pyproject.toml").is_file(), f"project root not found at {REPO}"
 BASELINE_COMMIT = "e3d85a8"
 
 
 def _legacy_item(record, size, augment, rng):
     """Verbatim copy of the pre-change MaskDataset.__getitem__ body."""
-    from totbb.augment import augment_mask
+    from totbb.training.augment import augment_mask
 
     mask = cv2.imread(str(record.path), cv2.IMREAD_GRAYSCALE)
     if mask.shape[:2] != (size, size):
@@ -69,7 +70,7 @@ def _records(tmp_path, n=24):
 
 
 def _pose(i):
-    from totbb.dataset import POSES
+    from totbb.data.dataset import POSES
 
     return POSES[i % len(POSES)]
 
@@ -210,7 +211,7 @@ def test_normalise_batch_equals_per_sample_normalisation():
 
 
 def _split_records(root):
-    from totbb.dataset import split
+    from totbb.data.dataset import split
 
     records = synthetic_records(per_class=12, root=root)
     s = split(records)
@@ -282,8 +283,8 @@ def test_fine_tune_matches_pre_change_train_py(tmp_path):
     runner.write_text(
         "import json, sys\n"
         "from pathlib import Path\n"
-        "from totbb.dataset import split\n"
-        "from totbb.train import fine_tune, synthetic_records\n"
+        "from totbb.data.dataset import split\n"
+        "from totbb.training.train import fine_tune, synthetic_records\n"
         "base = Path(sys.argv[1])\n"
         "recs = synthetic_records(per_class=12, root=base / 'masks')\n"
         "s = split(recs)\n"
