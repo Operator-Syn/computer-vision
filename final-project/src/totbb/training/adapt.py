@@ -41,11 +41,19 @@ from torch import nn
 from torch.utils.data import DataLoader
 
 from ..baselines.classical import _score
+from ..baselines.descriptors import (
+    DEFAULT_BAND,
+    DEFAULT_POINTS,
+    DEFAULT_SCALE,
+    DESCRIPTOR_NAMES,
+    pairwise,
+    prepare,
+    recipe,
+)
 from ..data.dataset import POSES, Record, Split, read_manifest, split_groups
 from ..inference.demo import HeldOutError, verify_held_out
-from ..baselines.descriptors import DEFAULT_BAND, DEFAULT_POINTS, DEFAULT_SCALE, DESCRIPTOR_NAMES, pairwise, prepare, recipe
-from .layout import LayoutError, require_experiment_folder
 from ..inference.predict import load_model
+from .layout import LayoutError, require_experiment_folder
 from .train import MaskCache, MaskDataset, _epoch_pass, _make_optimizer, normalise_batch, seed_everything
 
 # The sizes the curve is read at. The last one is the whole pool, and the first one
