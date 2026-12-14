@@ -23,6 +23,7 @@ Keys while running:
 from __future__ import annotations
 
 import argparse
+import pickle
 import sys
 import time
 from typing import TYPE_CHECKING
@@ -365,12 +366,25 @@ def main(argv: list[str] | None = None) -> int:
 
     model: nn.Module | None = None
     if args.model is not None:
-        from .predict import load_model
+        try:
+            from .predict import load_model
+        except ImportError:
+            print(
+                "cannot load the model: the label needs the training dependencies; "
+                "install them with uv sync --group train",
+                file=sys.stderr,
+            )
+            return 2
 
         try:
             model = load_model(args.model)
-        except (OSError, ValueError) as error:
-            print(f"cannot load the model: {error}", file=sys.stderr)
+        except (OSError, ValueError, RuntimeError, EOFError, pickle.UnpicklingError) as error:
+            # torch.load reports a corrupt file as RuntimeError (bad zip or bad
+            # magic), EOFError (truncated or empty) or UnpicklingError (bad
+            # payload). Its messages can span lines; a single line is the
+            # contract the caller reads.
+            reason = (str(error).splitlines() or [f"the saved weights could not be read ({type(error).__name__})"])[0]
+            print(f"cannot load the model: {reason}", file=sys.stderr)
             return 2
 
     return run(device=args.device, settle=args.settle, mirror=not args.no_mirror, model=model, smooth=args.smooth)
