@@ -23,6 +23,10 @@ import pytest
 import torch
 
 import totbb.training.adapt as adapt_module
+from totbb.baselines.descriptors import DESCRIPTOR_NAMES, pairwise, prepare
+from totbb.data.dataset import POSES, Record, Split, read_manifest, split_groups
+from totbb.inference.demo import HeldOutError
+from totbb.inference.predict import load_model
 from totbb.training.adapt import (
     DEFAULT_N_VALUES,
     class_counts,
@@ -34,10 +38,6 @@ from totbb.training.adapt import (
     score_model,
     summarise_runs,
 )
-from totbb.data.dataset import POSES, Record, Split, read_manifest, split_groups
-from totbb.inference.demo import HeldOutError
-from totbb.baselines.descriptors import DESCRIPTOR_NAMES, pairwise, prepare
-from totbb.inference.predict import load_model
 from totbb.training.train import fine_tune, synthetic_records
 
 MANIFEST = Path("captures/manifest.csv")
