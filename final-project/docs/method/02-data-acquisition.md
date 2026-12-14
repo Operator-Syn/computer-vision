@@ -1,3 +1,5 @@
+<!-- Generated from notebooks/01-method.ipynb. Edit the notebook, not this file. -->
+
 # Data acquisition
 
 This step gets the raw silhouette images onto disk.
