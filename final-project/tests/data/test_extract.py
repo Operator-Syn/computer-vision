@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from totbb.dataset import POSES
-from totbb.extract import select_frames
+from totbb.data.dataset import POSES
+from totbb.data.extract import select_frames
 
 
 def test_defaults_keep_everything():
@@ -89,8 +89,8 @@ def _write_session(tmp_path, frames=12, height=240, width=320):
 
 def test_extract_session_writes_masks_and_manifest(tmp_path):
     """A synthetic take must produce masks and a manifest the loader can read."""
-    from totbb.dataset import read_manifest
-    from totbb.extract import extract_session
+    from totbb.data.dataset import read_manifest
+    from totbb.data.extract import extract_session
 
     session = _write_session(tmp_path)
     out = tmp_path / "out"
@@ -109,7 +109,7 @@ def test_extract_session_writes_masks_and_manifest(tmp_path):
 
 def test_extract_session_rejects_missing_reference(tmp_path):
     """Without a reference nothing can be segmented, so it fails before writing."""
-    from totbb.extract import extract_session
+    from totbb.data.extract import extract_session
 
     session = _write_session(tmp_path)
     (session / "reference.png").unlink()
@@ -120,8 +120,8 @@ def test_extract_session_rejects_missing_reference(tmp_path):
 
 def test_extraction_is_idempotent(tmp_path):
     """Re-running extraction must not duplicate manifest rows or leave stale masks."""
-    from totbb.dataset import read_manifest
-    from totbb.extract import extract_session
+    from totbb.data.dataset import read_manifest
+    from totbb.data.extract import extract_session
 
     session = _write_session(tmp_path)
     out = tmp_path / "out"
@@ -136,7 +136,7 @@ def test_extraction_is_idempotent(tmp_path):
 
 def test_extraction_clears_masks_when_fewer_are_kept(tmp_path):
     """A stricter setting must not leave the previous run's extra masks behind."""
-    from totbb.extract import extract_session
+    from totbb.data.extract import extract_session
 
     session = _write_session(tmp_path)
     out = tmp_path / "out"
