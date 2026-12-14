@@ -30,18 +30,27 @@ DIFF_DRIVER = "ipynb"
 WRAPPER = Path("scripts") / "nbstripout_safe.py"
 
 
-def repo_root() -> Path:
-    """Return the top level of the current git work tree."""
-    try:
-        out = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
-    except (subprocess.CalledProcessError, FileNotFoundError) as exc:
-        raise SystemExit(f"error: not inside a git checkout ({exc})") from exc
-    return Path(out)
+def project_root() -> Path:
+    """Return the project folder: the one holding ``scripts/``.
+
+    The git top level can be a parent of the project, so it is not used. Git itself
+    still resolves the repository from any folder inside it.
+    """
+    return Path(__file__).resolve().parent.parent
+
+
+def check_repository(root: Path) -> None:
+    """Fail before touching config when the project is not inside a git checkout."""
+    result = subprocess.run(
+        ["git", "rev-parse", "--is-inside-work-tree"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()
+        raise SystemExit(f"error: {root} is not inside a git checkout ({detail})")
 
 
 def venv_python(root: Path) -> Path | None:
@@ -60,24 +69,31 @@ def venv_python(root: Path) -> Path | None:
 
 
 def choose_interpreter(root: Path) -> Path:
-    """NBSTRIPOUT_PYTHON wins, then the project venv, then the running interpreter."""
+    """NBSTRIPOUT_PYTHON wins, then the project venv, then the running interpreter.
+
+    The result is absolute because git runs filter commands from the repository top
+    level, where a path relative to the user's shell no longer resolves. It is made
+    absolute with ``abspath`` and deliberately not resolved: a virtualenv's ``python``
+    is a symlink to the system interpreter, and resolving it drops the environment's
+    packages.
+    """
     override = os.environ.get("NBSTRIPOUT_PYTHON")
     if override:
-        candidate = Path(override)
+        candidate = Path(os.path.abspath(override))
         if not candidate.exists():
             raise SystemExit(f"error: NBSTRIPOUT_PYTHON does not exist: {candidate}")
         return candidate
 
     candidate = venv_python(root)
     if candidate:
-        return candidate
+        return Path(os.path.abspath(candidate))
 
     print(
         "warning: no .venv found; registering the filter against "
         f"{sys.executable}. Run 'uv sync' and rerun this script to use the project one.",
         file=sys.stderr,
     )
-    return Path(sys.executable)
+    return Path(os.path.abspath(sys.executable))
 
 
 def command_value(interpreter: Path, script: Path, *extra: str) -> str:
@@ -105,7 +121,8 @@ def check_nbstripout(interpreter: Path, script: Path) -> None:
 
 
 def main() -> int:
-    root = repo_root()
+    root = project_root()
+    check_repository(root)
     script = root / WRAPPER
     if not script.is_file():
         raise SystemExit(f"error: {script} is missing; copy the wrapper into scripts/")
@@ -117,7 +134,9 @@ def main() -> int:
     # tests and the document source depend on; nbstripout otherwise renumbers them.
     settings = {
         f"filter.{CLEAN_FILTER}.clean": command_value(interpreter, script, "--keep-id"),
-        # no smudge command: git passes content through untouched when it is unset
+        # cat passes content through unchanged: a required filter needs a smudge
+        # command, or checking out the notebook fails and leaves the file missing.
+        f"filter.{CLEAN_FILTER}.smudge": "cat",
         f"filter.{CLEAN_FILTER}.required": "true",
         f"diff.{DIFF_DRIVER}.textconv": command_value(interpreter, script, "--quiet", "-t", "--keep-id"),
     }
