@@ -16,7 +16,6 @@ import cv2
 import numpy as np
 import pytest
 
-from totbb.data.dataset import Record
 from totbb.baselines.descriptors import (
     DESCRIPTOR_NAMES,
     dtw_distances,
@@ -26,6 +25,7 @@ from totbb.baselines.descriptors import (
     prepare,
     turning_points,
 )
+from totbb.data.dataset import Record
 
 
 def write_mask(root: Path, name: str, mask: np.ndarray, pose: str = "standing") -> Record:
