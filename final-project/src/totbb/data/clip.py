@@ -4,7 +4,7 @@ Single responsibility: capture one short clip per condition, plus the empty-scen
 reference, and write a session description. Nothing is segmented here.
 
 Splitting capture from labelling is the point. A take is cheap to reshoot, and
-the masks are derived later by `totbb.extract`, which can be re-run with a
+the masks are derived later by `totbb.data.extract`, which can be re-run with a
 different threshold or a trimmed frame range without standing in front of the
 camera again. Mistakes cost seconds, not a dataset.
 
@@ -26,8 +26,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .background import BackgroundModel
-from .capture import DEFAULT_DEVICE, Camera, lock_exposure, restore_auto_exposure
+from ...camera.background import BackgroundModel
+from ...camera.capture import DEFAULT_DEVICE, Camera, lock_exposure, restore_auto_exposure
 
 WINDOW = "totbb — clip"
 PROMPT_COLOUR = (0, 220, 0)
