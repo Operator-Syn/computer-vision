@@ -117,7 +117,7 @@ def test_table_lists_exactly_the_modules_that_can_run() -> None:
         ):
             relative = path.relative_to(PACKAGE).with_suffix("")
             found[path.stem] = "totbb." + ".".join(relative.parts)
-    assert MODULES == found
+    assert found == MODULES
     assert set(TABLE) == set(MODULES) == set(COMMANDS)
 
 
