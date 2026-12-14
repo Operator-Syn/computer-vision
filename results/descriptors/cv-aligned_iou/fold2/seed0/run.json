@@ -1,0 +1,50 @@
+{
+  "test": {
+    "accuracy": 0.8846625766871166,
+    "macro_f1": 0.8829961657607086,
+    "confusion_matrix": [
+      [
+        169,
+        7,
+        7,
+        6
+      ],
+      [
+        15,
+        178,
+        12,
+        5
+      ],
+      [
+        5,
+        10,
+        158,
+        7
+      ],
+      [
+        7,
+        8,
+        5,
+        216
+      ]
+    ],
+    "classes": [
+      "standing",
+      "sitting",
+      "bending",
+      "lying"
+    ]
+  },
+  "selection": {
+    "descriptor": "aligned_iou",
+    "on": "none",
+    "reason": "1-nearest-neighbour has nothing to fit or select"
+  },
+  "history": [],
+  "recipe": {
+    "descriptor": "aligned_iou",
+    "alignment": "centroid at the image centre, square root of area set to scale",
+    "scale": 40.0,
+    "interpolation": "nearest"
+  }
+}
