@@ -19,7 +19,6 @@ from types import ModuleType
 import cv2
 import pytest
 
-
 ROOT = Path(__file__).resolve().parents[2]
 assert (ROOT / "pyproject.toml").is_file(), f"project root not found at {ROOT}"
 
