@@ -1,3 +1,5 @@
+<!-- Generated from notebooks/01-method.ipynb. Edit the notebook, not this file. -->
+
 # Experiment log: what was tried, what went wrong, what changed
 
 This is the trial-and-error record behind the results in
