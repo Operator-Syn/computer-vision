@@ -42,7 +42,12 @@ TEST_FILES: dict[str, set[str]] = {
     "baselines": {"test_classical", "test_descriptors"},
     "inference": {"test_demo", "test_predict"},
     "camera": {"test_background", "test_live", "test_silhouette"},
-    "scripts": {"test_check_training_procedure", "test_export_records", "test_figures"},
+    "scripts": {
+        "test_check_training_procedure",
+        "test_export_method_docs",
+        "test_export_records",
+        "test_figures",
+    },
 }
 
 TOP_TESTS = {"test_main", "test_split_record", "test_layout_areas"}
