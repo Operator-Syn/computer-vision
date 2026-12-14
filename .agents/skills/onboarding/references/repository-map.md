@@ -40,6 +40,7 @@ Commands run from `final-project/`; that folder is what its own documents call "
 | Saved records, results tables, figures | `final-project/docs/method/11-results-records.md` | `final-project/scripts/export_records.py`, `final-project/scripts/results_tables.py`, `final-project/scripts/make_figures.py`, `final-project/results/`, `final-project/docs/images/`, `final-project/tests/scripts/test_export_records.py`, `final-project/tests/scripts/test_figures.py` |
 | Read or explain a figure | `final-project/docs/method/12-reading-the-figures.md` | `final-project/docs/images/`, `final-project/scripts/make_figures.py` |
 | Look up a measured number or a past decision | `final-project/docs/course/02-progress.md` | `final-project/docs/method/06-experiment-log.md`, `final-project/results/` |
+| Edit a method document, or change how the documents are produced | `final-project/notebooks/01-method.ipynb`, `final-project/notebooks/README.md` | `final-project/scripts/export_method_docs.py`, `final-project/scripts/setup_notebook_filters.py`, `final-project/scripts/nbstripout_safe.py`, `final-project/tests/scripts/test_export_method_docs.py`, `final-project/tests/scripts/test_setup_notebook_filters.py` |
 | Add, move or rename a module | `final-project/tests/test_layout_areas.py`, `final-project/src/totbb/__main__.py` | the area package under `final-project/src/totbb/`, `final-project/tests/test_main.py` |
 | Edit a document | `final-project/README.md` (its Layout section lists every document) | the document's own folder under `final-project/docs/` |
 
@@ -97,6 +98,11 @@ Each of these is visible in the checkout; open the cited file before relying on 
   `effective_recipe` for what ran (`final-project/docs/method/04-pipeline.md`, Run record).
 - **Run folders are laid out by rule.** Results go in `runs/<experiment>/...`, never directly in `final-project/runs/`;
   `final-project/src/totbb/training/layout.py` refuses it, and the sweep scripts share `final-project/scripts/lib/grid.sh`.
+- **The method documents are generated.** The twelve `final-project/docs/method/*.md` files are exported from
+  `final-project/notebooks/01-method.ipynb`: edit the notebook, then run `final-project/scripts/export_method_docs.py`.
+  A hand edit to a document is reported by its `--check` mode and by `final-project/tests/scripts/test_export_method_docs.py`.
+  The notebook is committed without outputs through a git filter that each clone registers once with
+  `final-project/scripts/setup_notebook_filters.py` (`final-project/notebooks/README.md`).
 - **Heavy jobs.** The sweep and adaptation scripts and `final-project/scripts/profile_input_pipeline.py` train on a CUDA
   device from a separate environment (`final-project/.venv-gpu/`, documented in
   `final-project/docs/method/04-pipeline.md`). Training, cross-validation and adaptation are long runs.
