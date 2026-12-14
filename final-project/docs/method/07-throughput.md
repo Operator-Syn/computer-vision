@@ -1,3 +1,5 @@
+<!-- Generated from notebooks/01-method.ipynb. Edit the notebook, not this file. -->
+
 # Throughput: where an epoch's time goes, and what did not help
 
 The question was whether the CPU limits training speed and whether more CPU parallelism or
