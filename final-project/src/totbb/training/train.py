@@ -57,8 +57,8 @@ from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
 from ..data.audit import audit_split, format_audit
-from .augment import MAX_ROTATION_DEG, MAX_SHIFT, MAX_ZOOM, MORPH_CHANCE, augment_mask
 from ..data.dataset import POSES, Record, read_manifest, split, split_groups
+from .augment import MAX_ROTATION_DEG, MAX_SHIFT, MAX_ZOOM, MORPH_CHANCE, augment_mask
 from .layout import LayoutError, require_experiment_folder
 
 if TYPE_CHECKING:
