@@ -79,14 +79,14 @@ A run made before the split record existed still replays. Nothing in it names th
 so an older run is checked by the frame count, the re-scored accuracy and the sixteen
 cells of the recorded confusion matrix. On the final single-split model the re-score
 reproduced all sixteen cells exactly, and a model scored on another partition would have
-to reproduce them to within four frames. The record closes the remaining gap: a run that
+to reproduce them to within four cells. The record closes the remaining gap: a run that
 names its split is checked against it directly.
 
 A run that carries a split record naming another mode or a purge is refused on that
 record, before any weights are loaded. An older run has no record to read, so it is
 refused only when its frame count, its re-scored accuracy or the sixteen cells of its
 recorded confusion matrix disagrees; a model scored on another partition of the same
-size would still have to reproduce all sixteen cells to within four frames.
+size would still have to reproduce all sixteen cells to within four cells.
 
 ## What the displayed confidence is not
 
