@@ -15,8 +15,8 @@ import pytest
 
 torch = pytest.importorskip("torch", reason="training tests need the train dependency group")
 
-from totbb.dataset import POSES, split  # noqa: E402
-from totbb.train import (  # noqa: E402
+from totbb.data.dataset import POSES, split  # noqa: E402
+from totbb.training.train import (  # noqa: E402
     STAGE1_LR,
     STAGE2_LR,
     MaskCache,
@@ -430,7 +430,7 @@ def test_regularisation_diagnostics_fire_on_their_own_thresholds():
 @pytest.mark.parametrize("value", ["-0.5", "-0.0001", "1.5", "2"])
 def test_a_purge_outside_zero_to_one_is_refused_before_any_work(value, tmp_path):
     """F13: a negative --purge used to read as 'off' and silently disable purging."""
-    from totbb.train import main
+    from totbb.training.train import main
 
     with pytest.raises(SystemExit) as raised:
         main(["--smoke", f"--purge={value}", "--out", str(tmp_path / "run")])
@@ -463,7 +463,7 @@ def test_a_default_run_does_not_pin_the_kernels_and_says_so_in_its_record(tmp_pa
 
 
 def test_the_single_run_command_exposes_the_switch_and_defaults_it_off(monkeypatch, tmp_path):
-    import totbb.train as train
+    import totbb.training.train as train
 
     seen = {}
 
