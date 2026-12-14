@@ -25,9 +25,9 @@ from pathlib import Path
 
 import pytest
 
-from totbb.audit import accuracy_interval
-from totbb.crossval import CVResult, Fold, cross_validate, group_folds, verify_folds
-from totbb.dataset import POSES, Record
+from totbb.data.audit import accuracy_interval
+from totbb.training.crossval import CVResult, Fold, cross_validate, group_folds, verify_folds
+from totbb.data.dataset import POSES, Record
 
 
 def make_records(groups_per_class: int | dict[str, int] = 10, frames_per_group: int = 1) -> list[Record]:
@@ -443,7 +443,7 @@ def test_without_out_dir_fit_still_receives_a_usable_directory(tmp_path):
 
 
 def test_importing_crossval_does_not_import_torch():
-    code = "import sys, totbb.crossval; sys.exit(1 if 'torch' in sys.modules else 0)"
+    code = "import sys, totbb.training.crossval; sys.exit(1 if 'torch' in sys.modules else 0)"
 
     completed = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
 
@@ -451,7 +451,7 @@ def test_importing_crossval_does_not_import_torch():
 
 
 def test_dry_run_prints_fold_sizes_without_training(tmp_path, capsys):
-    from totbb.crossval import main
+    from totbb.training.crossval import main
 
     manifest = tmp_path / "manifest.csv"
     rows = ["participant,session,distance_m,pose,frame_index,path"]
@@ -500,7 +500,7 @@ def test_purge_fold_hook_drops_twins_and_keeps_the_fold_shape(tmp_path):
     import cv2
     import numpy as np
 
-    from totbb.crossval import Fold, purge_fold
+    from totbb.training.crossval import Fold, purge_fold
 
     def mask(path, bar):
         image = np.zeros((128, 128), np.uint8)
@@ -527,7 +527,7 @@ def test_recipe_parser_gives_an_optional_parameter_a_flag():
     Regression: the parser typed flags from the default, and None has no type, so
     the option silently did not exist and a sweep died on its first use of it.
     """
-    from totbb.crossval import _recipe_parser
+    from totbb.training.crossval import _recipe_parser
 
     def fake_fit(
         train_records, val_records, test_records, out_dir, *, head_dropout: float | None = None, epochs: int = 3
@@ -543,8 +543,8 @@ def test_recipe_parser_gives_an_optional_parameter_a_flag():
 
 def test_recipe_parser_exposes_the_optimizer_axis():
     """`--optimizer` must reach `fine_tune`, or the grid cannot vary it from the CLI."""
-    from totbb.crossval import _recipe_parser
-    from totbb.train import fine_tune
+    from totbb.training.crossval import _recipe_parser
+    from totbb.training.train import fine_tune
 
     parser = _recipe_parser(fine_tune, {"train_records", "val_records", "test_records", "out_dir"})
     assert vars(parser.parse_args(["--optimizer", "sgd"])) == {"optimizer": "sgd"}
@@ -558,8 +558,8 @@ def test_recipe_parser_turns_a_bool_into_a_no_flag():
     `type=bool` would parse every string, including "false", as True, so an
     augmentation-ablation row would silently run with augmentation on.
     """
-    from totbb.crossval import _recipe_parser
-    from totbb.train import fine_tune
+    from totbb.training.crossval import _recipe_parser
+    from totbb.training.train import fine_tune
 
     parser = _recipe_parser(fine_tune, {"train_records", "val_records", "test_records", "out_dir"})
     assert vars(parser.parse_args(["--no-augment"])) == {"augment": False}
@@ -613,7 +613,7 @@ def test_a_purge_hook_that_moves_adds_or_empties_is_refused_with_the_fold_index(
 
 
 def test_verify_purged_fold_refuses_a_group_in_two_sets():
-    from totbb.crossval import verify_purged_fold
+    from totbb.training.crossval import verify_purged_fold
 
     shared = Record(Path("a.png"), "public", "g1", POSES[0], 0)
     other = Record(Path("b.png"), "public", "g1", POSES[0], 1)
@@ -642,7 +642,7 @@ def test_a_hook_that_only_removes_frames_is_accepted_and_the_scored_counts_are_s
 
 
 def test_format_result_prints_scored_sizes_and_post_purge_test_counts_per_class():
-    from totbb.crossval import format_result
+    from totbb.training.crossval import format_result
 
     records = make_records(groups_per_class=10)
     result = cross_validate(records, scripted_fit([0] * 5), k=5, purge=lambda f: replace(f, test=f.test[1:]))
@@ -768,8 +768,8 @@ def test_macro_f1_agrees_with_the_trainer_on_random_matrices():
     pytest.importorskip("torch")
     import random
 
-    from totbb.crossval import macro_f1
-    from totbb.train import macro_f1 as trainer_macro_f1
+    from totbb.training.crossval import macro_f1
+    from totbb.training.train import macro_f1 as trainer_macro_f1
 
     rng = random.Random(0)
     for _ in range(200):
@@ -796,7 +796,7 @@ def test_the_wilson_numerator_is_the_expected_count_correct_over_the_distinct_fr
 
 
 def test_purge_fold_hook_carries_its_settings():
-    from totbb.crossval import purge_fold
+    from totbb.training.crossval import purge_fold
 
     assert purge_fold(0.9, "train").settings == {"threshold": 0.9, "drop": "train"}
     assert purge_fold().settings == {"threshold": 0.85, "drop": "heldout"}
@@ -807,7 +807,7 @@ NON_JSON_DEFAULT = object()
 
 
 def test_cv_json_records_the_purge_setting_and_the_effective_recipe(tmp_path):
-    from totbb.crossval import purge_fold
+    from totbb.training.crossval import purge_fold
 
     def fit(
         train,
@@ -1049,13 +1049,13 @@ def test_cv_json_records_which_runs_were_reused(tmp_path):
 
 
 def test_the_crossval_cli_has_a_resume_flag_that_prints_reused_runs(tmp_path, monkeypatch, capsys):
-    import totbb.crossval as crossval
-    import totbb.train as train  # imports torch lazily inside functions only if needed
+    import totbb.training.crossval as crossval
+    import totbb.training.train as train  # imports torch lazily inside functions only if needed
 
     records = make_records()
     fit = resumable_fit()
     monkeypatch.setattr(train, "fine_tune", fit)
-    monkeypatch.setattr("totbb.dataset.read_manifest", lambda path: records)
+    monkeypatch.setattr("totbb.data.dataset.read_manifest", lambda path: records)
     argv = ["--manifest", "x.csv", "--out", str(tmp_path), "--resume"]
 
     assert crossval.main(argv) == 0
