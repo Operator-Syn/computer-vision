@@ -26,8 +26,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from ...camera.background import BackgroundModel
-from ...camera.capture import DEFAULT_DEVICE, Camera, lock_exposure, restore_auto_exposure
+from ..camera.background import BackgroundModel
+from ..camera.capture import DEFAULT_DEVICE, Camera, lock_exposure, restore_auto_exposure
 
 WINDOW = "totbb — clip"
 PROMPT_COLOUR = (0, 220, 0)
