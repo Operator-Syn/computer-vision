@@ -18,7 +18,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from ...camera.silhouette import Silhouette
+from ..camera.silhouette import Silhouette
 
 # Side length of the canonical image in pixels. 128 is the smallest size at which
 # a raised arm and a lowered one remain distinguishable after resampling, and it
