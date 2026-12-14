@@ -20,7 +20,7 @@ take is reshot alone and does not restart the work.
 5. Check it with the preview:
 
 ```bash
-uv run python -m totbb.live
+uv run python -m totbb.camera.live
 ```
 
 If your feet are clipped, step back. Press `q`.
@@ -30,14 +30,14 @@ If your feet are clipped, step back. Press `q`.
 Record one pose and check it before recording anything else.
 
 ```bash
-uv run python -m totbb.clip --participant p1 --poses idle
+uv run python -m totbb.data.clip --participant p1 --poses idle
 ```
 
 Step out of frame for the calibration, then stand at your position, press `space`,
 wait for the countdown, and hold the pose. Press `q`. Then extract it and look:
 
 ```bash
-uv run python -m totbb.extract --session captures/sessions/p1/<timestamp>
+uv run python -m totbb.data.extract --session captures/sessions/p1/<timestamp>
 ```
 
 Open a few files in `captures/p1/idle/`. Check, in order, that the body is solid
@@ -52,15 +52,15 @@ drop the first frames with `--skip`.
 ## A full set of poses
 
 ```bash
-uv run python -m totbb.clip --participant p1 --poses idle,arms_out,arms_up,crouch
-uv run python -m totbb.extract --session captures/sessions/p1/<timestamp>
+uv run python -m totbb.data.clip --participant p1 --poses idle,arms_out,arms_up,crouch
+uv run python -m totbb.data.extract --session captures/sessions/p1/<timestamp>
 ```
 
 Each pose should report a plausible number of masks. A pose reporting far fewer,
 or `0`, means that take is wrong. Reshooting one pose is a separate short session:
 
 ```bash
-uv run python -m totbb.clip --participant p1 --poses arms_up
+uv run python -m totbb.data.clip --participant p1 --poses arms_up
 ```
 
 Re-extracting that session merges into the same output tree. Earlier rows for the
@@ -84,7 +84,7 @@ so a set recorded with the names above will not load.
 
 ## Splitting recordings
 
-The session split in `totbb.dataset` holds out the newest session and refuses to
+The session split in `totbb.data.dataset` holds out the newest session and refuses to
 split when only one session exists, rather than producing a leaky frame-level
 split. This applies only to recordings made with the camera. The public dataset
 uses the group-disjoint split instead.
@@ -92,7 +92,7 @@ uses the group-disjoint split instead.
 ## Checking the camera
 
 ```bash
-uv run python -m totbb.probe --frames 5
+uv run python -m totbb.camera.probe --frames 5
 ```
 
 This confirms the camera is still healthy. How many masks a recording yields is
