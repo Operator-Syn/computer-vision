@@ -10,7 +10,7 @@ The notebook uses its own environment, `.venv-notebooks/`, so it does not touch 
 UV_PROJECT_ENVIRONMENT=.venv-notebooks uv sync --frozen --no-default-groups --group notebooks --no-install-project
 ```
 
-Register the git filter once per clone, so a notebook is stripped of outputs when it is committed and the diff of a notebook shows its cells:
+Register the git filter once per clone, so a notebook is stripped of outputs when it is committed and the diff of a notebook shows its cells. Run it from the project root: the relative interpreter path is resolved against the folder you run it from.
 
 ```bash
 NBSTRIPOUT_PYTHON=.venv-notebooks/bin/python python scripts/setup_notebook_filters.py
