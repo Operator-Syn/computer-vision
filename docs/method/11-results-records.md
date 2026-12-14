@@ -26,6 +26,15 @@ The copy keeps the relative path of each file, so `runs/descriptors/cv-raw_iou/c
 many files it copied and how many bytes they hold. Running it again copies nothing that is already there and
 says so, which makes it safe to run before every commit.
 
+The copy also rewrites the folder the command is run from. Some records hold that folder as an absolute path,
+because a run was given its input that way; the prefix is replaced with nothing, so a record naming
+`/home/…/runs/single-split/final` is written with `runs/single-split/final` instead. I decode the record as
+UTF-8, replace the prefix and encode it again, and nothing else in the file changes, byte for byte. A record
+that is not valid UTF-8 is refused instead of copied raw. If a copied record still names an absolute path
+under a home directory, the command copies it unchanged and prints one warning line with the first such file
+and how many there are: that path belongs to no working tree, so I keep the record faithful and decide about
+it before publishing.
+
 To see what would be copied without touching the folder:
 
 ```bash
