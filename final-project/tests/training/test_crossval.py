@@ -656,7 +656,7 @@ def test_format_result_prints_scored_sizes_and_post_purge_test_counts_per_class(
 
 
 def test_dry_run_with_purge_prints_post_purge_sizes_and_deviation_as_informational(tmp_path, capsys, monkeypatch):
-    from totbb import crossval
+    from totbb.training import crossval
 
     manifest = tmp_path / "manifest.csv"
     rows = ["participant,session,distance_m,pose,frame_index,path"]
@@ -677,7 +677,7 @@ def test_dry_run_with_purge_prints_post_purge_sizes_and_deviation_as_information
 
 
 def test_a_negative_purge_is_refused_by_the_crossval_cli(tmp_path):
-    from totbb import crossval
+    from totbb.training import crossval
 
     with pytest.raises(SystemExit):
         crossval.main(["--manifest", str(tmp_path / "none.csv"), "--dry-run", "--purge=-0.5"])
@@ -751,7 +751,7 @@ def test_duplicate_seeds_are_refused_before_any_run():
 
 def test_a_frame_scored_in_two_folds_is_refused(monkeypatch):
     """F8: frames_tested counts distinct frames, so overlap between folds is an error, not a count."""
-    from totbb import crossval
+    from totbb.training import crossval
 
     records = make_records(groups_per_class=10)
     folds = group_folds(records, 5)
