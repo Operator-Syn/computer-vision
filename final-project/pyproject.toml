@@ -49,7 +49,7 @@ packages = ["src/totbb"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-extend-exclude = ["runs", "data", "captures", ".work"]   # generated output and scratch, never source
+extend-exclude = ["runs", "data", "captures"]   # generated output, never source
 
 [tool.ruff.lint]
 # Explicit, so a ruff upgrade cannot change what passes.
