@@ -49,16 +49,20 @@ of recognition.
 Before the first frame is drawn, `replay` rebuilds the test half of the single group
 split from the manifest: whole near-duplicate groups are held out, the same way the
 training command holds them out. It then scores the loaded model on every rebuilt frame
-and compares two numbers with the run record:
+and compares three things with the run record:
 
 1. The number of frames must equal the sum of the confusion matrix in `run.json`.
 2. The number correct must agree with the recorded test accuracy to within two frames.
+3. The sixteen cells of the re-scored confusion matrix must agree with the recorded one,
+   counted as a total difference, to within four cells.
 
 Two frames of slack is deliberate. Inference on a different device can flip one call
-whose scores are nearly tied, and that is not evidence that the frames are wrong. A
-model scored on a different partition misses by very much more than two frames.
+whose scores are nearly tied, and that is not evidence that the frames are wrong. One
+frame that flips moves two cells of the matrix, so the cell budget is twice the frame
+budget and allows the same two frames. A model scored on a different partition misses
+by very much more than that.
 
-When either comparison fails, the command prints that the model and the frames do not
+When a comparison fails, the command prints that the model and the frames do not
 belong together and exits non-zero without drawing or writing anything. A cross-
 validation fold fails this check by construction: its held-out frames are one fold's
 groups, not the single split's test groups, so its record cannot describe the frames
@@ -72,15 +76,17 @@ manifest bytes and the same test frame count, and it refuses a mismatch before i
 any weights, naming the field that disagreed and both values.
 
 A run made before the split record existed still replays. Nothing in it names the split,
-so the two checks above are the only evidence, and a run scored on another partition of
-the same size could pass both. The record closes that gap: a run that names its split is
-checked against it, and an older run falls back to the frame count and the re-scored
-accuracy.
+so an older run is checked by the frame count, the re-scored accuracy and the sixteen
+cells of the recorded confusion matrix. On the final single-split model the re-score
+reproduced all sixteen cells exactly, and a model scored on another partition would have
+to reproduce them to within four frames. The record closes the remaining gap: a run that
+names its split is checked against it directly.
 
 A run that carries a split record naming another mode or a purge is refused on that
 record, before any weights are loaded. An older run has no record to read, so it is
-refused only when its frame count or its re-scored accuracy disagrees, and a run
-scored on another partition of the same size can survive both.
+refused only when its frame count, its re-scored accuracy or the sixteen cells of its
+recorded confusion matrix disagrees; a model scored on another partition of the same
+size would still have to reproduce all sixteen cells to within four frames.
 
 ## What the displayed confidence is not
 
