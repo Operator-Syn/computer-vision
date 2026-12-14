@@ -38,8 +38,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .audit import accuracy_interval, minimum_detectable_difference
-from .dataset import POSES, Record
+from ...data.audit import accuracy_interval, minimum_detectable_difference
+from ...data.dataset import POSES, Record
 from .layout import LayoutError, require_experiment_folder
 
 # How far a fold's test class shares may sit from the dataset's before
@@ -337,7 +337,7 @@ def verify_purged_fold(original: Any, purged: Any) -> None:
 def macro_f1(matrix: Sequence[Sequence[int]]) -> float:
     """Return macro-averaged F1 from a confusion matrix (true by predicted).
 
-    Defined exactly as `totbb.train.macro_f1`: unweighted over the classes, and a
+    Defined exactly as `totbb.training.train.macro_f1`: unweighted over the classes, and a
     class with no true and no predicted frames is skipped. Repeated here so this
     module needs no deep-learning framework, and checked against the trainer's by a test.
     """
@@ -582,7 +582,7 @@ def cross_validate(
 
     Args:
         records: every record from the manifest; `session` holds the group id.
-        fit: the trainer, with the call shape of `totbb.train.fine_tune`:
+        fit: the trainer, with the call shape of `totbb.training.train.fine_tune`:
             `fit(train, validation, test, out_dir, seed=..., **recipe)`. It must
             return a run record whose `["test"]` holds `accuracy`, `macro_f1` and
             `confusion_matrix`.
@@ -788,8 +788,8 @@ def purge_fold(threshold: float = 0.85, drop: str = "heldout") -> Callable[[Fold
     """
 
     def hook(fold: Fold) -> Fold:
-        from .dataset import Split
-        from .purge import purge_split
+        from ...data.dataset import Split
+        from ...data.purge import purge_split
 
         wrapped = Split(train=fold.train, validation=fold.validation, adaptation_pool=(), test=fold.test)
         purged, _ = purge_split(wrapped, threshold=threshold, drop=drop)
@@ -885,12 +885,12 @@ def main(argv: list[str] | None = None) -> int:
     """Command-line entry point.
 
     Usage:
-        python -m totbb.crossval --manifest captures/manifest.csv --k 5 --seeds 0 \\
+        python -m totbb.training.crossval --manifest captures/manifest.csv --k 5 --seeds 0 \\
             --out runs/<experiment>/cv-<name> --device cuda [--resume] [--label-smoothing 0.1 ...]
-        python -m totbb.crossval --manifest captures/manifest.csv --dry-run
+        python -m totbb.training.crossval --manifest captures/manifest.csv --dry-run
 
     Recipe options such as `--stage2-epochs` are read from the signature of
-    `totbb.train.fine_tune`, so only options it accepts exist, and they are
+    `totbb.training.train.fine_tune`, so only options it accepts exist, and they are
     forwarded as keyword arguments. They are therefore not listed in `--help`,
     which must not import torch. A dry run never imports the trainer and ignores
     them.
@@ -927,7 +927,7 @@ def main(argv: list[str] | None = None) -> int:
     if not 0.0 <= args.purge <= 1.0:
         parser.error(f"--purge must be between 0 and 1 (0 = off), got {args.purge}")
 
-    from .dataset import read_manifest
+    from ...data.dataset import read_manifest
 
     records = read_manifest(args.manifest)
     folds = group_folds(records, args.k)
