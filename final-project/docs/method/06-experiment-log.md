@@ -602,7 +602,7 @@ while the pinned runs match to every digit (0.51986 twice). Free kernels alone g
 Two of the three free runs landed on the same accuracy, so a single repeat can look identical by chance,
 which is a reason to repeat more than twice.
 
-**H3. The change.** `fine_tune` takes `deterministic`, default off; `python -m totbb.train --deterministic`
+**H3. The change.** `fine_tune` takes `deterministic`, default off; `python -m totbb.training.train --deterministic`
 and, through `crossval`, `--deterministic` turn it on. The record stores `recipe.deterministic`. The tests
 that compare two code paths bit for bit pass it explicitly, and two new tests pin the default, the
 process-wide switch being set again on every run, and the command-line flag. 285 pass. The checker no
