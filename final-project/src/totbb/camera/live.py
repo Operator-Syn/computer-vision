@@ -35,14 +35,14 @@ import numpy as np
 
 from .background import BackgroundModel
 from .capture import Camera
-from ...data.dataset import POSES
-from ...data.normalise import canonical_mask
+from ..data.dataset import POSES
+from ..data.normalise import canonical_mask
 from .silhouette import extract
 
 if TYPE_CHECKING:
     from torch import nn
 
-    from ...inference.predict import Prediction, Smoother
+    from ..inference.predict import Prediction, Smoother
     from .silhouette import Silhouette
 
 WINDOW = "totbb — live"
@@ -121,7 +121,7 @@ def classify(model: nn.Module, smoother: Smoother, silhouette: Silhouette | None
         smoother.reset()
         return None
 
-    from ...inference.predict import predict
+    from ..inference.predict import predict
 
     return smoother.update(predict(model, canonical_mask(silhouette)).probabilities)
 
@@ -239,7 +239,7 @@ def run(
     background = BackgroundModel(settle_frames=settle)
     smoother: Smoother | None = None
     if model is not None:
-        from ...inference.predict import Smoother as SmootherWindow
+        from ..inference.predict import Smoother as SmootherWindow
 
         smoother = SmootherWindow(window=smooth)
     processing_ms: list[float] = []
@@ -448,7 +448,7 @@ def main(argv: list[str] | None = None) -> int:
     model: nn.Module | None = None
     if args.model is not None:
         try:
-            from ...inference.predict import load_model
+            from ..inference.predict import load_model
         except ImportError:
             print(
                 "cannot load the model: the label needs the training dependencies; "
