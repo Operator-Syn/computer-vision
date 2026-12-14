@@ -10,8 +10,8 @@ import cv2
 import numpy as np
 import pytest
 
-from totbb.normalise import canonical_mask, empty_mask
-from totbb.silhouette import extract
+from totbb.data.normalise import canonical_mask, empty_mask
+from totbb.camera.silhouette import extract
 
 
 def frame(height: int = 480, width: int = 640) -> np.ndarray:
