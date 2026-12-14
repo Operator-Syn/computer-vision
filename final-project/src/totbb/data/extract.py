@@ -24,9 +24,9 @@ from typing import Any
 
 import cv2
 
-from ...camera.background import DEFAULT_DIFFERENCE_THRESHOLD, BackgroundModel
+from ..camera.background import DEFAULT_DIFFERENCE_THRESHOLD, BackgroundModel
 from .normalise import DEFAULT_SIZE, canonical_mask
-from ...camera.silhouette import DEFAULT_MIN_AREA_RATIO, extract
+from ..camera.silhouette import DEFAULT_MIN_AREA_RATIO, extract
 
 MANIFEST_COLUMNS = [
     "participant",
