@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 import pytest
 
-from totbb.augment import augment_mask, is_binary
+from totbb.training.augment import augment_mask, is_binary
 
 
 def sample_mask(size: int = 128) -> np.ndarray:
