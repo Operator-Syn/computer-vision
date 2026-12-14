@@ -304,7 +304,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.smoke:
-        from ...training.train import synthetic_records
+        from ..training.train import synthetic_records
 
         records = synthetic_records(per_class=30)
         print("smoke mode: synthetic shapes, not captures\n")
