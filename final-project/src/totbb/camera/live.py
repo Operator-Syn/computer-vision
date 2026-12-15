@@ -233,6 +233,12 @@ def touches_edge(bbox: tuple[int, int, int, int], frame_shape: tuple[int, ...], 
     return x <= margin or y <= margin or x + width >= frame_width - margin or y + height >= frame_height - margin
 
 
+def _check_min_confidence(min_confidence: float) -> None:
+    """Refuse a confidence cutoff outside the probability range."""
+    if not 0.0 <= min_confidence <= 1.0:
+        raise ValueError(f"min_confidence must be in 0..1, got {min_confidence}")
+
+
 def decide_label(prediction: Prediction | None, cut_off: bool, min_confidence: float = DEFAULT_MIN_CONFIDENCE) -> Label:
     """Choose the one label value the view and the log both read.
 
@@ -251,8 +257,7 @@ def decide_label(prediction: Prediction | None, cut_off: bool, min_confidence: f
     Raises:
         ValueError: if `min_confidence` is outside 0..1.
     """
-    if not 0.0 <= min_confidence <= 1.0:
-        raise ValueError(f"min_confidence must be in 0..1, got {min_confidence}")
+    _check_min_confidence(min_confidence)
     if cut_off:
         return Label(STATUS_CUT_OFF, None, None)
     if prediction is None:
@@ -414,6 +419,7 @@ def run(
             Not caught here: a dead camera has nothing to preview.
         ValueError: if `smooth` is below 1, or `min_confidence` is outside 0..1.
     """
+    _check_min_confidence(min_confidence)
     background = BackgroundModel(settle_frames=settle)
     smoother: Smoother | None = None
     if model is not None:
