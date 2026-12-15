@@ -1,8 +1,9 @@
 """The package-level help: what exists, and how to run one thing.
 
 `python -m totbb` prints every command with one line each, the commands I actually
-use, and the demo caveat. `python -m totbb <command> [args...]` forwards to that
-command's module as `__main__`, so each module keeps its own `--help`. Nothing
+use, the demo caveat, and the interactive launcher. `python -m totbb <command>
+[args...]` forwards to that command's module as `__main__`, so each module keeps
+its own `--help`. Nothing
 here imports cv2, torch or another `totbb` module, so the overview is instant even
 where the training dependencies are absent.
 
@@ -32,6 +33,7 @@ COMMANDS: Final[dict[str, str]] = {
     "public": "canonicalise the public silhouette dataset into masks and a manifest",
     "purge": "show what near-twin purging removes from the split",
     "train": "two-stage fine-tuning for silhouette pose classification",
+    "tui": "interactive launcher: pick a command, fill its options, run it",
 }
 
 # The module each command runs as `__main__`. The areas import each other, so the
@@ -49,6 +51,7 @@ MODULES: Final[dict[str, str]] = {
     "public": "totbb.data.public",
     "purge": "totbb.data.purge",
     "train": "totbb.training.train",
+    "tui": "totbb.interface.tui",
 }
 
 USAGE: Final = "usage: python -m totbb [command] [args...]"
