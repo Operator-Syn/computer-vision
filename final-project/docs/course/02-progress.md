@@ -20,7 +20,7 @@ adaptation sweep are in section 2, "Baseline and adaptation".
 
 | Milestone | Status | Notes |
 |-----------|--------|-------|
-| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit, mask-safe augmentation, near-twin purge, group 5-fold, resumable sweeps and a cached input pipeline, an enforced `runs/` layout; 405 tests, and the whole repository passes `ruff` and `basedpyright` |
+| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit, mask-safe augmentation, near-twin purge, group 5-fold, resumable sweeps and a cached input pipeline, an enforced `runs/` layout, and the whole repository passes `ruff` and `basedpyright` |
 | Dataset Preparation | Complete | 4,800 public frames ingested, grouped and split |
 | Initial Training | Complete | Four GPU seeds and one CPU run on the single split: 0.909 mean, sd 0.011. Made with pinned kernels; the run records have since been deleted |
 | Baseline Evaluation | Complete | The four hand-crafted descriptors, scored once on the same five group folds and the same purge as the network: raw pixel IoU 0.8880, centroid-aligned IoU 0.8891, turning-angle DTW 0.7119, Hu moments 0.5249. The network is ahead of every one on all five folds (section 2, "Baseline and adaptation") |
