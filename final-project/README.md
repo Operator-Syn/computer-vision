@@ -171,7 +171,13 @@ stateDiagram-v2
     Idle --> Calibrating: c pressed
 ```
 
-Press `c` with nobody in frame to relearn the room.
+Press `c` with nobody in frame to relearn the room. The viewer locks the camera
+exposure by default and restores automatic exposure when it exits, so a person
+stepping into frame does not shift the brightness the reference was built at;
+`--auto-exposure` turns that off. I calibrate the empty room at every launch
+because the reference is built from 25 empty-scene frames at the start and kept
+in memory only, so each launch starts without one. Press `c` again after the
+camera or the light moves.
 
 With `--model runs/single-split/final` the viewer also labels the person it sees.
 That label is a demo, not a result. The model was trained on public-dataset
