@@ -215,7 +215,7 @@ screen: pick a command on the left, fill in its options on the right, watch the
 exact shell command build up, then press `r` to run it in the terminal. `live`
 and `demo` have real forms; every other command takes free extra arguments. The
 fields validate the rules the commands enforce (`settle` at least 3; `smooth`
-at least 1 when a model is chosen; a model or run folder holding `run.json` and
+at least 1 and `min confidence` from 0 to 1 when a model is chosen; a model or run folder holding `run.json` and
 `model.pt`; a log needs a model, a path and no existing file at that path;
 `count` at least 1 and `fps` above zero for `demo`; balanced quotes in extra
 arguments) and disable Run until they pass. `c` copies the
