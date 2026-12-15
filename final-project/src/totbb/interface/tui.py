@@ -147,12 +147,15 @@ def default_log_path(now: datetime | None = None) -> str:
     return f"logs/live-{stamp}.csv"
 
 
-def resolved_log_path(state: FormState) -> str:
+def resolved_log_path(state: FormState, home: Path | None = None) -> str:
     """The live log path with `~` expanded; the check, the line and the argv all use it."""
-    return str(Path(state.log_path.strip()).expanduser())
+    raw = state.log_path.strip()
+    if home is not None and (raw == "~" or raw.startswith("~/")):
+        return str(home / raw[2:]) if raw != "~" else str(home)
+    return str(Path(raw).expanduser())
 
 
-def command_args(state: FormState) -> list[str]:
+def command_args(state: FormState, home: Path | None = None) -> list[str]:
     """The argv after `-m totbb`, exactly as the command's argparse expects it."""
     if state.command == "live":
         args = ["live"]
@@ -167,7 +170,7 @@ def command_args(state: FormState) -> list[str]:
             if _differs(state.smooth, DEFAULT_SMOOTH):
                 args += ["--smooth", state.smooth.strip()]
             if state.log and state.log_path.strip():
-                args += ["--log", resolved_log_path(state)]
+                args += ["--log", resolved_log_path(state, home=home)]
         if state.auto_exposure:
             args.append("--auto-exposure")
         return args
@@ -192,19 +195,19 @@ def command_args(state: FormState) -> list[str]:
     return [state.command, *extra] if extra else [state.command]
 
 
-def render_command(state: FormState) -> str:
+def render_command(state: FormState, home: Path | None = None) -> str:
     """The shell line the owner would type, quoted for the display only."""
     if state.command == "demo" and not state.run_dir:
         return f"uv run python -m totbb demo replay --run-dir {RUN_FOLDER_PLACEHOLDER}"
-    return "uv run python -m totbb " + shlex.join(command_args(state))
+    return "uv run python -m totbb " + shlex.join(command_args(state, home=home))
 
 
-def build_argv(state: FormState, python: str | None = None) -> list[str]:
+def build_argv(state: FormState, python: str | None = None, home: Path | None = None) -> list[str]:
     """The real argv: this interpreter, already inside the right environment."""
-    return [python or sys.executable, "-m", "totbb", *command_args(state)]
+    return [python or sys.executable, "-m", "totbb", *command_args(state, home=home)]
 
 
-def validation_errors(state: FormState) -> dict[str, str]:
+def validation_errors(state: FormState, home: Path | None = None) -> dict[str, str]:
     """The commands' own rules, checked before Run is enabled."""
     errors: dict[str, str] = {}
     if state.command == "live":
@@ -218,7 +221,7 @@ def validation_errors(state: FormState) -> dict[str, str]:
             if state.log:
                 if not state.log_path.strip():
                     errors["log_path"] = "a log needs a path"
-                elif Path(resolved_log_path(state)).exists():
+                elif Path(resolved_log_path(state, home=home)).exists():
                     errors["log_path"] = "that file exists; the command never overwrites a log"
         elif state.log:
             errors["log"] = "a log needs a model"
@@ -240,10 +243,11 @@ def validation_errors(state: FormState) -> dict[str, str]:
     return errors
 
 
-def command_help(command: str, timeout: float = 30.0) -> str:
+def command_help(command: str, timeout: float = 30.0, runner: Callable[..., Any] | None = None) -> str:
     """The command's own `--help`, fetched by running it."""
+    run = runner or subprocess.run
     try:
-        done = subprocess.run(
+        done = run(
             [sys.executable, "-m", "totbb", command, "--help"],
             capture_output=True,
             text=True,
@@ -361,6 +365,7 @@ def _define_app() -> type[App[None]]:
             launcher: Callable[[list[str]], int] | None = None,
             devices: Sequence[str] | None = None,
             suspender: Callable[[], AbstractContextManager[None]] | None = None,
+            help_fetcher: Callable[[str], str] | None = None,
         ) -> None:
             super().__init__()
             self.runs_root = runs_root
@@ -375,6 +380,7 @@ def _define_app() -> type[App[None]]:
             )
             self.filtered = list(COMMANDS)
             self.suspender = suspender
+            self.help_fetcher = help_fetcher or command_help
 
         def format_title(self, title: str, sub_title: str) -> Any:
             from textual.content import Content
@@ -654,7 +660,7 @@ def _define_app() -> type[App[None]]:
             self.notify("copied", timeout=2)
 
         def action_show_help(self) -> None:
-            self.push_screen(HelpScreen(self.state.command, command_help(self.state.command)))
+            self.push_screen(HelpScreen(self.state.command, self.help_fetcher(self.state.command)))
 
         def action_toggle_theme(self) -> None:
             light = self.theme != "textual-light"
@@ -680,11 +686,18 @@ def make_app(
     launcher: Callable[[list[str]], int] | None = None,
     devices: Sequence[str] | None = None,
     suspender: Callable[[], AbstractContextManager[None]] | None = None,
+    help_fetcher: Callable[[str], str] | None = None,
 ) -> App[None]:
     """Build the app; tests pass a root under `tmp_path` and a fake launcher."""
     return cast(
         "App[None]",
-        app_class()(runs_root=Path(runs_root), launcher=launcher, devices=devices, suspender=suspender),
+        app_class()(
+            runs_root=Path(runs_root),
+            launcher=launcher,
+            devices=devices,
+            suspender=suspender,
+            help_fetcher=help_fetcher,
+        ),
     )
 
 
