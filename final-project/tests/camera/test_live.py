@@ -255,6 +255,47 @@ def test_annotate_outline_stays_within_three_pixels_of_the_fill() -> None:
     assert abs(_rightmost(changed) - _rightmost(fill)) <= 3
 
 
+def _first_row_colours(label: live.Label) -> set[str]:
+    """Return the named colours the row above the caption is drawn in."""
+    named = {
+        "accepted": live.ACCEPTED_COLOUR,
+        "calibrating": live.CALIBRATING_COLOUR,
+        "caption": live.CAPTION_COLOUR,
+        "unsure": live.UNSURE_COLOUR,
+    }
+    background = np.full((HEIGHT, WIDTH, 3), 128, dtype=np.uint8)
+    live.draw_label(background, live.decide_label(None, False, live.DEFAULT_MIN_CONFIDENCE))
+    frame = background.copy()
+    live.draw_label(frame, label)
+
+    first_row = np.any(frame != background, axis=2)
+    pixels = frame[first_row]
+    return {name for name, colour in named.items() if np.all(pixels == colour, axis=1).any()}
+
+
+def test_an_unsure_row_is_drawn_in_its_own_colour() -> None:
+    """The guess below the cutoff must not borrow the caption's grey."""
+    unsure = live.decide_label(Prediction(POSES[1], 0.62, (0.1, 0.62, 0.2, 0.08)), False, live.DEFAULT_MIN_CONFIDENCE)
+
+    assert _first_row_colours(unsure) == {"unsure"}
+
+
+def test_the_first_row_uses_a_different_colour_for_each_status() -> None:
+    """Labelled, unsure and cut off are three states the eye must tell apart."""
+    raw = Prediction(POSES[2], 0.93, (0.01, 0.01, 0.93, 0.05))
+    labels = {
+        "labelled": live.decide_label(raw, False, live.DEFAULT_MIN_CONFIDENCE),
+        "unsure": live.decide_label(
+            Prediction(POSES[1], 0.62, (0.1, 0.62, 0.2, 0.08)), False, live.DEFAULT_MIN_CONFIDENCE
+        ),
+        "cut_off": live.decide_label(raw, True, live.DEFAULT_MIN_CONFIDENCE),
+    }
+
+    colours = {status: _first_row_colours(label) for status, label in labels.items()}
+
+    assert colours == {"labelled": {"accepted"}, "unsure": {"unsure"}, "cut_off": {"calibrating"}}
+
+
 def test_touches_edge_reports_each_frame_edge() -> None:
     """A box at any border is cut off, and a box inside is not."""
     frame_shape = (100, 200)
@@ -444,6 +485,22 @@ def test_run_refuses_min_confidence_outside_zero_to_one_before_the_camera_opens(
         live.run(
             device="/dev/totbb-no-such-camera", settle=3, mirror=False, min_confidence=-0.1, lock_exposure_enabled=False
         )
+
+
+def test_a_nan_min_confidence_is_refused_before_the_camera_opens_and_by_the_parser() -> None:
+    """NaN compares false against both bounds, so an ordered range check would let it through."""
+    with pytest.raises(ValueError):
+        live.run(
+            device="/dev/totbb-no-such-camera",
+            settle=3,
+            mirror=False,
+            min_confidence=float("nan"),
+            lock_exposure_enabled=False,
+        )
+
+    with pytest.raises(SystemExit) as refused:
+        live.main(["--min-confidence", "nan"], run_viewer=_forbid_viewer)
+    assert refused.value.code == 2
 
 
 class FakeCamera:
@@ -929,6 +986,80 @@ def test_run_logs_one_row_per_post_calibration_frame(monkeypatch: pytest.MonkeyP
 
     # One model call per frame that had a player: the log must not score twice.
     assert len(model.inputs) == 4
+
+
+class DrawnScreen:
+    """A preview screen that records what was shown and quits on its own."""
+
+    def __init__(self, quit_after: int) -> None:
+        self.quit_after = quit_after
+        self.keys = 0
+        self.shown: list[np.ndarray] = []
+        self.opened = 0
+        self.closed = 0
+
+    def open(self) -> None:
+        self.opened += 1
+
+    def show(self, image: np.ndarray) -> None:
+        self.shown.append(image.copy())
+
+    def key(self) -> int:
+        self.keys += 1
+        return ord("q") if self.keys >= self.quit_after else 255
+
+    def close(self) -> None:
+        self.closed += 1
+
+
+def test_run_logs_a_cut_off_frame_and_draws_the_warning(tmp_path: Path) -> None:
+    """A body at the frame edge is logged as cut off, with no pose and the warning drawn."""
+    at_edge = empty_room()
+    at_edge[80:300, 0:60] = FIGURE_VALUE
+    frames = [empty_room()] * 3 + [with_person(), at_edge]
+    camera = FakeCamera("/dev/fake", frames)
+    screen = DrawnScreen(quit_after=len(frames))
+    log = tmp_path / "frames.csv"
+
+    result = _run(
+        device="/dev/fake",
+        settle=3,
+        mirror=False,
+        model=RecordingModel([0.0, 0.0, 8.0, 0.0]),
+        smooth=1,
+        log=log,
+        lock_exposure_enabled=False,
+        open_camera=lambda device: camera,
+        window=screen,
+    )
+
+    assert result == 0
+    assert camera.entered
+    assert camera.exited
+    assert screen.opened == 1
+    assert screen.closed == 1
+
+    body = _log_rows(log)[1:]
+    assert len(body) == 2
+    assert body[0][2] == "1"
+    assert body[0][3] == POSES[2]
+    assert body[0][9] == "labelled"
+
+    cut_off = body[1]
+    assert cut_off[2] == "1"
+    assert cut_off[3] == ""
+    assert cut_off[4] == ""
+    assert all(cell != "" for cell in cut_off[5:9])
+    assert cut_off[9] == "cut_off"
+
+    # The operator saw the warning where the first label row sits: one row above
+    # the caption, which is the last row.
+    expected = np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8)
+    live.draw_text(expected, "step back, body cut off", (10, HEIGHT - 20 - 26), live.CALIBRATING_COLOUR)
+    painted = np.all(expected == live.CALIBRATING_COLOUR, axis=2)
+    assert painted.sum() > 0
+    shown = screen.shown[-1][:, :WIDTH]
+    assert np.all(shown[painted] == live.CALIBRATING_COLOUR)
 
 
 def test_log_matches_what_the_window_drew(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
