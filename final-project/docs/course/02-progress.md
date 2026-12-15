@@ -1,6 +1,6 @@
 # CSC173 Deep Computer Vision Project Progress Report
 **Student:** John-Ronan Beira, 2023-0638  
-**Date:** 2026-12-14  
+**Date:** 2026-12-15  
 **Repository:** https://github.com/Operator-Syn/computer-vision
 
 ## Current status
@@ -20,7 +20,7 @@ adaptation sweep are in section 2, "Baseline and adaptation".
 
 | Milestone | Status | Notes |
 |-----------|--------|-------|
-| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit, mask-safe augmentation, near-twin purge, group 5-fold, resumable sweeps and a cached input pipeline, an enforced `runs/` layout; 405 tests, and the whole repository passes `ruff` and `basedpyright` |
+| Pipeline and training tooling | Complete | Ingestion, group split, two-stage trainer, split audit, mask-safe augmentation, near-twin purge, group 5-fold, resumable sweeps and a cached input pipeline, an enforced `runs/` layout, and the whole repository passes `ruff` and `basedpyright` |
 | Dataset Preparation | Complete | 4,800 public frames ingested, grouped and split |
 | Initial Training | Complete | Four GPU seeds and one CPU run on the single split: 0.909 mean, sd 0.011. Made with pinned kernels; the run records have since been deleted |
 | Baseline Evaluation | Complete | The four hand-crafted descriptors, scored once on the same five group folds and the same purge as the network: raw pixel IoU 0.8880, centroid-aligned IoU 0.8891, turning-angle DTW 0.7119, Hu moments 0.5249. The network is ahead of every one on all five folds (section 2, "Baseline and adaptation") |
@@ -461,6 +461,29 @@ public-dataset silhouettes; a webcam mask is noisier and is shot from another an
 measured its accuracy on a webcam. Every frame that can show a label also says
 `demo, not a measured result`.
 
+The viewer also withholds a label in two cases. If the accepted
+silhouette's bounding box comes within two pixels of a frame edge, it withholds the pose and draws
+`step back, body cut off`, because limbs lost to the crop make the remaining shape unreliable. If the
+confidence is below a cutoff it draws `unsure` with the percentage instead of a pose; `--min-confidence`
+changes the cutoff, and the default is 0.80.
+
+That cutoff comes from the held-out frames, not from the camera. `scripts/confidence_table.py` scores
+the 447 held-out frames once with the saved model, unsmoothed, and counts what each cutoff keeps:
+
+| Cutoff | Frames kept | Share kept | Mistakes removed | Accuracy among kept |
+| --- | --- | --- | --- | --- |
+| 0.50 | 447 | 100.0% | 0 | 0.9329 |
+| 0.60 | 442 | 98.9% | 4 | 0.9412 |
+| 0.70 | 436 | 97.5% | 7 | 0.9472 |
+| 0.80 | 419 | 93.7% | 12 | 0.9570 |
+| 0.90 | 403 | 90.2% | 19 | 0.9727 |
+| 0.95 | 385 | 86.1% | 23 | 0.9818 |
+
+Overall accuracy on those 447 frames is 0.9329. At 0.80 the viewer keeps 419 frames (93.7%), and 95.7%
+of the kept frames are correct (0.9570); 12 of the 30 mistakes are hidden and 18 are still shown. A higher cutoff hides more
+frames and keeps a higher share correct, and I picked 0.80 as a balance between the two without tuning it further. A confident label can still be wrong.
+These are dataset numbers on the 447 held-out frames, not webcam numbers, and I claim no webcam accuracy.
+
 **Environment.** Every dependency is pinned and reproducible from a clean clone.
 
 | Component | Version |
@@ -477,7 +500,7 @@ Reproducing the state:
 git clone https://github.com/Operator-Syn/computer-vision && cd computer-vision/final-project
 uv sync                    # runtime: camera, segmentation, normalisation
 uv sync --group train      # training
-uv run pytest              # 405 tests
+uv run pytest
 uv run python -m totbb.camera.probe --frames 90
 ```
 
@@ -522,6 +545,8 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 | The four hand-crafted descriptors have no numbers | Resolved | Scored once on the same folds as the network: 0.8880, 0.8891, 0.7119 and 0.5249; the network is ahead on all five folds against each |
 | The rerun's records existed only on this machine | Resolved | The tables in section 2 were generated from the saved records by `scripts/results_tables.py`, and the small ones could be committed so the numbers can be re-read. `scripts/export_records.py` copies the four small record file names (`run.json`, `cv.json`, `curve.json`, `fingerprint.json`) from `runs/` into `results/` with the same relative paths, and that folder is committed: 888 files, with the working-tree prefix removed from the copies. `runs/` itself is still not in the repository, and neither are the weights or anything else bigger |
 | Dataset provenance is thin | Open | The IEEE record is the citable source; the Kaggle copy credits a stock photo in its acknowledgement. Stated in the proposal |
+| The live viewer labelled any silhouette, however poor | Resolved | In my first recording with a model loaded the camera was close: the silhouette's bounding box touched the top and bottom of the frame, the mask held only a torso, and the labels switched between standing and sitting at confidences from 41% to 86%. The viewer now withholds the label when the silhouette touches the frame edge and says `unsure` below a cutoff (README, "Running"). The cutoff comes from the held-out table in section 3, and the camera position that avoids the cut-off is in [`01-pose-guide.md`](../camera/01-pose-guide.md) |
+| A stray fragment after the caption | Resolved | The dark outline behind the caption was drawn wider than the letters, so its last letters poked out past the text. The outline is now a ring of one-pixel offsets at the fill's own thickness, shared by the viewer and the recorder's countdown |
 
 ## 5. Next steps
 
@@ -543,4 +568,6 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 - [x] Run the adaptation sweep (N from 0 to 527, ten draws; done)
 - [x] Plot the adaptation curves and the descriptor comparison
 - [x] Write the training curves and the confusion matrix to `docs/images/` and link them above
+- [x] Withhold the live label when the silhouette touches the frame edge, and show `unsure` below `--min-confidence`
+- [x] Add the optional interactive launcher (`python -m totbb tui`)
 - [ ] Write the report

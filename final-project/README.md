@@ -183,7 +183,10 @@ With `--model runs/single-split/final` the viewer also labels the person it sees
 That label is a demo, not a result. The model was trained on public-dataset
 silhouettes; a webcam mask is noisier and is shot from another angle, and I have
 not measured the model's accuracy on a webcam. Every frame that can show a label
-also carries the caption `demo, not a measured result`.
+also carries the caption `demo, not a measured result`. If the silhouette touches
+a frame edge the viewer withholds the label and draws `step back, body cut off`,
+and below the confidence cutoff it draws `unsure` instead. The Running section
+has the options.
 
 ## Requirements
 
@@ -334,6 +337,7 @@ scripts/
 ├── adapt_final.sh             the adaptation curves on the test half, scored once
 ├── paired_cv_diff.py          per-fold paired comparison with an interval
 ├── results_tables.py          the progress report's tables, built from the saved records
+├── confidence_table.py        how a confidence cutoff trades hidden held-out frames against kept accuracy
 ├── make_figures.py            draw the six figures in docs/images/ from the saved records
 ├── export_records.py          copy the four small record file names from runs/ into results/
 ├── export_method_docs.py      generate docs/method/ from notebooks/01-method.ipynb; --check reports drift
@@ -394,7 +398,7 @@ describe the live preview only.
 
 ## Plan
 
-The pipeline and training tooling are complete, with 523 tests, and the whole repository passes `ruff` and
+The pipeline and training tooling are complete, and the whole repository passes `ruff` and
 `basedpyright`. The public dataset is ingested and split, and the network is trained. I reran the recipe
 search with the GPU kernels left free and three seeds per recipe, confirmed its leader on seeds the search
 never used, scored the four hand-crafted descriptors on the same folds, and ran the adaptation sweep; the

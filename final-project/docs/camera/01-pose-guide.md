@@ -54,6 +54,9 @@ uv run python -m totbb.camera.live
 If your feet are clipped at the bottom, step back until they fit with margin.
 Press `q`.
 
+With `--model runs/single-split/final` the preview also warns `step back, body cut off` when the
+silhouette touches the frame edge.
+
 ## 4. The four camera poses
 
 All four are done **facing the camera squarely**, feet together except in the

@@ -23,7 +23,9 @@ take is reshot alone and does not restart the work.
 uv run python -m totbb.camera.live
 ```
 
-If your feet are clipped, step back. Press `q`.
+If your feet are clipped, step back. With `--model runs/single-split/final` the preview also writes
+`step back, body cut off` when the silhouette touches a frame edge, and that is the sign to move farther
+from the camera before you record. Press `q`.
 
 ## A pilot take
 
