@@ -314,6 +314,13 @@ def _install_window(monkeypatch: pytest.MonkeyPatch, quit_after: int) -> Window:
     return window
 
 
+@pytest.fixture(autouse=True)
+def _fake_exposure(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test may run v4l2-ctl: the real helpers are replaced everywhere."""
+    monkeypatch.setattr(live, "lock_exposure", lambda device, exposure=None: "auto_exposure: 1")
+    monkeypatch.setattr(live, "restore_auto_exposure", lambda device: "auto_exposure: 3")
+
+
 def _integration_frames() -> list[np.ndarray]:
     return [empty_room()] * 3 + [empty_room()] * 2 + [with_person()] * 4
 
@@ -862,3 +869,173 @@ def test_run_without_log_creates_no_file_and_draws_the_same_frames(
     )
 
     assert _stable_drawn(first) == _stable_drawn(second)
+
+
+# ---------------------------------------------------------------------------
+# Exposure
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class ExposureCalls:
+    """The exposure helpers as the run saw them, with the read count at each call."""
+
+    locked: list[str] = field(default_factory=list)
+    restored: list[str] = field(default_factory=list)
+    reads_at_lock: list[int] = field(default_factory=list)
+    reads_at_restore: list[int] = field(default_factory=list)
+
+
+def _install_exposure(
+    monkeypatch: pytest.MonkeyPatch,
+    cameras: list[FakeCamera],
+    *,
+    lock_error: RuntimeError | None = None,
+    restore_error: RuntimeError | None = None,
+) -> ExposureCalls:
+    """Replace both exposure helpers with recording fakes that can also fail."""
+    calls = ExposureCalls()
+
+    def reads() -> int:
+        return cameras[0].index if cameras else -1
+
+    def fake_lock(device: str, exposure: int | None = None) -> str:
+        del exposure
+        calls.locked.append(device)
+        calls.reads_at_lock.append(reads())
+        if lock_error is not None:
+            raise lock_error
+        return "auto_exposure: 1"
+
+    def fake_restore(device: str) -> str:
+        calls.restored.append(device)
+        calls.reads_at_restore.append(reads())
+        if restore_error is not None:
+            raise restore_error
+        return "auto_exposure: 3"
+
+    monkeypatch.setattr(live, "lock_exposure", fake_lock)
+    monkeypatch.setattr(live, "restore_auto_exposure", fake_restore)
+    return calls
+
+
+def test_run_locks_the_exposure_before_the_first_frame_and_restores_after_quit(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The default run locks before reading and restores once on the way out."""
+    frames = _integration_frames()
+    cameras = _install_camera(monkeypatch, frames)
+    _install_window(monkeypatch, quit_after=len(frames))
+    calls = _install_exposure(monkeypatch, cameras)
+
+    assert live.run(device="/dev/fake", settle=3, mirror=True) == 0
+
+    assert calls.locked == ["/dev/fake"]
+    assert calls.restored == ["/dev/fake"]
+    assert calls.reads_at_lock == [0]
+    assert calls.reads_at_restore == [len(frames)]
+    assert capsys.readouterr().out.splitlines()[0] == "exposure: auto_exposure: 1"
+
+
+def test_run_restores_auto_exposure_when_the_loop_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A camera read that raises still restores the exposure, and the error escapes."""
+    frames = _integration_frames()
+    cameras: list[FakeCamera] = []
+
+    def factory(device: str) -> FailingCamera:
+        camera = FailingCamera(device, frames, fail_after=5)
+        cameras.append(camera)
+        return camera
+
+    monkeypatch.setattr(live, "Camera", factory)
+    _install_window(monkeypatch, quit_after=100)
+    calls = _install_exposure(monkeypatch, cameras)
+
+    with pytest.raises(RuntimeError, match="the camera stopped"):
+        live.run(device="/dev/fake", settle=3, mirror=True)
+
+    assert calls.locked == ["/dev/fake"]
+    assert calls.restored == ["/dev/fake"]
+
+
+def test_a_restore_failure_keeps_the_exit_code_and_reports_one_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Restoring is best effort: a failure is reported and the run still exits 0."""
+    frames = _integration_frames()
+    cameras = _install_camera(monkeypatch, frames)
+    _install_window(monkeypatch, quit_after=len(frames))
+    calls = _install_exposure(monkeypatch, cameras, restore_error=RuntimeError("the device vanished"))
+
+    assert live.run(device="/dev/fake", settle=3, mirror=True) == 0
+
+    assert calls.restored == ["/dev/fake"]
+    errors = capsys.readouterr().err.strip().splitlines()
+    assert errors == ["could not restore auto exposure: the device vanished"]
+
+
+def test_run_leaves_the_exposure_alone_when_the_lock_is_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """lock_exposure_enabled=False calls neither helper."""
+    frames = _integration_frames()
+    cameras = _install_camera(monkeypatch, frames)
+    _install_window(monkeypatch, quit_after=len(frames))
+    calls = _install_exposure(monkeypatch, cameras)
+
+    assert live.run(device="/dev/fake", settle=3, mirror=True, lock_exposure_enabled=False) == 0
+
+    assert calls.locked == []
+    assert calls.restored == []
+
+
+def test_main_auto_exposure_leaves_the_exposure_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """--auto-exposure runs the viewer without locking or restoring."""
+    frames = _integration_frames()
+    cameras = _install_camera(monkeypatch, frames)
+    _install_window(monkeypatch, quit_after=len(frames))
+    calls = _install_exposure(monkeypatch, cameras)
+
+    assert live.main(["--device", "/dev/fake", "--settle", "3", "--auto-exposure"]) == 0
+
+    assert calls.locked == []
+    assert calls.restored == []
+
+
+def test_main_locks_the_exposure_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without the flag, main passes the lock through to the run."""
+    frames = _integration_frames()
+    cameras = _install_camera(monkeypatch, frames)
+    _install_window(monkeypatch, quit_after=len(frames))
+    calls = _install_exposure(monkeypatch, cameras)
+
+    assert live.main(["--device", "/dev/fake", "--settle", "3"]) == 0
+
+    assert calls.locked == ["/dev/fake"]
+    assert calls.restored == ["/dev/fake"]
+
+
+def test_a_lock_failure_stops_before_any_frame(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A refused lock is one line, exit 2, and the camera closes without a frame."""
+    frames = _integration_frames()
+    cameras = _install_camera(monkeypatch, frames)
+    window = _install_window(monkeypatch, quit_after=1)
+    calls = _install_exposure(
+        monkeypatch,
+        cameras,
+        lock_error=RuntimeError("could not switch /dev/fake to manual exposure: VIDIOC_S_CTRL: invalid\nmore detail"),
+    )
+
+    assert live.run(device="/dev/fake", settle=3, mirror=True) == 2
+
+    errors = capsys.readouterr().err.strip().splitlines()
+    assert errors == [
+        "cannot lock the camera exposure: could not switch /dev/fake to manual exposure: "
+        "VIDIOC_S_CTRL: invalid; use --auto-exposure to run without the lock"
+    ]
+    assert cameras[0].entered
+    assert cameras[0].exited
+    assert cameras[0].index == 0
+    assert window.named == []
+    assert window.shown == []
+    assert calls.restored == []
