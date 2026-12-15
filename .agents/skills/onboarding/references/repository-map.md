@@ -34,6 +34,7 @@ Commands run from `final-project/`; that folder is what its own documents call "
 | Hand-crafted descriptors and the nearest-neighbour baseline | `final-project/src/totbb/baselines/descriptors.py`, `final-project/src/totbb/baselines/classical.py` | `final-project/docs/method/08-descriptors.md`, `final-project/tests/baselines/test_descriptors.py`, `final-project/tests/baselines/test_classical.py` |
 | Load a saved run and score a frame | `final-project/src/totbb/inference/predict.py` | `final-project/tests/inference/test_predict.py`, `final-project/src/totbb/training/train.py` (what a run writes) |
 | Replay demo and its held-out check | `final-project/src/totbb/inference/demo.py` | `final-project/docs/method/09-demo.md`, `final-project/docs/demo/replay.mp4`, `final-project/tests/inference/test_demo.py` |
+| Interactive launcher for every command | `final-project/src/totbb/interface/tui.py` | `final-project/tests/interface/test_tui.py`, `final-project/src/totbb/__main__.py`, `final-project/README.md` |
 | Live camera preview, label and log | `final-project/src/totbb/camera/live.py` | `final-project/src/totbb/camera/capture.py`, `final-project/src/totbb/camera/background.py`, `final-project/src/totbb/camera/silhouette.py`, `final-project/src/totbb/camera/probe.py`, `final-project/tests/camera/`, `final-project/docs/camera/01-pose-guide.md` |
 | Record raw takes, derive masks from them | `final-project/src/totbb/data/clip.py`, `final-project/src/totbb/data/extract.py` | `final-project/docs/camera/02-recording-plan.md`, `final-project/tests/data/test_extract.py` |
 | Training speed, where an epoch's time goes | `final-project/docs/method/07-throughput.md` | `final-project/scripts/profile_input_pipeline.py` |
@@ -63,10 +64,11 @@ Commands run from `final-project/`; that folder is what its own documents call "
 | `public` | `final-project/src/totbb/data/public.py` |
 | `purge` | `final-project/src/totbb/data/purge.py` |
 | `train` | `final-project/src/totbb/training/train.py` |
+| `tui` | `final-project/src/totbb/interface/tui.py` |
 
 ## Source and test layout
 
-Five areas under `final-project/src/totbb/`, each a docstring-only package. Tests mirror them.
+Six areas under `final-project/src/totbb/`, each a docstring-only package. Tests mirror them.
 
 | Area | Source folder | Tests | Remaining modules |
 | --- | --- | --- | --- |
@@ -75,6 +77,7 @@ Five areas under `final-project/src/totbb/`, each a docstring-only package. Test
 | Baselines | `final-project/src/totbb/baselines/` | `final-project/tests/baselines/` | `final-project/src/totbb/baselines/__init__.py` |
 | Inference | `final-project/src/totbb/inference/` | `final-project/tests/inference/` | `final-project/src/totbb/inference/__init__.py` |
 | Camera | `final-project/src/totbb/camera/` | `final-project/tests/camera/` | `final-project/src/totbb/camera/__init__.py` |
+| Interface | `final-project/src/totbb/interface/` | `final-project/tests/interface/` | `final-project/src/totbb/interface/__init__.py` |
 
 Package root: `final-project/src/totbb/__init__.py`. Scripts are tested in `final-project/tests/scripts/`.
 
