@@ -429,19 +429,8 @@ def run(
             log_file.close()
 
 
-def main(argv: list[str] | None = None, *, run_viewer: Callable[..., int] = run) -> int:
-    """Parse arguments and start the preview.
-
-    Args:
-        argv: argument list without the program name; None means sys.argv[1:].
-        run_viewer: the viewer to start with the parsed arguments. Defaults to
-            `run`; tests pass a fake to observe the arguments without a camera.
-
-    Returns:
-        Process exit code from `run`: 2 when the arguments or the run folder are
-        unusable, in which case one line goes to stderr and the camera is never
-        opened.
-    """
+def _parser() -> argparse.ArgumentParser:
+    """The command's options, built without opening a camera."""
     parser = argparse.ArgumentParser(description="Live silhouette preview.")
     parser.add_argument("--device", default="/dev/video0", help="V4L2 device path (default /dev/video0)")
     parser.add_argument("--settle", type=int, default=25, help="empty-scene frames for the reference (default 25)")
@@ -474,6 +463,23 @@ def main(argv: list[str] | None = None, *, run_viewer: Callable[..., int] = run)
         action="store_true",
         help="leave the camera's exposure alone instead of locking it and restoring it on exit",
     )
+    return parser
+
+
+def main(argv: list[str] | None = None, *, run_viewer: Callable[..., int] = run) -> int:
+    """Parse arguments and start the preview.
+
+    Args:
+        argv: argument list without the program name; None means sys.argv[1:].
+        run_viewer: the viewer to start with the parsed arguments. Defaults to
+            `run`; tests pass a fake to observe the arguments without a camera.
+
+    Returns:
+        Process exit code from `run`: 2 when the arguments or the run folder are
+        unusable, in which case one line goes to stderr and the camera is never
+        opened.
+    """
+    parser = _parser()
     args = parser.parse_args(argv)
 
     if args.smooth < 1:
