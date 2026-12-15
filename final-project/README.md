@@ -223,14 +223,21 @@ uv run python -m totbb.camera.probe --frames 90
 label to the camera view: the accepted silhouette is normalised the same way the
 training masks were, scored by the saved run, and the pose with its whole-percent
 confidence is drawn on the preview. `--smooth K` averages the last K frames so
-the label does not flicker; the default is 5, and 1 draws the raw label. A run
-folder that cannot be loaded is reported in one line and the camera is never
-opened. `--model` needs the training dependencies, installed with
-`uv sync --group train`.
+the label does not flicker; the default is 5, and 1 draws the raw label. If the
+accepted silhouette reaches the frame edge, the viewer withholds the pose and
+shows `step back, body cut off`; stand where head to feet fit with a hand's width
+to spare, as described in [`docs/camera/01-pose-guide.md`](docs/camera/01-pose-guide.md).
+Below the confidence cutoff it shows `unsure` with the percentage instead of a
+pose. `--min-confidence P` changes that cutoff, from 0 to 1; the default is 0.80,
+and 0 shows every label. A run folder that cannot be loaded is reported in one
+line and the camera is never opened. `--model` needs the training dependencies,
+installed with `uv sync --group train`.
 
 With `--log PATH` the viewer writes one row for every frame after calibration: the
-frame number, seconds since the first row, whether a silhouette was found, and the
-label it drew with its four probabilities. It never overwrites an existing file.
+frame number, seconds since the first row, whether a silhouette was found, the
+label it drew with its four probabilities, and a final `status` column (`none`,
+`cut_off`, `unsure` or `labelled`). For a `cut_off` or `unsure` row the pose cell
+is empty while the four probabilities stay. It never overwrites an existing file.
 This log describes how steady the label is and how often a silhouette was found;
 it cannot say how often the label is right, because there is no ground truth for
 the live camera as there is for the dataset. I use it to hand someone the shape
