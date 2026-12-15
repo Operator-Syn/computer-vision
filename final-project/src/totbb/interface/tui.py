@@ -44,6 +44,7 @@ NO_MODEL = "none"
 NO_RUN = ""
 DEFAULT_DEVICE = "/dev/video0"
 DEFAULT_SMOOTH = 5
+DEFAULT_MIN_CONFIDENCE = 0.8
 DEFAULT_SETTLE = 25
 DEFAULT_MANIFEST = "captures/manifest.csv"
 DEFAULT_COUNT = 24
@@ -59,6 +60,7 @@ LIVE_FIELDS = (
     "device",
     "model",
     "smooth",
+    "min_confidence",
     "mirror",
     "settle",
     "log",
@@ -77,6 +79,7 @@ class FormState:
     device: str = DEFAULT_DEVICE
     model: str = NO_MODEL
     smooth: str = str(DEFAULT_SMOOTH)
+    min_confidence: str = str(DEFAULT_MIN_CONFIDENCE)
     mirror: bool = True
     settle: str = str(DEFAULT_SETTLE)
     log: bool = False
@@ -169,6 +172,8 @@ def command_args(state: FormState, home: Path | None = None) -> list[str]:
             args += ["--model", state.model]
             if _differs(state.smooth, DEFAULT_SMOOTH):
                 args += ["--smooth", state.smooth.strip()]
+            if _differs(state.min_confidence, DEFAULT_MIN_CONFIDENCE):
+                args += ["--min-confidence", state.min_confidence.strip()]
             if state.log and state.log_path.strip():
                 args += ["--log", resolved_log_path(state, home=home)]
         if state.auto_exposure:
@@ -218,6 +223,9 @@ def validation_errors(state: FormState, home: Path | None = None) -> dict[str, s
                 errors["model"] = "model folder needs run.json and model.pt"
             if not _whole(state.smooth):
                 errors["smooth"] = "smooth must be a whole number, 1 or more"
+            cutoff = _as_float(state.min_confidence)
+            if cutoff is None or not 0.0 <= cutoff <= 1.0:
+                errors["min_confidence"] = "min confidence must be a number from 0 to 1"
             if state.log:
                 if not state.log_path.strip():
                     errors["log_path"] = "a log needs a path"
@@ -429,6 +437,11 @@ def _define_app() -> type[App[None]]:
                                 type="integer",
                             ),
                         )
+                        yield self._text_row(
+                            "min_confidence",
+                            "min confidence (below this the label says unsure)",
+                            Input(self.state.min_confidence, id="min_confidence", type="number"),
+                        )
                         yield self._switch_row(
                             "mirror",
                             "mirror (the preview is flipped horizontally)",
@@ -577,7 +590,7 @@ def _define_app() -> type[App[None]]:
             for name in FIELD_IDS:
                 row = self.query_one(f"#row-{name}")
                 visible = name in active
-                if name == "smooth":
+                if name in ("smooth", "min_confidence"):
                     visible = state.command == "live" and state.model != NO_MODEL
                 elif name == "log_path":
                     visible = state.command == "live" and state.log
