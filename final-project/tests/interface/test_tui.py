@@ -41,6 +41,7 @@ LIVE_OPTION_FIELDS = {
     "no_mirror": "mirror",
     "model": "model",
     "smooth": "smooth",
+    "min_confidence": "min_confidence",
     "log": "log",
     "auto_exposure": "auto_exposure",
 }
@@ -177,6 +178,13 @@ def test_live_model_and_smooth() -> None:
     assert state.smooth == "3"
 
 
+def test_live_min_confidence_is_passed_only_when_it_differs_and_a_model_is_chosen() -> None:
+    state = tui.FormState(command="live", model="runs/a/b", min_confidence="0.9")
+    assert tui.command_args(state) == ["live", "--model", "runs/a/b", "--min-confidence", "0.9"]
+    assert tui.command_args(tui.FormState(command="live", model="runs/a/b")) == ["live", "--model", "runs/a/b"]
+    assert tui.command_args(tui.FormState(command="live", min_confidence="0.9")) == ["live"]
+
+
 def test_live_no_mirror_and_auto_exposure() -> None:
     state = tui.FormState(command="live", mirror=False)
     assert tui.command_args(state) == ["live", "--no-mirror"]
@@ -291,6 +299,13 @@ def test_live_smooth_default_is_the_parser_default() -> None:
     assert parsed.smooth == option_actions(parser)["smooth"].default
 
 
+def test_live_min_confidence_default_is_the_parser_default() -> None:
+    parser = live_parser()
+    parsed = parser.parse_args(tui.command_args(tui.FormState(command="live", model="runs/a/b"))[1:])
+    assert parsed.min_confidence == option_actions(parser)["min_confidence"].default
+    assert float(tui.FormState().min_confidence) == option_actions(parser)["min_confidence"].default
+
+
 def test_demo_form_defaults_are_the_parser_defaults() -> None:
     parsed = demo_parser().parse_args(tui.command_args(tui.FormState(command="demo", run_dir="runs/a/b"))[1:])
     assert parsed.run_dir == "runs/a/b"
@@ -365,11 +380,13 @@ def test_choosing_a_model_reveals_smooth_and_the_notice(tmp_path: Path) -> None:
             await pilot.pause()
             assert complete.is_dir()
             assert not app.query_one("#row-smooth").display
+            assert not app.query_one("#row-min_confidence").display
             assert not app.query_one("#notice").display
 
             app.query_one("#model").value = str(complete)
             await pilot.pause()
             assert app.query_one("#row-smooth").display
+            assert app.query_one("#row-min_confidence").display
             assert app.query_one("#notice").display
             assert str(app.query_one("#notice").render()) == CAVEAT
             assert str(complete) in command_line(app)
@@ -378,6 +395,7 @@ def test_choosing_a_model_reveals_smooth_and_the_notice(tmp_path: Path) -> None:
             app.query_one("#model").value = tui.NO_MODEL
             await pilot.pause()
             assert not app.query_one("#row-smooth").display
+            assert not app.query_one("#row-min_confidence").display
             assert not app.query_one("#notice").display
             assert "--model" not in command_line(app)
 
@@ -449,6 +467,20 @@ def test_invalid_smooth_outlines_the_field_and_disables_run(tmp_path: Path) -> N
             assert not app.query_one("#run").disabled
 
     run(case())
+
+
+@pytest.mark.parametrize("value", ["1.5", "-0.1", "nan", "inf", "", "abc"])
+def test_min_confidence_outside_zero_to_one_is_an_error(value: str) -> None:
+    errors = tui.validation_errors(tui.FormState(command="live", model=tui.NO_MODEL, min_confidence=value))
+    assert "min_confidence" not in errors, "not checked while no model is chosen"
+    state = tui.FormState(command="live", model="runs/a/b", min_confidence=value)
+    assert "from 0 to 1" in tui.validation_errors(state)["min_confidence"]
+
+
+@pytest.mark.parametrize("value", ["0", "0.8", "1"])
+def test_min_confidence_inside_zero_to_one_is_accepted(value: str) -> None:
+    state = tui.FormState(command="live", model="runs/a/b", min_confidence=value)
+    assert "min_confidence" not in tui.validation_errors(state)
 
 
 def test_settle_below_the_background_model_minimum_is_an_error() -> None:
