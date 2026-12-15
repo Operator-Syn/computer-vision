@@ -26,6 +26,7 @@ AREAS: dict[str, set[str]] = {
     "baselines": {"descriptors", "classical"},
     "inference": {"predict", "demo"},
     "camera": {"capture", "background", "silhouette", "live", "probe"},
+    "interface": {"tui"},
 }
 
 TEST_FILES: dict[str, set[str]] = {
@@ -42,6 +43,7 @@ TEST_FILES: dict[str, set[str]] = {
     "baselines": {"test_classical", "test_descriptors"},
     "inference": {"test_demo", "test_predict"},
     "camera": {"test_background", "test_exposure", "test_live", "test_silhouette"},
+    "interface": {"test_tui"},
     "scripts": {
         "test_check_training_procedure",
         "test_export_method_docs",
