@@ -193,9 +193,9 @@ def test_recalibrate_key_resets_the_smoother() -> None:
 
 def test_label_always_carries_the_caption(monkeypatch: pytest.MonkeyPatch) -> None:
     """A label is never drawn without saying it is a demo."""
-    low = Prediction(POSES[0], 0.001, (0.001, 0.001, 0.001, 0.001))
+    low = live.decide_label(Prediction(POSES[0], 0.0, (1.0, 0.0, 0.0, 0.0)), False, 0.0)
     assert live.CAPTION in live.label_lines(low)
-    assert live.label_lines(None) == [live.CAPTION]
+    assert live.label_lines(live.decide_label(None, False, live.DEFAULT_MIN_CONFIDENCE)) == [live.CAPTION]
     assert f"{POSES[0]}  0%" in live.label_lines(low)
 
     drawn: list[tuple[str, tuple[int, int, int]]] = []
@@ -221,6 +221,286 @@ def test_label_always_carries_the_caption(monkeypatch: pytest.MonkeyPatch) -> No
     texts = [text for text, _ in drawn]
     assert live.CAPTION in texts
     assert (f"{POSES[0]}  0%", live.ACCEPTED_COLOUR) in drawn
+
+
+def _rightmost(pixels: np.ndarray) -> int:
+    """The largest column index where the 2-D mask is true."""
+    return int(np.nonzero(pixels)[1].max())
+
+
+def test_draw_label_outline_stays_within_three_pixels_of_the_fill() -> None:
+    """The outline must not spell out a second, wider version of the text."""
+    frame = np.full((HEIGHT, WIDTH, 3), 128, dtype=np.uint8)
+    label = live.decide_label(None, False, live.DEFAULT_MIN_CONFIDENCE)
+
+    live.draw_label(frame, label)
+
+    changed = np.any(frame != 128, axis=2)
+    fill = np.all(frame == live.CAPTION_COLOUR, axis=2)
+    assert changed.sum() > 0
+    assert fill.sum() > 0
+    assert abs(_rightmost(changed) - _rightmost(fill)) <= 3
+
+
+def test_annotate_outline_stays_within_three_pixels_of_the_fill() -> None:
+    """The diagnostic rows use the same outline rule as the caption."""
+    frame = np.full((HEIGHT, WIDTH, 3), 128, dtype=np.uint8)
+
+    live._annotate(frame, [live.CAPTION], live.ACCEPTED_COLOUR)
+
+    changed = np.any(frame != 128, axis=2)
+    fill = np.all(frame == live.ACCEPTED_COLOUR, axis=2)
+    assert changed.sum() > 0
+    assert fill.sum() > 0
+    assert abs(_rightmost(changed) - _rightmost(fill)) <= 3
+
+
+def _first_row_colours(label: live.Label) -> set[str]:
+    """Return the named colours the row above the caption is drawn in."""
+    named = {
+        "accepted": live.ACCEPTED_COLOUR,
+        "calibrating": live.CALIBRATING_COLOUR,
+        "caption": live.CAPTION_COLOUR,
+        "unsure": live.UNSURE_COLOUR,
+    }
+    background = np.full((HEIGHT, WIDTH, 3), 128, dtype=np.uint8)
+    live.draw_label(background, live.decide_label(None, False, live.DEFAULT_MIN_CONFIDENCE))
+    frame = background.copy()
+    live.draw_label(frame, label)
+
+    first_row = np.any(frame != background, axis=2)
+    pixels = frame[first_row]
+    return {name for name, colour in named.items() if np.all(pixels == colour, axis=1).any()}
+
+
+def test_an_unsure_row_is_drawn_in_its_own_colour() -> None:
+    """The guess below the cutoff must not borrow the caption's grey."""
+    unsure = live.decide_label(Prediction(POSES[1], 0.62, (0.1, 0.62, 0.2, 0.08)), False, live.DEFAULT_MIN_CONFIDENCE)
+
+    assert _first_row_colours(unsure) == {"unsure"}
+
+
+def test_the_first_row_uses_a_different_colour_for_each_status() -> None:
+    """Labelled, unsure and cut off are three states the eye must tell apart."""
+    raw = Prediction(POSES[2], 0.93, (0.01, 0.01, 0.93, 0.05))
+    labels = {
+        "labelled": live.decide_label(raw, False, live.DEFAULT_MIN_CONFIDENCE),
+        "unsure": live.decide_label(
+            Prediction(POSES[1], 0.62, (0.1, 0.62, 0.2, 0.08)), False, live.DEFAULT_MIN_CONFIDENCE
+        ),
+        "cut_off": live.decide_label(raw, True, live.DEFAULT_MIN_CONFIDENCE),
+    }
+
+    colours = {status: _first_row_colours(label) for status, label in labels.items()}
+
+    assert colours == {"labelled": {"accepted"}, "unsure": {"unsure"}, "cut_off": {"calibrating"}}
+
+
+def test_touches_edge_reports_each_frame_edge() -> None:
+    """A box at any border is cut off, and a box inside is not."""
+    frame_shape = (100, 200)
+
+    assert live.touches_edge((0, 40, 20, 20), frame_shape, 2)
+    assert live.touches_edge((180, 40, 20, 20), frame_shape, 2)
+    assert live.touches_edge((50, 0, 20, 20), frame_shape, 2)
+    assert live.touches_edge((50, 80, 20, 20), frame_shape, 2)
+    assert not live.touches_edge((50, 40, 20, 20), frame_shape, 2)
+
+    # The caller passes the colour frame's shape, not a two-tuple.
+    assert live.touches_edge((0, 40, 20, 20), (100, 200, 3), 2)
+
+
+def test_touches_edge_counts_the_margin_at_the_boundary() -> None:
+    """Exactly `margin` pixels from an edge is already cut off."""
+    frame_shape = (100, 200)
+
+    assert live.touches_edge((2, 40, 20, 20), frame_shape, 2)
+    assert not live.touches_edge((3, 40, 20, 20), frame_shape, 2)
+
+    assert live.touches_edge((178, 40, 20, 20), frame_shape, 2)
+    assert not live.touches_edge((177, 40, 20, 20), frame_shape, 2)
+
+    assert live.touches_edge((50, 2, 20, 20), frame_shape, 2)
+    assert not live.touches_edge((50, 3, 20, 20), frame_shape, 2)
+
+    assert live.touches_edge((50, 78, 20, 20), frame_shape, 2)
+    assert not live.touches_edge((50, 77, 20, 20), frame_shape, 2)
+
+
+def test_touches_edge_uses_the_margin_it_is_given() -> None:
+    """A box just inside the frame is still cut off when it sits inside the margin."""
+    frame_shape = (100, 200)
+
+    assert live.touches_edge((1, 40, 20, 20), frame_shape, 2)
+    assert not live.touches_edge((1, 40, 20, 20), frame_shape, 0)
+
+
+def test_decide_label_maps_every_status() -> None:
+    """No player, a cut-off body, a weak label and a confident label each get one status."""
+    confidence = live.DEFAULT_MIN_CONFIDENCE
+
+    none = live.decide_label(None, False, confidence)
+    assert (none.status, none.pose, none.probability) == ("none", None, None)
+
+    raw = Prediction(POSES[2], 0.93, (0.01, 0.01, 0.93, 0.05))
+    cut_off = live.decide_label(raw, True, confidence)
+    assert (cut_off.status, cut_off.pose, cut_off.probability) == ("cut_off", None, None)
+
+    unsure = live.decide_label(Prediction(POSES[1], 0.62, (0.1, 0.62, 0.2, 0.08)), False, confidence)
+    assert (unsure.status, unsure.pose) == ("unsure", None)
+    assert unsure.probability == pytest.approx(0.62)
+
+    labelled = live.decide_label(raw, False, confidence)
+    assert (labelled.status, labelled.pose) == ("labelled", POSES[2])
+    assert labelled.probability == pytest.approx(0.93)
+
+
+def test_decide_label_boundary_probability_is_labelled() -> None:
+    """A probability exactly equal to the cutoff is good enough to show."""
+    confidence = 0.8
+    probabilities = (0.05, 0.05, 0.8, 0.1)
+
+    at_cutoff = live.decide_label(Prediction(POSES[2], 0.8, probabilities), False, confidence)
+    assert at_cutoff.status == "labelled"
+    assert at_cutoff.pose == POSES[2]
+
+    below = live.decide_label(Prediction(POSES[2], 0.799, probabilities), False, confidence)
+    assert below.status == "unsure"
+    assert below.pose is None
+
+    # Zero turns the state off, so even a near-tie is labelled.
+    off = live.decide_label(Prediction(POSES[0], 0.26, (0.26, 0.25, 0.25, 0.24)), False, 0.0)
+    assert off.status == "labelled"
+    assert off.pose == POSES[0]
+
+
+def test_label_lines_read_the_status_not_just_the_probability() -> None:
+    """Each status has its own first row, and the caption follows it."""
+    raw = Prediction(POSES[2], 0.93, (0.01, 0.01, 0.93, 0.05))
+
+    assert live.label_lines(live.decide_label(None, False, live.DEFAULT_MIN_CONFIDENCE)) == [live.CAPTION]
+    assert live.label_lines(live.decide_label(raw, True, live.DEFAULT_MIN_CONFIDENCE)) == [
+        "step back, body cut off",
+        live.CAPTION,
+    ]
+    assert live.label_lines(
+        live.decide_label(Prediction(POSES[1], 0.62, (0.1, 0.62, 0.2, 0.08)), False, live.DEFAULT_MIN_CONFIDENCE)
+    ) == ["unsure  62%", live.CAPTION]
+    assert live.label_lines(live.decide_label(raw, False, live.DEFAULT_MIN_CONFIDENCE)) == [
+        f"{POSES[2]}  93%",
+        live.CAPTION,
+    ]
+
+
+def test_log_cells_hide_the_pose_for_cut_off_and_unsure() -> None:
+    """The status cell carries the decision, and only a labelled row names a pose."""
+    raw = Prediction(POSES[2], 0.93, (0.01, 0.01, 0.93, 0.05))
+    cut_off = live.decide_label(raw, True, live.DEFAULT_MIN_CONFIDENCE)
+    assert live._label_cells(cut_off, raw) == ["", "", "0.010000", "0.010000", "0.930000", "0.050000", "cut_off"]
+
+    weak = Prediction(POSES[1], 0.62, (0.1, 0.62, 0.2, 0.08))
+    unsure = live.decide_label(weak, False, live.DEFAULT_MIN_CONFIDENCE)
+    assert live._label_cells(unsure, weak) == ["", "0.620000", "0.100000", "0.620000", "0.200000", "0.080000", "unsure"]
+
+    labelled = live.decide_label(raw, False, live.DEFAULT_MIN_CONFIDENCE)
+    assert live._label_cells(labelled, raw)[0] == POSES[2]
+    assert live._label_cells(labelled, raw)[-1] == "labelled"
+    assert live._label_cells(live.decide_label(None, False, live.DEFAULT_MIN_CONFIDENCE), None) == [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "none",
+    ]
+
+
+def test_classify_with_a_cut_off_body_resets_the_window_and_keeps_the_raw_scores() -> None:
+    """A cut-off frame never feeds the smoother, so its pose cannot linger."""
+    standing, sitting = POSES[0], POSES[1]
+    model = SequenceModel([standing, standing, standing, sitting, sitting])
+    smoother = Smoother(3)
+    silhouette = person_silhouette()
+
+    for _ in range(3):
+        live.classify(model, smoother, silhouette)
+
+    raw = live.classify(model, smoother, silhouette, cut_off=True)
+    assert raw is not None
+    assert raw.pose == sitting
+
+    # If the cut-off frame had been averaged in, this mean would still be standing.
+    after = live.classify(model, smoother, silhouette)
+    assert after is not None
+    assert after.pose == sitting
+    assert after.probability > 0.99
+
+
+def test_a_cut_off_frame_is_shown_as_a_warning_not_a_pose() -> None:
+    """The label pipeline hides the raw pose when the body reaches the edge."""
+    raw = Prediction(POSES[2], 0.99, (0.003, 0.003, 0.99, 0.004))
+    bbox = (0, 40, 20, 20)
+    cut_off = live.touches_edge(bbox, (100, 200), 2)
+    label = live.decide_label(raw, cut_off, 0.8)
+
+    assert cut_off
+    assert label.status == "cut_off"
+    rows = live.label_lines(label)
+    assert "step back, body cut off" in rows
+    assert not any(row.startswith(pose) for row in rows for pose in POSES)
+
+
+def test_main_validates_min_confidence_and_passes_it_to_the_viewer() -> None:
+    """The option is a fraction, and zero is allowed because it turns the state off."""
+    calls: list[dict[str, Any]] = []
+
+    def record(**kwargs: Any) -> int:
+        calls.append(kwargs)
+        return 0
+
+    assert live.main([], run_viewer=record) == 0
+    assert calls[-1]["min_confidence"] == live.DEFAULT_MIN_CONFIDENCE
+
+    assert live.main(["--min-confidence", "0"], run_viewer=record) == 0
+    assert calls[-1]["min_confidence"] == 0.0
+
+    with pytest.raises(SystemExit) as too_high:
+        live.main(["--min-confidence", "1.5"], run_viewer=record)
+    assert too_high.value.code == 2
+
+    with pytest.raises(SystemExit) as negative:
+        live.main(["--min-confidence", "-0.1"], run_viewer=record)
+    assert negative.value.code == 2
+
+
+def test_run_refuses_min_confidence_outside_zero_to_one_before_the_camera_opens() -> None:
+    """A bad cutoff fails fast, like a bad smoothing window, without touching the camera."""
+    with pytest.raises(ValueError):
+        live.run(
+            device="/dev/totbb-no-such-camera", settle=3, mirror=False, min_confidence=1.5, lock_exposure_enabled=False
+        )
+
+    with pytest.raises(ValueError):
+        live.run(
+            device="/dev/totbb-no-such-camera", settle=3, mirror=False, min_confidence=-0.1, lock_exposure_enabled=False
+        )
+
+
+def test_a_nan_min_confidence_is_refused_before_the_camera_opens_and_by_the_parser() -> None:
+    """NaN compares false against both bounds, so an ordered range check would let it through."""
+    with pytest.raises(ValueError):
+        live.run(
+            device="/dev/totbb-no-such-camera",
+            settle=3,
+            mirror=False,
+            min_confidence=float("nan"),
+            lock_exposure_enabled=False,
+        )
+
+    with pytest.raises(SystemExit) as refused:
+        live.main(["--min-confidence", "nan"], run_viewer=_forbid_viewer)
+    assert refused.value.code == 2
 
 
 class FakeCamera:
@@ -440,7 +720,7 @@ def test_run_draws_the_label_after_the_mirror_flip(monkeypatch: pytest.MonkeyPat
     # The caption alone, at the same baseline draw_label uses when a prediction
     # is present: the caption is the last row, so it sits at the bottom edge.
     expected = black_room()
-    live.draw_label(expected, None)
+    live.draw_label(expected, live.decide_label(None, False, live.DEFAULT_MIN_CONFIDENCE))
     painted = expected.any(axis=2)
     assert painted.sum() > 0
 
@@ -663,7 +943,7 @@ def test_log_header_lists_the_columns_with_the_pose_names(monkeypatch: pytest.Mo
     assert _run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=2, log=log) == 0
 
     rows = _log_rows(log)
-    assert rows[0] == ["frame", "seconds", "silhouette", "pose", "probability", *POSES]
+    assert rows[0] == ["frame", "seconds", "silhouette", "pose", "probability", *POSES, "status"]
 
     # The log is closed when run returns, not when the garbage collector gets to it.
     assert len(opened) == 1
@@ -687,13 +967,15 @@ def test_run_logs_one_row_per_post_calibration_frame(monkeypatch: pytest.MonkeyP
         assert row[2] == "0"
         assert row[3] == ""
         assert row[4] == ""
-        assert row[5:] == ["", "", "", ""]
+        assert row[5:9] == ["", "", "", ""]
+        assert row[9] == "none"
 
     for row in body[2:]:
         assert row[2] == "1"
         assert row[3] == POSES[2]
         assert row[4] != ""
-        assert all(cell != "" for cell in row[5:])
+        assert all(cell != "" for cell in row[5:9])
+        assert row[9] == "labelled"
 
     # Frames are counted from zero over the logged frames only, and the clock
     # starts at zero and never goes backwards.
@@ -704,6 +986,80 @@ def test_run_logs_one_row_per_post_calibration_frame(monkeypatch: pytest.MonkeyP
 
     # One model call per frame that had a player: the log must not score twice.
     assert len(model.inputs) == 4
+
+
+class DrawnScreen:
+    """A preview screen that records what was shown and quits on its own."""
+
+    def __init__(self, quit_after: int) -> None:
+        self.quit_after = quit_after
+        self.keys = 0
+        self.shown: list[np.ndarray] = []
+        self.opened = 0
+        self.closed = 0
+
+    def open(self) -> None:
+        self.opened += 1
+
+    def show(self, image: np.ndarray) -> None:
+        self.shown.append(image.copy())
+
+    def key(self) -> int:
+        self.keys += 1
+        return ord("q") if self.keys >= self.quit_after else 255
+
+    def close(self) -> None:
+        self.closed += 1
+
+
+def test_run_logs_a_cut_off_frame_and_draws_the_warning(tmp_path: Path) -> None:
+    """A body at the frame edge is logged as cut off, with no pose and the warning drawn."""
+    at_edge = empty_room()
+    at_edge[80:300, 0:60] = FIGURE_VALUE
+    frames = [empty_room()] * 3 + [with_person(), at_edge]
+    camera = FakeCamera("/dev/fake", frames)
+    screen = DrawnScreen(quit_after=len(frames))
+    log = tmp_path / "frames.csv"
+
+    result = _run(
+        device="/dev/fake",
+        settle=3,
+        mirror=False,
+        model=RecordingModel([0.0, 0.0, 8.0, 0.0]),
+        smooth=1,
+        log=log,
+        lock_exposure_enabled=False,
+        open_camera=lambda device: camera,
+        window=screen,
+    )
+
+    assert result == 0
+    assert camera.entered
+    assert camera.exited
+    assert screen.opened == 1
+    assert screen.closed == 1
+
+    body = _log_rows(log)[1:]
+    assert len(body) == 2
+    assert body[0][2] == "1"
+    assert body[0][3] == POSES[2]
+    assert body[0][9] == "labelled"
+
+    cut_off = body[1]
+    assert cut_off[2] == "1"
+    assert cut_off[3] == ""
+    assert cut_off[4] == ""
+    assert all(cell != "" for cell in cut_off[5:9])
+    assert cut_off[9] == "cut_off"
+
+    # The operator saw the warning where the first label row sits: one row above
+    # the caption, which is the last row.
+    expected = np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8)
+    live.draw_text(expected, "step back, body cut off", (10, HEIGHT - 20 - 26), live.CALIBRATING_COLOUR)
+    painted = np.all(expected == live.CALIBRATING_COLOUR, axis=2)
+    assert painted.sum() > 0
+    shown = screen.shown[-1][:, :WIDTH]
+    assert np.all(shown[painted] == live.CALIBRATING_COLOUR)
 
 
 def test_log_matches_what_the_window_drew(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -723,7 +1079,7 @@ def test_log_matches_what_the_window_drew(monkeypatch: pytest.MonkeyPatch, tmp_p
     assert len(steady_drawn) == len(body)
 
     for row, drawn in zip(body, steady_drawn, strict=True):
-        # draw_label writes each row twice: once outlined, once coloured.
+        # draw_label writes each row several times: a black ring, then the fill.
         labels = list(dict.fromkeys(text for text in drawn if text.endswith("%")))
         if row[3] == "":
             assert labels == []
@@ -733,7 +1089,8 @@ def test_log_matches_what_the_window_drew(monkeypatch: pytest.MonkeyPatch, tmp_p
         assert pose_text == row[3]
         assert percent_text == f"{float(row[4]) * 100:.0f}%"
 
-        probabilities = [float(cell) for cell in row[5:]]
+        probabilities = [float(cell) for cell in row[5:9]]
+        assert row[9] in {"none", "cut_off", "unsure", "labelled"}
         assert sum(probabilities) == pytest.approx(1.0, abs=1e-5)
         assert probabilities == sorted(probabilities, reverse=True)
         # The probability column is the probability of the pose column.
@@ -810,7 +1167,7 @@ def test_each_logged_row_is_flushed_while_the_run_is_alive(monkeypatch: pytest.M
     assert seen == [final], "the rows were still buffered when the camera failed"
     rows = list(csv.reader(io.StringIO(final.decode("utf-8"))))
     assert len(rows) == 5  # the header plus the four frames logged before the failure
-    assert rows[0] == ["frame", "seconds", "silhouette", "pose", "probability", *POSES]
+    assert rows[0] == ["frame", "seconds", "silhouette", "pose", "probability", *POSES, "status"]
 
 
 def test_main_refuses_log_without_a_model(

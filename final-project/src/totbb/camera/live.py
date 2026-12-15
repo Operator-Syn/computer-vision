@@ -28,8 +28,9 @@ import pickle
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import cv2
 import numpy as np
@@ -54,6 +55,9 @@ WINDOW = "totbb — live"
 ACCEPTED_COLOUR = (0, 220, 0)
 CALIBRATING_COLOUR = (0, 200, 255)
 CAPTION_COLOUR = (200, 200, 200)
+# Light blue is the one hue the other states do not use, so a guess below the
+# cutoff reads as its own state instead of as a caption or a pose.
+UNSURE_COLOUR = (255, 200, 120)
 
 # The label is a demonstration over a model trained on another camera's
 # silhouettes. This sentence is drawn on every frame that carries a label, so a
@@ -65,6 +69,83 @@ CAPTION = "demo, not a measured result"
 # stop a single bad frame from flickering, short enough that a pose change shows
 # immediately. One means no averaging.
 DEFAULT_SMOOTH = 5
+
+# Pixels between the silhouette's bounding box and a frame edge that still count
+# as cut off. A body pressed against the border loses limbs to the crop, so the
+# viewer warns instead of naming a pose from the remainder.
+EDGE_MARGIN = 2
+
+# Below this smoothed probability the viewer says "unsure" instead of naming a
+# pose. On the 447 held-out frames scored by runs/single-split/final (accuracy
+# 0.9329, unsmoothed), a cutoff at 0.80 hides 6.3% of the frames and removes 12
+# of the 30 mistakes (kept accuracy 95.7%); 0.90 hides 9.8% and removes 19
+# (97.3%). 0.80 is the default because it hides few frames; 0 turns the state
+# off and shows every label.
+DEFAULT_MIN_CONFIDENCE = 0.80
+
+# The label the viewer can show for one frame.
+STATUS_NONE = "none"
+STATUS_CUT_OFF = "cut_off"
+STATUS_UNSURE = "unsure"
+STATUS_LABELLED = "labelled"
+
+LabelStatus = Literal["none", "cut_off", "unsure", "labelled"]
+
+# One black copy for each neighbouring pixel around the origin. Drawing the
+# outline this way, at the same thickness as the fill, keeps it under the
+# letters; a thicker outline lays the text out wider and shows as a second
+# string past the end of the fill.
+_OUTLINE_OFFSETS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
+
+
+@dataclass(frozen=True)
+class Label:
+    """The one value the view and the log both read for a frame.
+
+    Attributes:
+        status: what the viewer shows. `none` means nobody was found, `cut_off`
+            means the body reached a frame edge and was not labelled, `unsure`
+            means the best guess was below the confidence cutoff, and `labelled`
+            means a pose was shown.
+        pose: the pose name for `labelled`, and None for every other status.
+        probability: the confidence of the guess when there was one, including
+            an `unsure` guess, and None when there was no guess.
+    """
+
+    status: LabelStatus
+    pose: str | None
+    probability: float | None
+
+
+def draw_text(frame: np.ndarray, line: str, origin: tuple[int, int], colour: tuple[int, int, int]) -> None:
+    """Draw one row of overlay text with a black outline that fits the letters.
+
+    The outline is the same text drawn in black at a ring of one-pixel offsets,
+    then the fill on top. Because outline and fill use the same thickness and
+    scale, the black cannot be laid out wider than the colour, so no ghost
+    letters appear past the end of the row.
+
+    Args:
+        frame: BGR image to draw on. Mutated.
+        line: the row to draw.
+        origin: bottom-left corner of the text, in pixels.
+        colour: BGR colour of the fill.
+
+    Side effects:
+        Writes pixels into `frame`.
+    """
+    for dx, dy in _OUTLINE_OFFSETS:
+        cv2.putText(
+            frame,
+            line,
+            (origin[0] + dx, origin[1] + dy),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7,
+            (0, 0, 0),
+            1,
+            cv2.LINE_AA,
+        )
+    cv2.putText(frame, line, origin, cv2.FONT_HERSHEY_SIMPLEX, 0.7, colour, 1, cv2.LINE_AA)
 
 
 def _annotate(frame: np.ndarray, lines: list[str], colour: tuple[int, int, int]) -> None:
@@ -88,12 +169,12 @@ def _annotate(frame: np.ndarray, lines: list[str], colour: tuple[int, int, int])
     # render as unreadable overlap rather than as two numbers.
     for index, line in enumerate(lines):
         origin = (10, 28 + 26 * index)
-        # Draw a dark outline first so the text stays legible over a bright wall.
-        cv2.putText(frame, line, origin, cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 4, cv2.LINE_AA)
-        cv2.putText(frame, line, origin, cv2.FONT_HERSHEY_SIMPLEX, 0.7, colour, 1, cv2.LINE_AA)
+        draw_text(frame, line, origin, colour)
 
 
-def classify(model: nn.Module, smoother: Smoother, silhouette: Silhouette | None) -> Prediction | None:
+def classify(
+    model: nn.Module, smoother: Smoother, silhouette: Silhouette | None, *, cut_off: bool = False
+) -> Prediction | None:
     """Turn one accepted silhouette into the label the preview should draw.
 
     Steps:
@@ -103,20 +184,26 @@ def classify(model: nn.Module, smoother: Smoother, silhouette: Silhouette | None
         2. Normalise the silhouette into the 128x128 binary figure training
            consumed.
         3. Score that figure with the loaded network.
-        4. Average the probability vector with the last few frames and name the
-           mean's peak. Averaging happens here, not at the drawing site, so the
-           label and the window can never disagree.
+        4. When the body is cut off, forget the averaging window and return the
+           raw scores without averaging them. The caller hides the pose, but the
+           log keeps the scores as data.
+        5. Otherwise average the probability vector with the last few frames and
+           name the mean's peak. Averaging happens here, not at the drawing
+           site, so the label and the window can never disagree.
 
     Args:
         model: a network from `predict.load_model`, on the CPU.
         smoother: the averaging window for this session.
         silhouette: the accepted silhouette, or None for a frame without one.
+        cut_off: True when the silhouette reaches a frame edge, so its scores
+            must not join the window.
 
     Returns:
-        The smoothed label, or None when there is no player in the frame.
+        The smoothed label, the raw label on a cut-off frame, or None when there
+        is no player in the frame.
 
     Side effects:
-        Updates `smoother`; clears it when `silhouette` is None.
+        Updates `smoother`; clears it when `silhouette` is None or cut off.
     """
     if silhouette is None:
         smoother.reset()
@@ -124,51 +211,133 @@ def classify(model: nn.Module, smoother: Smoother, silhouette: Silhouette | None
 
     from ..inference.predict import predict
 
-    return smoother.update(predict(model, canonical_mask(silhouette)).probabilities)
+    raw = predict(model, canonical_mask(silhouette))
+    if cut_off:
+        smoother.reset()
+        return raw
+    return smoother.update(raw.probabilities)
 
 
-def label_lines(prediction: Prediction | None) -> list[str]:
+def touches_edge(bbox: tuple[int, int, int, int], frame_shape: tuple[int, ...], margin: int = EDGE_MARGIN) -> bool:
+    """Return True when a bounding box sits within `margin` pixels of any edge.
+
+    Args:
+        bbox: (x, y, width, height) in the unflipped camera frame.
+        frame_shape: shape of that frame; only the first two values are read.
+        margin: pixels from the border that still count as touching it.
+
+    Returns:
+        True when the box reaches the margin at the left, right, top or bottom.
+        The comparison is inclusive: a box exactly `margin` pixels from an edge
+        is already cut off.
+    """
+    x, y, width, height = bbox
+    frame_height, frame_width = frame_shape[:2]
+    return x <= margin or y <= margin or x + width >= frame_width - margin or y + height >= frame_height - margin
+
+
+def _check_min_confidence(min_confidence: float) -> None:
+    """Refuse a confidence cutoff outside the probability range."""
+    if not 0.0 <= min_confidence <= 1.0:
+        raise ValueError(f"min_confidence must be in 0..1, got {min_confidence}")
+
+
+def decide_label(prediction: Prediction | None, cut_off: bool, min_confidence: float = DEFAULT_MIN_CONFIDENCE) -> Label:
+    """Choose the one label value the view and the log both read.
+
+    Args:
+        prediction: the smoothed label, the raw label on a cut-off frame, or
+            None when no player was found.
+        cut_off: True when the accepted silhouette reaches a frame edge. The
+            pose is withheld even if `prediction` carries one.
+        min_confidence: the smallest probability that still counts as a pose.
+            Zero shows every prediction.
+
+    Returns:
+        A `Label` with status `cut_off`, `none`, `unsure` or `labelled`.
+        A probability exactly equal to `min_confidence` is labelled.
+
+    Raises:
+        ValueError: if `min_confidence` is outside 0..1.
+    """
+    _check_min_confidence(min_confidence)
+    if cut_off:
+        return Label(STATUS_CUT_OFF, None, None)
+    if prediction is None:
+        return Label(STATUS_NONE, None, None)
+    if prediction.probability < min_confidence:
+        return Label(STATUS_UNSURE, None, prediction.probability)
+    return Label(STATUS_LABELLED, prediction.pose, prediction.probability)
+
+
+def _label_cells(label: Label, prediction: Prediction | None) -> list[str]:
+    """Return the label part of one log row, in header order.
+
+    The pose cell is empty whenever the label hides a pose, and the four raw
+    probability cells stay because they are the measurement. `status` is the
+    last cell and matches what the view drew.
+    """
+    pose_cell = label.pose if label.pose is not None else ""
+    probability_cell = f"{label.probability:.6f}" if label.probability is not None else ""
+    pose_cells = [""] * len(POSES) if prediction is None else [f"{value:.6f}" for value in prediction.probabilities]
+    return [pose_cell, probability_cell, *pose_cells, label.status]
+
+
+def label_lines(label: Label) -> list[str]:
     """Return the rows drawn for one frame's label, caption always included.
 
     Args:
-        prediction: the smoothed label, or None when no player is in frame.
+        label: the decided label for the frame.
 
     Returns:
-        The pose and its whole-percent confidence when there is a prediction,
-        followed by the disclaimer. With no prediction the disclaimer is alone.
+        The pose, the warning, or the unsure row when the status calls for one,
+        followed by the disclaimer.
     """
     lines: list[str] = []
-    if prediction is not None:
-        lines.append(f"{prediction.pose}  {prediction.probability * 100:.0f}%")
+    if label.status == STATUS_CUT_OFF:
+        lines.append("step back, body cut off")
+    elif label.status == STATUS_UNSURE:
+        assert label.probability is not None
+        lines.append(f"unsure  {label.probability * 100:.0f}%")
+    elif label.status == STATUS_LABELLED:
+        assert label.pose is not None
+        assert label.probability is not None
+        lines.append(f"{label.pose}  {label.probability * 100:.0f}%")
     lines.append(CAPTION)
     return lines
 
 
-def draw_label(frame: np.ndarray, prediction: Prediction | None) -> None:
+def draw_label(frame: np.ndarray, label: Label) -> None:
     """Draw the label and its disclaimer along the bottom of a frame, in place.
 
     Steps:
         1. Build the rows, which always end with the disclaimer.
         2. Stack them upwards from the bottom edge, so they never collide with
            the status rows drawn from the top.
-        3. Outline each row in black before drawing it in its colour, which is
-           what keeps the text legible over a bright wall.
+        3. Give the first row the colour its status calls for: green for a
+           labelled pose, amber for a cut-off warning, light blue for an unsure
+           guess, grey for the caption and for a frame nobody is in.
 
     Args:
         frame: BGR image to draw on. Mutated.
-        prediction: the smoothed label, or None to draw the disclaimer alone.
+        label: the decided label for the frame.
 
     Side effects:
         Writes pixels into `frame`. Callers apply the display flip before this,
         so the text itself is never mirrored.
     """
-    lines = label_lines(prediction)
+    lines = label_lines(label)
     bottom = frame.shape[0] - 20
     for index, line in enumerate(lines):
         origin = (10, bottom - 26 * (len(lines) - 1 - index))
-        colour = ACCEPTED_COLOUR if index == 0 and prediction is not None else CAPTION_COLOUR
-        cv2.putText(frame, line, origin, cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 4, cv2.LINE_AA)
-        cv2.putText(frame, line, origin, cv2.FONT_HERSHEY_SIMPLEX, 0.7, colour, 1, cv2.LINE_AA)
+        colour = CAPTION_COLOUR
+        if index == 0 and label.status == STATUS_LABELLED:
+            colour = ACCEPTED_COLOUR
+        elif index == 0 and label.status == STATUS_CUT_OFF:
+            colour = CALIBRATING_COLOUR
+        elif index == 0 and label.status == STATUS_UNSURE:
+            colour = UNSURE_COLOUR
+        draw_text(frame, line, origin, colour)
 
 
 def handle_key(key: int, background: BackgroundModel, smoother: Smoother | None) -> None:
@@ -193,6 +362,51 @@ def handle_key(key: int, background: BackgroundModel, smoother: Smoother | None)
         smoother.reset()
 
 
+class PreviewScreen(Protocol):
+    """What the preview loop needs from a window.
+
+    Four calls, so the loop does not care whether a frame lands in an OpenCV
+    window or somewhere that records it.
+    """
+
+    def open(self) -> None: ...
+
+    def show(self, image: np.ndarray) -> None: ...
+
+    def key(self) -> int: ...
+
+    def close(self) -> None: ...
+
+
+class PreviewWindow:
+    """The OpenCV window the preview is shown in.
+
+    A normal window can be resized by the operator; the default one is fixed at
+    the frame size, which is wider than most screens once the mask is shown
+    beside it.
+    """
+
+    def open(self) -> None:
+        """Create the window once, before the first frame is drawn."""
+        cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
+
+    def show(self, image: np.ndarray) -> None:
+        """Draw one composed frame into the window."""
+        cv2.imshow(WINDOW, image)
+
+    def key(self) -> int:
+        """Pump the window and return the key pressed, masked to one byte.
+
+        Waiting 1 ms is enough because the loop is paced by the camera, not by
+        this call.
+        """
+        return cv2.waitKey(1) & 0xFF
+
+    def close(self) -> None:
+        """Destroy every OpenCV window, including one left by an earlier run."""
+        cv2.destroyAllWindows()
+
+
 def run(
     device: str,
     settle: int,
@@ -200,10 +414,13 @@ def run(
     model: nn.Module | None = None,
     smooth: int = DEFAULT_SMOOTH,
     *,
+    min_confidence: float = DEFAULT_MIN_CONFIDENCE,
     log: Path | None = None,
     lock_exposure_enabled: bool = True,
     lock: Callable[[str], str] = lock_exposure,
     restore: Callable[[str], str] = restore_auto_exposure,
+    open_camera: Callable[[str], Any] | None = None,
+    window: PreviewScreen | None = None,
 ) -> int:
     """Open the camera and run the preview until the operator quits.
 
@@ -218,12 +435,15 @@ def run(
             unlabelled and behaves exactly as before.
         smooth: how many recent probability vectors the label averages. Must be
             at least 1; 1 means no averaging.
+        min_confidence: the smallest smoothed probability that still draws a
+            pose. Below it the viewer says "unsure". Zero shows every label.
         log: when set, a CSV path that receives one row per post-calibration
             frame: the frame number, elapsed seconds, whether a silhouette was
-            found, and the smoothed label with its four probabilities. It
-            records how the label behaved, not whether it was right. The file is
-            created exclusively, so an existing path is refused instead of
-            overwritten, and it is closed when `run` returns or raises.
+            found, the smoothed label with its four probabilities, and the
+            status the viewer showed. It records how the label behaved, not
+            whether it was right. The file is created exclusively, so an
+            existing path is refused instead of overwritten, and it is closed
+            when `run` returns or raises.
         lock_exposure_enabled: when True, switch the camera to manual exposure
             once it is open and warmed up, before any frame is used for the
             reference, and restore automatic exposure on the way out. When False
@@ -233,6 +453,13 @@ def run(
             `v4l2-ctl`; tests pass a fake instead.
         restore: the exposure restore, called with the device path when the
             preview ends. Defaults to `capture.restore_auto_exposure`.
+        open_camera: the factory that opens the camera, called with the device
+            path and used as a context manager that yields frames. Defaults to
+            `Camera`; tests pass a stand-in so no device is touched. Resolved
+            when `run` is called, not at import time.
+        window: the screen the preview is drawn into. Defaults to a
+            `PreviewWindow`; a stand-in records the frames instead of opening
+            an OpenCV window.
 
     Returns:
         Process exit code: 0 when the operator quit with 'q' or Escape, 2 when
@@ -249,8 +476,11 @@ def run(
     Raises:
         RuntimeError: propagated from `Camera` when the device cannot be opened.
             Not caught here: a dead camera has nothing to preview.
-        ValueError: if `smooth` is below 1.
+        ValueError: if `smooth` is below 1, or `min_confidence` is outside 0..1.
     """
+    _check_min_confidence(min_confidence)
+    open_camera = Camera if open_camera is None else open_camera
+    screen = PreviewWindow() if window is None else window
     background = BackgroundModel(settle_frames=settle)
     smoother: Smoother | None = None
     if model is not None:
@@ -280,10 +510,10 @@ def run(
                 print(f"cannot write the log: {reason}", file=sys.stderr)
                 return 2
             log_writer = csv.writer(log_file)
-            log_writer.writerow(["frame", "seconds", "silhouette", "pose", "probability", *POSES])
+            log_writer.writerow(["frame", "seconds", "silhouette", "pose", "probability", *POSES, "status"])
             log_file.flush()
 
-        with Camera(device=device) as camera:
+        with open_camera(device) as camera:
             if lock_exposure_enabled:
                 try:
                     print("exposure:", lock(device))
@@ -297,9 +527,7 @@ def run(
                     )
                     return 2
             try:
-                # A normal window can be resized by the operator; the default one is fixed at the
-                # frame size, which is wider than most screens once the mask is shown beside it.
-                cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
+                screen.open()
                 while True:
                     frame = camera.read()
 
@@ -315,9 +543,9 @@ def run(
                             CALIBRATING_COLOUR,
                         )
                         if model is not None:
-                            draw_label(preview, None)
-                        cv2.imshow(WINDOW, preview)
-                        key = cv2.waitKey(1) & 0xFF
+                            draw_label(preview, decide_label(None, False, min_confidence))
+                        screen.show(preview)
+                        key = screen.key()
                         if key in (ord("q"), 27):
                             return 0
                         handle_key(key, background, smoother)
@@ -333,10 +561,15 @@ def run(
                     # 2b. Label the silhouette with the smoothed prediction. The
                     #     mask comes from the unflipped frame, so mirroring never
                     #     reaches the model; classification happens after extraction
-                    #     because it needs the canonical figure, not the frame.
+                    #     because it needs the canonical figure, not the frame. A
+                    #     body touching an edge is cut off: the viewer warns and
+                    #     the window is reset rather than fed the frame's scores.
+                    label = decide_label(None, False, min_confidence)
                     prediction: Prediction | None = None
                     if model is not None and smoother is not None:
-                        prediction = classify(model, smoother, silhouette)
+                        cut_off = silhouette is not None and touches_edge(silhouette.bbox, frame.shape)
+                        prediction = classify(model, smoother, silhouette, cut_off=cut_off)
+                        label = decide_label(prediction, cut_off, min_confidence)
 
                     # 3. Derive the displayed rate from wall-clock frames over
                     #    wall-clock seconds, refreshed once a second so the number
@@ -378,47 +611,38 @@ def run(
                     ]
                     _annotate(view, status, ACCEPTED_COLOUR if silhouette is not None else CALIBRATING_COLOUR)
                     if model is not None:
-                        draw_label(view, prediction)
-                    cv2.imshow(WINDOW, np.hstack([view, mask_view]))
+                        draw_label(view, label)
+                    screen.show(np.hstack([view, mask_view]))
 
                     # 6. Write the row for the frame just drawn, from the same
-                    #    smoothed prediction, so the log cannot disagree with the
-                    #    view. Calibration frames returned above and never reach it.
+                    #    label and prediction, so the log cannot disagree with
+                    #    the view. Calibration frames returned above and never
+                    #    reach it. A hidden pose leaves its cell empty; the raw
+                    #    probabilities stay because they are the measurement.
                     if log_writer is not None and log_file is not None:
                         now_log = time.perf_counter()
                         if log_started is None:
                             log_started = now_log
-                        if prediction is None:
-                            pose_cell = ""
-                            probability_cell = ""
-                            pose_cells = [""] * len(POSES)
-                        else:
-                            pose_cell = prediction.pose
-                            probability_cell = f"{prediction.probability:.6f}"
-                            pose_cells = [f"{value:.6f}" for value in prediction.probabilities]
                         log_writer.writerow(
                             [
                                 logged,
                                 f"{now_log - log_started:.6f}",
                                 "1" if silhouette is not None else "0",
-                                pose_cell,
-                                probability_cell,
-                                *pose_cells,
+                                *_label_cells(label, prediction),
                             ]
                         )
                         # Flush per row: an interrupted run keeps what it logged.
                         log_file.flush()
                         logged += 1
 
-                    # 7. waitKey both pumps the window and reads the keyboard; 1 ms is
-                    #    enough because the loop is paced by the camera, not by this
-                    #    call.
-                    key = cv2.waitKey(1) & 0xFF
+                    # 7. Reading a key also pumps the window; the loop is paced by
+                    #    the camera, not by this call.
+                    key = screen.key()
                     if key in (ord("q"), 27):
                         return 0
                     handle_key(key, background, smoother)
             finally:
-                cv2.destroyAllWindows()
+                screen.close()
                 if lock_exposure_enabled:
                     try:
                         print("exposure restored:", restore(device))
@@ -427,6 +651,17 @@ def run(
     finally:
         if log_file is not None:
             log_file.close()
+
+
+def _confidence(value: str) -> float:
+    """Parse one probability cutoff, refusing anything outside 0..1."""
+    try:
+        parsed = float(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f"must be a number between 0 and 1, got {value}") from error
+    if not 0.0 <= parsed <= 1.0:
+        raise argparse.ArgumentTypeError(f"must be between 0 and 1, got {value}")
+    return parsed
 
 
 def main(argv: list[str] | None = None, *, run_viewer: Callable[..., int] = run) -> int:
@@ -462,6 +697,13 @@ def main(argv: list[str] | None = None, *, run_viewer: Callable[..., int] = run)
         default=DEFAULT_SMOOTH,
         metavar="K",
         help=f"average the last K labels; 1 draws the raw label (default {DEFAULT_SMOOTH})",
+    )
+    parser.add_argument(
+        "--min-confidence",
+        type=_confidence,
+        default=DEFAULT_MIN_CONFIDENCE,
+        metavar="P",
+        help=f"say unsure below probability P, from 0 to 1; 0 shows every label (default {DEFAULT_MIN_CONFIDENCE})",
     )
     parser.add_argument(
         "--log",
@@ -513,6 +755,7 @@ def main(argv: list[str] | None = None, *, run_viewer: Callable[..., int] = run)
         mirror=not args.no_mirror,
         model=model,
         smooth=args.smooth,
+        min_confidence=args.min_confidence,
         log=Path(args.log) if args.log is not None else None,
         lock_exposure_enabled=not args.auto_exposure,
     )

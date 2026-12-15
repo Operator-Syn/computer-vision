@@ -28,6 +28,7 @@ import numpy as np
 
 from ..camera.background import BackgroundModel
 from ..camera.capture import DEFAULT_DEVICE, Camera, lock_exposure, restore_auto_exposure
+from ..camera.live import draw_text
 
 WINDOW = "totbb — clip"
 PROMPT_COLOUR = (0, 220, 0)
@@ -59,9 +60,7 @@ class Take:
 def _annotate(frame: np.ndarray, lines: list[str], colour: tuple[int, int, int]) -> None:
     """Draw diagnostic lines down the left edge of a frame, in place."""
     for index, line in enumerate(lines):
-        origin = (10, 28 + 26 * index)
-        cv2.putText(frame, line, origin, cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 4, cv2.LINE_AA)
-        cv2.putText(frame, line, origin, cv2.FONT_HERSHEY_SIMPLEX, 0.7, colour, 1, cv2.LINE_AA)
+        draw_text(frame, line, (10, 28 + 26 * index), colour)
 
 
 def record_take(
