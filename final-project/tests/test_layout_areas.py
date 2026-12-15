@@ -46,6 +46,7 @@ TEST_FILES: dict[str, set[str]] = {
     "interface": {"test_tui"},
     "scripts": {
         "test_check_training_procedure",
+        "test_confidence_table",
         "test_export_method_docs",
         "test_export_records",
         "test_figures",
