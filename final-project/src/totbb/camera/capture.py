@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import subprocess
 import time
+from collections.abc import Callable
 
 import cv2
 import numpy as np
@@ -34,15 +35,25 @@ DEFAULT_HEIGHT = 720
 DEFAULT_WARMUP = 10
 
 
-def _v4l2_ctl(device: str, arguments: list[str]) -> subprocess.CompletedProcess[str]:
+def _v4l2_ctl(
+    device: str,
+    arguments: list[str],
+    *,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> subprocess.CompletedProcess[str]:
     """Run `v4l2-ctl` on `device`; a missing or unrunnable tool is a RuntimeError.
 
     `subprocess.run` raises `FileNotFoundError` when the program is absent. The
     exposure helpers promise a RuntimeError for every failure, so callers have one
     thing to catch.
+
+    Args:
+        device: V4L2 device path.
+        arguments: command-line arguments after the device.
+        runner: process launcher; defaults to `subprocess.run`.
     """
     try:
-        return subprocess.run(
+        return runner(
             ["v4l2-ctl", "-d", device, *arguments],
             capture_output=True,
             text=True,
@@ -52,7 +63,12 @@ def _v4l2_ctl(device: str, arguments: list[str]) -> subprocess.CompletedProcess[
         raise RuntimeError(f"could not run v4l2-ctl: {error}") from error
 
 
-def lock_exposure(device: str = DEFAULT_DEVICE, exposure: int | None = None) -> str:
+def lock_exposure(
+    device: str = DEFAULT_DEVICE,
+    exposure: int | None = None,
+    *,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> str:
     """Switch the camera to manual exposure and stop it adapting per frame.
 
     Auto-exposure brightens the whole frame when a person enters, which makes the
@@ -65,6 +81,7 @@ def lock_exposure(device: str = DEFAULT_DEVICE, exposure: int | None = None) -> 
         exposure: exposure time in the device's own units, usually
             hundred-microseconds. None leaves whatever manual value the device
             currently holds.
+        runner: process launcher; defaults to `subprocess.run`.
 
     Returns:
         A one-line human-readable report of the resulting control values, so a
@@ -81,7 +98,7 @@ def lock_exposure(device: str = DEFAULT_DEVICE, exposure: int | None = None) -> 
     """
 
     def run(arguments: list[str]) -> subprocess.CompletedProcess[str]:
-        return _v4l2_ctl(device, arguments)
+        return _v4l2_ctl(device, arguments, runner=runner)
 
     # 1. Manual mode first. Setting the exposure time before the control is
     #    manual is rejected by most drivers as inactive.
@@ -105,11 +122,16 @@ def lock_exposure(device: str = DEFAULT_DEVICE, exposure: int | None = None) -> 
     return " ".join(readback.stdout.split()) or "controls written, no readback"
 
 
-def restore_auto_exposure(device: str = DEFAULT_DEVICE) -> str:
+def restore_auto_exposure(
+    device: str = DEFAULT_DEVICE,
+    *,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> str:
     """Return the camera to automatic exposure and its dynamic frame rate.
 
     Args:
         device: V4L2 device path.
+        runner: process launcher; defaults to `subprocess.run`.
 
     Returns:
         A one-line report of the resulting control value.
@@ -121,13 +143,13 @@ def restore_auto_exposure(device: str = DEFAULT_DEVICE) -> str:
     Raises:
         RuntimeError: if `v4l2-ctl` is missing or rejects the request.
     """
-    result = _v4l2_ctl(device, ["--set-ctrl=auto_exposure=3"])
+    result = _v4l2_ctl(device, ["--set-ctrl=auto_exposure=3"], runner=runner)
     if result.returncode != 0:
         raise RuntimeError(f"could not restore auto exposure on {device}: {result.stderr.strip()}")
     # Undo the other half of lock_exposure. Some cameras have no such control, and
     # the exposure is already back to automatic, so a refusal here is not an error.
-    _v4l2_ctl(device, ["--set-ctrl=exposure_dynamic_framerate=1"])
-    readback = _v4l2_ctl(device, ["--get-ctrl=auto_exposure"])
+    _v4l2_ctl(device, ["--set-ctrl=exposure_dynamic_framerate=1"], runner=runner)
+    readback = _v4l2_ctl(device, ["--get-ctrl=auto_exposure"], runner=runner)
     return " ".join(readback.stdout.split())
 
 

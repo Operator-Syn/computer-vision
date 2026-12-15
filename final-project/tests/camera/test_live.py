@@ -9,6 +9,7 @@ player left is never revived.
 from __future__ import annotations
 
 import csv
+import inspect
 import io
 import json
 import sys
@@ -26,6 +27,7 @@ from torch import Tensor, nn  # noqa: E402
 
 import totbb.camera.live as live  # noqa: E402
 import totbb.inference.predict as predict_module  # noqa: E402
+from totbb.camera import capture  # noqa: E402
 from totbb.camera.background import BackgroundModel  # noqa: E402
 from totbb.camera.silhouette import Silhouette, extract  # noqa: E402
 from totbb.data.dataset import POSES  # noqa: E402
@@ -314,11 +316,25 @@ def _install_window(monkeypatch: pytest.MonkeyPatch, quit_after: int) -> Window:
     return window
 
 
-@pytest.fixture(autouse=True)
-def _fake_exposure(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No test may run v4l2-ctl: the real helpers are replaced everywhere."""
-    monkeypatch.setattr(live, "lock_exposure", lambda device, exposure=None: "auto_exposure: 1")
-    monkeypatch.setattr(live, "restore_auto_exposure", lambda device: "auto_exposure: 3")
+def _quiet_lock(device: str) -> str:
+    """A no-op exposure lock for tests that are not about exposure."""
+    return "auto_exposure: 1"
+
+
+def _quiet_restore(device: str) -> str:
+    """A no-op exposure restore for tests that are not about exposure."""
+    return "auto_exposure: 3"
+
+
+def _run(**kwargs: Any) -> int:
+    """Call the viewer with the no-op exposure helpers unless a test passes its own.
+
+    Every viewer test goes through here (or passes its own fakes): calling
+    `live.run` directly would use the real exposure helpers and reach the camera.
+    """
+    kwargs.setdefault("lock", _quiet_lock)
+    kwargs.setdefault("restore", _quiet_restore)
+    return live.run(**kwargs)
 
 
 def _integration_frames() -> list[np.ndarray]:
@@ -353,7 +369,7 @@ def test_run_opens_a_resizable_window_before_the_first_frame(monkeypatch: pytest
     _install_camera(monkeypatch, frames)
     window = _install_window(monkeypatch, quit_after=len(frames))
 
-    live.run(device="/dev/fake", settle=3, mirror=True)
+    _run(device="/dev/fake", settle=3, mirror=True)
 
     assert window.named == [(live.WINDOW, cv2.WINDOW_NORMAL)]
     assert window.events[0] == "named"
@@ -367,7 +383,7 @@ def test_run_labels_the_preview_with_a_fake_camera(monkeypatch: pytest.MonkeyPat
     window = _install_window(monkeypatch, quit_after=len(frames))
     model = RecordingModel([0.0, 0.0, 8.0, 0.0])
 
-    result = live.run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=2)
+    result = _run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=2)
 
     assert result == 0
     assert len(cameras) == 1
@@ -415,7 +431,7 @@ def test_run_draws_the_label_after_the_mirror_flip(monkeypatch: pytest.MonkeyPat
     window = _install_window(monkeypatch, quit_after=len(frames))
     model = RecordingModel([0.0, 0.0, 8.0, 0.0])
 
-    assert live.run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=1) == 0
+    assert _run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=1) == 0
 
     # The left half of the composed view is the camera side; the right half is
     # the mask, which never carries text.
@@ -444,7 +460,7 @@ def test_run_without_model_draws_no_label_or_caption(monkeypatch: pytest.MonkeyP
     _install_camera(monkeypatch, frames)
     window = _install_window(monkeypatch, quit_after=len(frames))
 
-    result = live.run(device="/dev/fake", settle=3, mirror=False)
+    result = _run(device="/dev/fake", settle=3, mirror=False)
 
     assert result == 0
     texts = [text for frame_text in window.drawn for text in frame_text]
@@ -453,19 +469,24 @@ def test_run_without_model_draws_no_label_or_caption(monkeypatch: pytest.MonkeyP
     assert any(text.startswith("delivered") for text in texts)
 
 
+def _forbid_viewer(*args: Any, **kwargs: Any) -> int:
+    """A viewer that must never run: the tested path exits before it."""
+    del args, kwargs
+    raise AssertionError("the viewer must not be started")
+
+
 def _forbid_camera(monkeypatch: pytest.MonkeyPatch) -> None:
     def fail(*args: Any, **kwargs: Any) -> None:
         del args, kwargs
         raise AssertionError("the camera must not be constructed")
 
     monkeypatch.setattr(live, "Camera", fail)
-    monkeypatch.setattr(live, "run", fail)
 
 
 def test_main_refuses_a_missing_run_folder(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     _forbid_camera(monkeypatch)
 
-    assert live.main(["--model", "/nonexistent/run"]) == 2
+    assert live.main(["--model", "/nonexistent/run"], run_viewer=_forbid_viewer) == 2
 
     errors = capsys.readouterr().err.strip().splitlines()
     assert len(errors) == 1
@@ -478,7 +499,7 @@ def test_main_refuses_an_invalid_run_folder(
     (tmp_path / "run.json").write_text("{}")
     (tmp_path / "model.pt").write_bytes(b"not weights")
 
-    assert live.main(["--model", str(tmp_path)]) == 2
+    assert live.main(["--model", str(tmp_path)], run_viewer=_forbid_viewer) == 2
 
     errors = capsys.readouterr().err.strip().splitlines()
     assert len(errors) == 1
@@ -489,7 +510,7 @@ def test_main_refuses_a_zero_smoothing_window(
 ) -> None:
     _forbid_camera(monkeypatch)
 
-    assert live.main(["--smooth", "0"]) == 2
+    assert live.main(["--smooth", "0"], run_viewer=_forbid_viewer) == 2
 
     errors = capsys.readouterr().err.strip().splitlines()
     assert len(errors) == 1
@@ -538,7 +559,7 @@ def test_main_reports_an_unusable_weights_file_in_one_line(
     (tmp_path / "run.json").write_text(json.dumps(_VALID_RECORD))
     (tmp_path / "model.pt").write_bytes(unreadable_weights[case])
 
-    assert live.main(["--model", str(tmp_path)]) == 2
+    assert live.main(["--model", str(tmp_path)], run_viewer=_forbid_viewer) == 2
 
     errors = capsys.readouterr().err.splitlines()
     assert len(errors) == 1
@@ -553,7 +574,7 @@ def test_main_reports_missing_training_dependencies_in_one_line(
     _forbid_camera(monkeypatch)
     monkeypatch.setitem(sys.modules, "totbb.inference.predict", None)
 
-    assert live.main(["--model", "/some/run"]) == 2
+    assert live.main(["--model", "/some/run"], run_viewer=_forbid_viewer) == 2
 
     errors = capsys.readouterr().err.splitlines()
     assert len(errors) == 1
@@ -562,22 +583,20 @@ def test_main_reports_missing_training_dependencies_in_one_line(
 
 def test_main_passes_the_documented_smoothing_window_to_run(monkeypatch: pytest.MonkeyPatch) -> None:
     """The default is 5, and --smooth overrides it."""
-    _forbid_camera(monkeypatch)
     calls: list[dict[str, Any]] = []
 
     def record(**kwargs: Any) -> int:
         calls.append(kwargs)
         return 0
 
-    monkeypatch.setattr(live, "run", record)
     monkeypatch.setattr(predict_module, "load_model", lambda path: object())
 
     assert live.DEFAULT_SMOOTH == 5
 
-    assert live.main(["--model", "/some/run"]) == 0
+    assert live.main(["--model", "/some/run"], run_viewer=record) == 0
     assert calls[-1]["smooth"] == 5
 
-    assert live.main(["--model", "/some/run", "--smooth", "3"]) == 0
+    assert live.main(["--model", "/some/run", "--smooth", "3"], run_viewer=record) == 0
     assert calls[-1]["smooth"] == 3
 
 
@@ -641,7 +660,7 @@ def test_log_header_lists_the_columns_with_the_pose_names(monkeypatch: pytest.Mo
     log = tmp_path / "frames.csv"
 
     model = RecordingModel([0.0, 0.0, 8.0, 0.0])
-    assert live.run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=2, log=log) == 0
+    assert _run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=2, log=log) == 0
 
     rows = _log_rows(log)
     assert rows[0] == ["frame", "seconds", "silhouette", "pose", "probability", *POSES]
@@ -659,7 +678,7 @@ def test_run_logs_one_row_per_post_calibration_frame(monkeypatch: pytest.MonkeyP
     log = tmp_path / "frames.csv"
     model = RecordingModel([0.0, 0.0, 8.0, 0.0])
 
-    assert live.run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=2, log=log) == 0
+    assert _run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=2, log=log) == 0
 
     body = _log_rows(log)[1:]
     assert len(body) == 6
@@ -697,7 +716,7 @@ def test_log_matches_what_the_window_drew(monkeypatch: pytest.MonkeyPatch, tmp_p
     # column changes the order the test reads back.
     model = RecordingModel([4.0, 2.0, 0.0, -2.0])
 
-    assert live.run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=2, log=log) == 0
+    assert _run(device="/dev/fake", settle=3, mirror=True, model=model, smooth=2, log=log) == 0
 
     body = _log_rows(log)[1:]
     steady_drawn = window.drawn[3:]
@@ -737,7 +756,7 @@ def test_run_closes_the_log_when_the_camera_fails(monkeypatch: pytest.MonkeyPatc
     log = tmp_path / "frames.csv"
 
     with pytest.raises(RuntimeError):
-        live.run(
+        _run(
             device="/dev/fake",
             settle=3,
             mirror=True,
@@ -784,7 +803,7 @@ def test_each_logged_row_is_flushed_while_the_run_is_alive(monkeypatch: pytest.M
     _install_window(monkeypatch, quit_after=100)
 
     with pytest.raises(RuntimeError):
-        live.run(device="/dev/fake", settle=3, mirror=True, log=log)
+        _run(device="/dev/fake", settle=3, mirror=True, log=log)
 
     assert len(cameras) == 1
     final = log.read_bytes()
@@ -801,7 +820,7 @@ def test_main_refuses_log_without_a_model(
     _forbid_camera(monkeypatch)
     log = tmp_path / "frames.csv"
 
-    assert live.main(["--log", str(log)]) == 2
+    assert live.main(["--log", str(log)], run_viewer=_forbid_viewer) == 2
 
     errors = capsys.readouterr().err.strip().splitlines()
     assert len(errors) == 1
@@ -817,7 +836,7 @@ def test_main_refuses_an_existing_log(
     log = tmp_path / "frames.csv"
     log.write_bytes(b"already here\n")
 
-    assert live.main(["--model", "/some/run", "--log", str(log)]) == 2
+    assert live.main(["--model", "/some/run", "--log", str(log)], run_viewer=_run) == 2
 
     errors = capsys.readouterr().err.strip().splitlines()
     assert errors == [f"cannot write the log: {log} already exists"]
@@ -832,7 +851,7 @@ def test_main_refuses_a_log_in_a_missing_folder(
     monkeypatch.setattr(predict_module, "load_model", lambda path: object())
     log = tmp_path / "missing" / "frames.csv"
 
-    assert live.main(["--model", "/some/run", "--log", str(log)]) == 2
+    assert live.main(["--model", "/some/run", "--log", str(log)], run_viewer=_run) == 2
 
     errors = capsys.readouterr().err.strip().splitlines()
     assert len(errors) == 1
@@ -849,15 +868,13 @@ def test_run_without_log_creates_no_file_and_draws_the_same_frames(
 
     _install_camera(monkeypatch, frames)
     first = _install_window(monkeypatch, quit_after=len(frames))
-    assert (
-        live.run(device="/dev/fake", settle=3, mirror=True, model=RecordingModel([0.0, 0.0, 8.0, 0.0]), smooth=2) == 0
-    )
+    assert _run(device="/dev/fake", settle=3, mirror=True, model=RecordingModel([0.0, 0.0, 8.0, 0.0]), smooth=2) == 0
     assert list(tmp_path.iterdir()) == []
 
     _install_camera(monkeypatch, frames)
     second = _install_window(monkeypatch, quit_after=len(frames))
     assert (
-        live.run(
+        _run(
             device="/dev/fake",
             settle=3,
             mirror=True,
@@ -878,57 +895,55 @@ def test_run_without_log_creates_no_file_and_draws_the_same_frames(
 
 @dataclass
 class ExposureCalls:
-    """The exposure helpers as the run saw them, with the read count at each call."""
+    """Recording exposure helpers, with the camera read count at each call."""
 
+    cameras: list[FakeCamera]
+    lock_error: RuntimeError | None = None
+    restore_error: RuntimeError | None = None
     locked: list[str] = field(default_factory=list)
     restored: list[str] = field(default_factory=list)
     reads_at_lock: list[int] = field(default_factory=list)
     reads_at_restore: list[int] = field(default_factory=list)
 
+    def reads(self) -> int:
+        return self.cameras[0].index if self.cameras else -1
 
-def _install_exposure(
-    monkeypatch: pytest.MonkeyPatch,
-    cameras: list[FakeCamera],
-    *,
-    lock_error: RuntimeError | None = None,
-    restore_error: RuntimeError | None = None,
-) -> ExposureCalls:
-    """Replace both exposure helpers with recording fakes that can also fail."""
-    calls = ExposureCalls()
-
-    def reads() -> int:
-        return cameras[0].index if cameras else -1
-
-    def fake_lock(device: str, exposure: int | None = None) -> str:
-        del exposure
-        calls.locked.append(device)
-        calls.reads_at_lock.append(reads())
-        if lock_error is not None:
-            raise lock_error
+    def lock(self, device: str) -> str:
+        self.locked.append(device)
+        self.reads_at_lock.append(self.reads())
+        if self.lock_error is not None:
+            raise self.lock_error
         return "auto_exposure: 1"
 
-    def fake_restore(device: str) -> str:
-        calls.restored.append(device)
-        calls.reads_at_restore.append(reads())
-        if restore_error is not None:
-            raise restore_error
+    def restore(self, device: str) -> str:
+        self.restored.append(device)
+        self.reads_at_restore.append(self.reads())
+        if self.restore_error is not None:
+            raise self.restore_error
         return "auto_exposure: 3"
 
-    monkeypatch.setattr(live, "lock_exposure", fake_lock)
-    monkeypatch.setattr(live, "restore_auto_exposure", fake_restore)
-    return calls
+    def viewer(self, **kwargs: Any) -> int:
+        """The real viewer with these recording helpers passed in explicitly."""
+        return _run(lock=self.lock, restore=self.restore, **kwargs)
+
+
+def test_run_defaults_to_the_capture_exposure_helpers() -> None:
+    """The defaults are the real helpers, so a test must pass fakes deliberately (see `_run`)."""
+    parameters = inspect.signature(live.run).parameters
+    assert parameters["lock"].default is capture.lock_exposure
+    assert parameters["restore"].default is capture.restore_auto_exposure
 
 
 def test_run_locks_the_exposure_before_the_first_frame_and_restores_after_quit(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The default run locks before reading and restores once on the way out."""
+    """The run locks before reading and restores once on the way out."""
     frames = _integration_frames()
     cameras = _install_camera(monkeypatch, frames)
     _install_window(monkeypatch, quit_after=len(frames))
-    calls = _install_exposure(monkeypatch, cameras)
+    calls = ExposureCalls(cameras)
 
-    assert live.run(device="/dev/fake", settle=3, mirror=True) == 0
+    assert _run(lock=calls.lock, restore=calls.restore, device="/dev/fake", settle=3, mirror=True) == 0
 
     assert calls.locked == ["/dev/fake"]
     assert calls.restored == ["/dev/fake"]
@@ -949,10 +964,10 @@ def test_run_restores_auto_exposure_when_the_loop_raises(monkeypatch: pytest.Mon
 
     monkeypatch.setattr(live, "Camera", factory)
     _install_window(monkeypatch, quit_after=100)
-    calls = _install_exposure(monkeypatch, cameras)
+    calls = ExposureCalls(cameras)
 
     with pytest.raises(RuntimeError, match="the camera stopped"):
-        live.run(device="/dev/fake", settle=3, mirror=True)
+        _run(lock=calls.lock, restore=calls.restore, device="/dev/fake", settle=3, mirror=True)
 
     assert calls.locked == ["/dev/fake"]
     assert calls.restored == ["/dev/fake"]
@@ -965,9 +980,9 @@ def test_a_restore_failure_keeps_the_exit_code_and_reports_one_line(
     frames = _integration_frames()
     cameras = _install_camera(monkeypatch, frames)
     _install_window(monkeypatch, quit_after=len(frames))
-    calls = _install_exposure(monkeypatch, cameras, restore_error=RuntimeError("the device vanished"))
+    calls = ExposureCalls(cameras, restore_error=RuntimeError("the device vanished"))
 
-    assert live.run(device="/dev/fake", settle=3, mirror=True) == 0
+    assert _run(lock=calls.lock, restore=calls.restore, device="/dev/fake", settle=3, mirror=True) == 0
 
     assert calls.restored == ["/dev/fake"]
     errors = capsys.readouterr().err.strip().splitlines()
@@ -979,9 +994,19 @@ def test_run_leaves_the_exposure_alone_when_the_lock_is_disabled(monkeypatch: py
     frames = _integration_frames()
     cameras = _install_camera(monkeypatch, frames)
     _install_window(monkeypatch, quit_after=len(frames))
-    calls = _install_exposure(monkeypatch, cameras)
+    calls = ExposureCalls(cameras)
 
-    assert live.run(device="/dev/fake", settle=3, mirror=True, lock_exposure_enabled=False) == 0
+    assert (
+        _run(
+            lock=calls.lock,
+            restore=calls.restore,
+            device="/dev/fake",
+            settle=3,
+            mirror=True,
+            lock_exposure_enabled=False,
+        )
+        == 0
+    )
 
     assert calls.locked == []
     assert calls.restored == []
@@ -992,9 +1017,9 @@ def test_main_auto_exposure_leaves_the_exposure_alone(monkeypatch: pytest.Monkey
     frames = _integration_frames()
     cameras = _install_camera(monkeypatch, frames)
     _install_window(monkeypatch, quit_after=len(frames))
-    calls = _install_exposure(monkeypatch, cameras)
+    calls = ExposureCalls(cameras)
 
-    assert live.main(["--device", "/dev/fake", "--settle", "3", "--auto-exposure"]) == 0
+    assert live.main(["--device", "/dev/fake", "--settle", "3", "--auto-exposure"], run_viewer=calls.viewer) == 0
 
     assert calls.locked == []
     assert calls.restored == []
@@ -1005,9 +1030,9 @@ def test_main_locks_the_exposure_by_default(monkeypatch: pytest.MonkeyPatch) -> 
     frames = _integration_frames()
     cameras = _install_camera(monkeypatch, frames)
     _install_window(monkeypatch, quit_after=len(frames))
-    calls = _install_exposure(monkeypatch, cameras)
+    calls = ExposureCalls(cameras)
 
-    assert live.main(["--device", "/dev/fake", "--settle", "3"]) == 0
+    assert live.main(["--device", "/dev/fake", "--settle", "3"], run_viewer=calls.viewer) == 0
 
     assert calls.locked == ["/dev/fake"]
     assert calls.restored == ["/dev/fake"]
@@ -1020,13 +1045,12 @@ def test_a_lock_failure_stops_before_any_frame(
     frames = _integration_frames()
     cameras = _install_camera(monkeypatch, frames)
     window = _install_window(monkeypatch, quit_after=1)
-    calls = _install_exposure(
-        monkeypatch,
+    calls = ExposureCalls(
         cameras,
         lock_error=RuntimeError("could not switch /dev/fake to manual exposure: VIDIOC_S_CTRL: invalid\nmore detail"),
     )
 
-    assert live.run(device="/dev/fake", settle=3, mirror=True) == 2
+    assert _run(lock=calls.lock, restore=calls.restore, device="/dev/fake", settle=3, mirror=True) == 2
 
     errors = capsys.readouterr().err.strip().splitlines()
     assert errors == [
