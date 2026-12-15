@@ -472,11 +472,16 @@ the 447 held-out frames once with the saved model, unsmoothed, and counts what e
 
 | Cutoff | Frames kept | Share kept | Mistakes removed | Accuracy among kept |
 | --- | --- | --- | --- | --- |
+| 0.50 | 447 | 100.0% | 0 | 0.9329 |
+| 0.60 | 442 | 98.9% | 4 | 0.9412 |
+| 0.70 | 436 | 97.5% | 7 | 0.9472 |
 | 0.80 | 419 | 93.7% | 12 | 0.9570 |
+| 0.90 | 403 | 90.2% | 19 | 0.9727 |
+| 0.95 | 385 | 86.1% | 23 | 0.9818 |
 
 Overall accuracy on those 447 frames is 0.9329. At 0.80 the viewer keeps 419 frames (93.7%), and 95.7%
-of the kept frames are correct (0.9570); 12 of the 30 mistakes are hidden and 18 are still shown. I picked
-0.80 from this table as a balance and did not tune it further. A confident label can still be wrong.
+of the kept frames are correct (0.9570); 12 of the 30 mistakes are hidden and 18 are still shown. A higher cutoff hides more
+frames and keeps a higher share correct, and I picked 0.80 as a balance between the two without tuning it further. A confident label can still be wrong.
 These are dataset numbers on the 447 held-out frames, not webcam numbers, and I claim no webcam accuracy.
 
 **Environment.** Every dependency is pinned and reproducible from a clean clone.
