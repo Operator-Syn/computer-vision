@@ -222,8 +222,9 @@ def run(
             created exclusively, so an existing path is refused instead of
             overwritten, and it is closed when `run` returns or raises.
         lock_exposure_enabled: when True, switch the camera to manual exposure
-            before the first frame and restore automatic exposure on the way
-            out. When False the camera's exposure is left alone.
+            once it is open and warmed up, before any frame is used for the
+            reference, and restore automatic exposure on the way out. When False
+            the camera's exposure is left alone.
 
     Returns:
         Process exit code: 0 when the operator quit with 'q' or Escape, 2 when
