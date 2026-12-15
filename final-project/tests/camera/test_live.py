@@ -327,7 +327,11 @@ def _quiet_restore(device: str) -> str:
 
 
 def _run(**kwargs: Any) -> int:
-    """Call the viewer with the no-op exposure helpers unless a test passes its own."""
+    """Call the viewer with the no-op exposure helpers unless a test passes its own.
+
+    Every viewer test goes through here (or passes its own fakes): calling
+    `live.run` directly would use the real exposure helpers and reach the camera.
+    """
     kwargs.setdefault("lock", _quiet_lock)
     kwargs.setdefault("restore", _quiet_restore)
     return live.run(**kwargs)
@@ -924,7 +928,7 @@ class ExposureCalls:
 
 
 def test_run_defaults_to_the_capture_exposure_helpers() -> None:
-    """The defaults are the real helpers: tests must pass fakes deliberately."""
+    """The defaults are the real helpers, so a test must pass fakes deliberately (see `_run`)."""
     parameters = inspect.signature(live.run).parameters
     assert parameters["lock"].default is capture.lock_exposure
     assert parameters["restore"].default is capture.restore_auto_exposure
