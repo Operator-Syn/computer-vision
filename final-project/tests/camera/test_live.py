@@ -433,6 +433,19 @@ def test_main_validates_min_confidence_and_passes_it_to_the_viewer() -> None:
     assert negative.value.code == 2
 
 
+def test_run_refuses_min_confidence_outside_zero_to_one_before_the_camera_opens() -> None:
+    """A bad cutoff fails fast, like a bad smoothing window, without touching the camera."""
+    with pytest.raises(ValueError):
+        live.run(
+            device="/dev/totbb-no-such-camera", settle=3, mirror=False, min_confidence=1.5, lock_exposure_enabled=False
+        )
+
+    with pytest.raises(ValueError):
+        live.run(
+            device="/dev/totbb-no-such-camera", settle=3, mirror=False, min_confidence=-0.1, lock_exposure_enabled=False
+        )
+
+
 class FakeCamera:
     """A camera that replays a fixed list of frames and records its lifecycle."""
 
