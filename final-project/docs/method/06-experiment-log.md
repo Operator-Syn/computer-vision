@@ -48,7 +48,7 @@ classifier. It was replaced by holding out a whole recording session.
 **A3. Segmentation under changing exposure.** Auto-exposure shifts when a person enters
 the frame and breaks background subtraction. The reference is a per-pixel median of 25
 empty-scene frames, frozen afterwards, with an explicit recalibrate key, and exposure is
-locked while a session runs, by the recorder and by the live viewer (`22b1f48`, `8e677b2`).
+locked while a session runs, by the recorder (`22b1f48`, `8e677b2`) and by the live viewer (`c09a772c`).
 This is mitigated, not solved: the lock does not cover a large lighting change between
 sittings.
 
