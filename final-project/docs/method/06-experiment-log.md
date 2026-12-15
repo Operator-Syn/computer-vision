@@ -48,8 +48,9 @@ classifier. It was replaced by holding out a whole recording session.
 **A3. Segmentation under changing exposure.** Auto-exposure shifts when a person enters
 the frame and breaks background subtraction. The reference is a per-pixel median of 25
 empty-scene frames, frozen afterwards, with an explicit recalibrate key, and exposure is
-locked for the length of a recording session (`22b1f48`, `8e677b2`). This is mitigated, not
-solved: a large lighting change between sittings would still break it.
+locked while a session runs, by the recorder and by the live viewer (`22b1f48`, `8e677b2`).
+This is mitigated, not solved: the lock does not cover a large lighting change between
+sittings.
 
 **A4. Other data sources.** CAUCAFall was fetched and verified against its published
 SHA-256. Its labels are YOLO bounding boxes, not masks, so it cannot supply silhouettes
