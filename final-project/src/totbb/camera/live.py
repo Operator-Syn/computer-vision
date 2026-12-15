@@ -27,6 +27,7 @@ import csv
 import pickle
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -201,6 +202,8 @@ def run(
     *,
     log: Path | None = None,
     lock_exposure_enabled: bool = True,
+    lock: Callable[[str], str] = lock_exposure,
+    restore: Callable[[str], str] = restore_auto_exposure,
 ) -> int:
     """Open the camera and run the preview until the operator quits.
 
@@ -225,6 +228,11 @@ def run(
             once it is open and warmed up, before any frame is used for the
             reference, and restore automatic exposure on the way out. When False
             the camera's exposure is left alone.
+        lock: the exposure lock, called with the device path. Defaults to
+            `capture.lock_exposure`, which writes the camera controls through
+            `v4l2-ctl`; tests pass a fake instead.
+        restore: the exposure restore, called with the device path when the
+            preview ends. Defaults to `capture.restore_auto_exposure`.
 
     Returns:
         Process exit code: 0 when the operator quit with 'q' or Escape, 2 when
@@ -278,7 +286,7 @@ def run(
         with Camera(device=device) as camera:
             if lock_exposure_enabled:
                 try:
-                    print("exposure:", lock_exposure(device))
+                    print("exposure:", lock(device))
                 except RuntimeError as error:
                     # A blanket fallback to auto-exposure would put the
                     # empty-scene reference back at the mercy of whoever walks in.
@@ -413,7 +421,7 @@ def run(
                 cv2.destroyAllWindows()
                 if lock_exposure_enabled:
                     try:
-                        print("exposure restored:", restore_auto_exposure(device))
+                        print("exposure restored:", restore(device))
                     except RuntimeError as error:
                         print(f"could not restore auto exposure: {error}", file=sys.stderr)
     finally:
@@ -421,11 +429,13 @@ def run(
             log_file.close()
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, run_viewer: Callable[..., int] = run) -> int:
     """Parse arguments and start the preview.
 
     Args:
         argv: argument list without the program name; None means sys.argv[1:].
+        run_viewer: the viewer to start with the parsed arguments. Defaults to
+            `run`; tests pass a fake to observe the arguments without a camera.
 
     Returns:
         Process exit code from `run`: 2 when the arguments or the run folder are
@@ -497,7 +507,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"cannot load the model: {reason}", file=sys.stderr)
             return 2
 
-    return run(
+    return run_viewer(
         device=args.device,
         settle=args.settle,
         mirror=not args.no_mirror,
