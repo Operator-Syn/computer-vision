@@ -9,8 +9,15 @@ import pytest
 from totbb.camera import capture
 
 
-def _no_v4l2(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
-    raise FileNotFoundError(2, "No such file or directory", "v4l2-ctl")
+class _MissingTool:
+    """A runner whose tool is not installed; remembers that it was asked to run."""
+
+    def __init__(self) -> None:
+        self.asked = 0
+
+    def __call__(self, *args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        self.asked += 1
+        raise FileNotFoundError(2, "No such file or directory", "v4l2-ctl")
 
 
 def _refused(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -18,13 +25,21 @@ def _refused(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str
 
 
 def test_lock_without_v4l2_ctl_raises_runtime_error() -> None:
+    runner = _MissingTool()
+
     with pytest.raises(RuntimeError, match="v4l2-ctl"):
-        capture.lock_exposure("/dev/fake", runner=_no_v4l2)
+        capture.lock_exposure("/dev/fake", runner=runner)
+
+    assert runner.asked == 1
 
 
 def test_restore_without_v4l2_ctl_raises_runtime_error() -> None:
+    runner = _MissingTool()
+
     with pytest.raises(RuntimeError, match="v4l2-ctl"):
-        capture.restore_auto_exposure("/dev/fake", runner=_no_v4l2)
+        capture.restore_auto_exposure("/dev/fake", runner=runner)
+
+    assert runner.asked == 1
 
 
 def test_lock_rejected_by_the_driver_raises_runtime_error() -> None:
