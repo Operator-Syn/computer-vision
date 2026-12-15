@@ -20,6 +20,7 @@ import shlex
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -45,9 +46,14 @@ DEFAULT_DEVICE = "/dev/video0"
 DEFAULT_SMOOTH = 5
 DEFAULT_SETTLE = 25
 DEFAULT_MANIFEST = "captures/manifest.csv"
-DEFAULT_COUNT = 48
+DEFAULT_COUNT = 24
 DEFAULT_FPS = 3.0
 DEFAULT_DEMO_SMOOTH = 1
+RUN_FOLDER_PLACEHOLDER = "<run folder>"
+# The commands' own rules; kept in step with the parsers and with
+# `BackgroundModel`'s `settle_frames` minimum (importing the camera module
+# would load OpenCV at start).
+MIN_SETTLE = 3
 
 LIVE_FIELDS = (
     "device",
@@ -128,11 +134,7 @@ def find_runs(root: Path | str) -> list[str]:
     base = Path(root)
     if not base.is_dir():
         return []
-    return [
-        str(folder)
-        for folder in sorted(base.glob("*/*"))
-        if (folder / "run.json").is_file() and (folder / "model.pt").is_file()
-    ]
+    return [str(folder) for folder in sorted(base.glob("*/*")) if _has_model(folder)]
 
 
 def find_devices(root: Path | str = Path("/dev")) -> list[str]:
@@ -143,6 +145,11 @@ def find_devices(root: Path | str = Path("/dev")) -> list[str]:
 def default_log_path(now: datetime | None = None) -> str:
     stamp = (now or datetime.now()).strftime("%Y%m%d-%H%M%S")
     return f"logs/live-{stamp}.csv"
+
+
+def resolved_log_path(state: FormState) -> str:
+    """The live log path with `~` expanded; the check, the line and the argv all use it."""
+    return str(Path(state.log_path.strip()).expanduser())
 
 
 def command_args(state: FormState) -> list[str]:
@@ -160,7 +167,7 @@ def command_args(state: FormState) -> list[str]:
             if _differs(state.smooth, DEFAULT_SMOOTH):
                 args += ["--smooth", state.smooth.strip()]
             if state.log and state.log_path.strip():
-                args += ["--log", state.log_path.strip()]
+                args += ["--log", resolved_log_path(state)]
         if state.auto_exposure:
             args.append("--auto-exposure")
         return args
@@ -187,6 +194,8 @@ def command_args(state: FormState) -> list[str]:
 
 def render_command(state: FormState) -> str:
     """The shell line the owner would type, quoted for the display only."""
+    if state.command == "demo" and not state.run_dir:
+        return f"uv run python -m totbb demo replay --run-dir {RUN_FOLDER_PLACEHOLDER}"
     return "uv run python -m totbb " + shlex.join(command_args(state))
 
 
@@ -199,18 +208,17 @@ def validation_errors(state: FormState) -> dict[str, str]:
     """The commands' own rules, checked before Run is enabled."""
     errors: dict[str, str] = {}
     if state.command == "live":
-        if not _whole(state.settle):
-            errors["settle"] = "settle must be a whole number, 1 or more"
+        if not _whole(state.settle, MIN_SETTLE):
+            errors["settle"] = f"settle must be a whole number, {MIN_SETTLE} or more"
         if state.model != NO_MODEL:
             if not _has_model(state.model):
                 errors["model"] = "model folder needs run.json and model.pt"
             if not _whole(state.smooth):
                 errors["smooth"] = "smooth must be a whole number, 1 or more"
             if state.log:
-                path = state.log_path.strip()
-                if not path:
+                if not state.log_path.strip():
                     errors["log_path"] = "a log needs a path"
-                elif Path(path).exists():
+                elif Path(resolved_log_path(state)).exists():
                     errors["log_path"] = "that file exists; the command never overwrites a log"
         elif state.log:
             errors["log"] = "a log needs a model"
@@ -234,13 +242,16 @@ def validation_errors(state: FormState) -> dict[str, str]:
 
 def command_help(command: str, timeout: float = 30.0) -> str:
     """The command's own `--help`, fetched by running it."""
-    done = subprocess.run(
-        [sys.executable, "-m", "totbb", command, "--help"],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
+    try:
+        done = subprocess.run(
+            [sys.executable, "-m", "totbb", command, "--help"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return f"{command} --help timed out after {timeout:g}s"
     text = done.stdout.strip() or done.stderr.strip()
     return text or f"{command} --help printed nothing"
 
@@ -349,6 +360,7 @@ def _define_app() -> type[App[None]]:
             runs_root: Path,
             launcher: Callable[[list[str]], int] | None = None,
             devices: Sequence[str] | None = None,
+            suspender: Callable[[], AbstractContextManager[None]] | None = None,
         ) -> None:
             super().__init__()
             self.runs_root = runs_root
@@ -362,7 +374,7 @@ def _define_app() -> type[App[None]]:
                 run_dir=self.run_folders[0] if self.run_folders else NO_RUN,
             )
             self.filtered = list(COMMANDS)
-            self.last_notice: tuple[str, str] | None = None
+            self.suspender = suspender
 
         def format_title(self, title: str, sub_title: str) -> Any:
             from textual.content import Content
@@ -581,9 +593,6 @@ def _define_app() -> type[App[None]]:
                 self.query_one(f"#row-{name}").set_class(name in errors, "-invalid")
             self.query_one("#run", Button).disabled = bool(errors)
 
-        def _after_change(self) -> None:
-            self._sync()
-
         async def on_input_changed(self, event: Input.Changed) -> None:
             if event.input.id == "filter":
                 await self._fill_list(event.value)
@@ -591,7 +600,7 @@ def _define_app() -> type[App[None]]:
             for name in FIELD_IDS:
                 if event.input.id == name:
                     self.state = replace(self.state, **{name: event.value})
-                    self._after_change()
+                    self._sync()
                     return
 
         def on_select_changed(self, event: Select.Changed) -> None:
@@ -600,7 +609,7 @@ def _define_app() -> type[App[None]]:
                 return
             if event.select.id in ("device", "model", "run_dir"):
                 self.state = replace(self.state, **{str(event.select.id): value})
-                self._after_change()
+                self._sync()
 
         def on_switch_changed(self, event: Switch.Changed) -> None:
             for name in ("mirror", "log", "auto_exposure", "window"):
@@ -609,7 +618,7 @@ def _define_app() -> type[App[None]]:
                     if name == "log" and event.value and not self.state.log_path:
                         self.state = replace(self.state, log_path=default_log_path())
                         self.query_one("#log_path", Input).value = self.state.log_path
-                    self._after_change()
+                    self._sync()
                     return
 
         def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
@@ -627,10 +636,10 @@ def _define_app() -> type[App[None]]:
             if validation_errors(self.state):
                 return
             if self.state.command == "live" and self.state.log and self.state.log_path.strip():
-                Path(self.state.log_path.strip()).expanduser().parent.mkdir(parents=True, exist_ok=True)
+                Path(resolved_log_path(self.state)).parent.mkdir(parents=True, exist_ok=True)
             argv = build_argv(self.state)
             try:
-                with self.suspend():
+                with self.suspender() if self.suspender is not None else self.suspend():
                     code = self.launcher(argv)
             except SuspendNotSupported:
                 code = self.launcher(argv)
@@ -638,9 +647,7 @@ def _define_app() -> type[App[None]]:
 
         def _report(self, code: int) -> None:
             severity = "information" if code == 0 else "error"
-            message = f"exited with {code}"
-            self.last_notice = (message, severity)
-            self.notify(message, severity=severity, timeout=4)
+            self.notify(f"exited with {code}", severity=severity, timeout=4)
 
         def action_copy_command(self) -> None:
             self.copy_to_clipboard(render_command(self.state))
@@ -672,9 +679,13 @@ def make_app(
     runs_root: Path | str = Path("runs"),
     launcher: Callable[[list[str]], int] | None = None,
     devices: Sequence[str] | None = None,
+    suspender: Callable[[], AbstractContextManager[None]] | None = None,
 ) -> App[None]:
     """Build the app; tests pass a root under `tmp_path` and a fake launcher."""
-    return cast("App[None]", app_class()(runs_root=Path(runs_root), launcher=launcher, devices=devices))
+    return cast(
+        "App[None]",
+        app_class()(runs_root=Path(runs_root), launcher=launcher, devices=devices, suspender=suspender),
+    )
 
 
 def main() -> int:
