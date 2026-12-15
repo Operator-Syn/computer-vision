@@ -1,16 +1,25 @@
 """Tests for the interactive terminal interface, `python -m totbb tui`.
 
-The pure functions (argv, the displayed line, validation) are tested directly.
-The screen is driven through Textual's headless `run_test` with a fake launcher,
-so no process starts and no camera or window is opened. Layout is checked at the
-two sizes the interface must survive: 80x24 and 120x40.
+The pure functions (argv, the displayed line, validation) are tested directly and
+need no Textual: neither does importing the launcher. The screen is driven through
+Textual's headless `run_test` with a fake launcher, so no process starts and no
+camera or window is opened; those tests skip when Textual is not installed. Layout
+is checked at the two sizes the interface must survive: 80x24 and 120x40.
+
+The form is pinned to the commands' own argparse parsers: every option the parser
+defines has a form field, and the argv the form builds at its defaults parses back
+to the parser's defaults. A new option in either parser fails these tests until the
+form carries it or lists it as deliberately left out.
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
+import os
+import subprocess
 import sys
-from collections.abc import Coroutine, Iterator
+from collections.abc import Coroutine, Generator
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -23,6 +32,32 @@ from totbb.interface import tui
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
+
+# The form field that carries each parser option, by dest. `--log` is one field;
+# its path is the second, derived field `log_path`.
+LIVE_OPTION_FIELDS = {
+    "device": "device",
+    "settle": "settle",
+    "no_mirror": "mirror",
+    "model": "model",
+    "smooth": "smooth",
+    "log": "log",
+    "auto_exposure": "auto_exposure",
+}
+DEMO_OPTION_FIELDS = {
+    "run_dir": "run_dir",
+    "manifest": "manifest",
+    "count": "count",
+    "fps": "fps",
+    "smooth": "demo_smooth",
+    "record": "record",
+    "no_window": "window",
+}
+
+# Options the form deliberately leaves out, per command. Empty on purpose: the form
+# mirrors the parsers, so an option added to a command must either gain a field or
+# be named here with the reason.
+DELIBERATELY_OMITTED: dict[str, frozenset[str]] = {"live": frozenset(), "demo": frozenset()}
 
 
 class Launcher:
@@ -62,16 +97,61 @@ def make_runs(tmp_path: Path) -> tuple[Path, Path]:
     return complete, incomplete
 
 
-def make_app(tmp_path: Path, launcher: Launcher | None = None) -> Any:
+def make_app(tmp_path: Path, launcher: Launcher | None = None, suspender: Any = None) -> Any:
+    pytest.importorskip("textual")
     return tui.make_app(
         runs_root=tmp_path / "runs",
         launcher=launcher or Launcher(),
         devices=["/dev/video0", "/dev/video1"],
+        suspender=suspender,
     )
 
 
 def command_line(app: Any) -> str:
     return str(app.query_one("#command-line").render())
+
+
+def toasts(app: Any) -> list[str]:
+    """The notification text as the user sees it, toasts included."""
+    return [str(toast.render()) for toast in app.query("Toast")]
+
+
+def run_python(script: str) -> subprocess.CompletedProcess[str]:
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(SRC)
+    return subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+def option_actions(parser: argparse.ArgumentParser) -> dict[str, argparse.Action]:
+    """The parser's optional arguments by dest, minus `help`; argparse lists them privately."""
+    return {action.dest: action for action in parser._actions if action.option_strings and action.dest != "help"}
+
+
+def live_parser() -> argparse.ArgumentParser:
+    from totbb.camera.live import _parser
+
+    return _parser()
+
+
+def demo_parser() -> argparse.ArgumentParser:
+    from totbb.inference.demo import _parser
+
+    return _parser()
+
+
+def demo_replay_parser() -> argparse.ArgumentParser:
+    for action in demo_parser()._actions:
+        choices = getattr(action, "choices", None)
+        if isinstance(choices, dict) and "replay" in choices:
+            return choices["replay"]
+    raise AssertionError("the demo command has no replay subcommand")
 
 
 # a. the argv builder and the displayed line ---------------------------------
@@ -136,9 +216,26 @@ def test_demo_replay_with_every_option() -> None:
 
 
 def test_demo_defaults_are_omitted() -> None:
+    actions = option_actions(demo_replay_parser())
     state = tui.FormState(command="demo", run_dir="runs/a/b")
+    assert state.manifest == actions["manifest"].default
+    assert state.count == str(actions["count"].default)
+    assert state.fps == str(actions["fps"].default)
+    assert state.demo_smooth == str(actions["smooth"].default)
+    assert state.window is (not actions["no_window"].default)
     assert tui.command_args(state) == ["demo", "replay", "--run-dir", "runs/a/b"]
     assert tui.render_command(state) == "uv run python -m totbb demo replay --run-dir runs/a/b"
+
+
+def test_demo_defaults_omit_every_option() -> None:
+    assert tui.command_args(tui.FormState(command="demo")) == ["demo", "replay"]
+
+
+def test_demo_without_a_run_folder_shows_a_placeholder() -> None:
+    state = tui.FormState(command="demo")
+    assert tui.command_args(state) == ["demo", "replay"], "the argv never invents a path"
+    assert tui.render_command(state) == "uv run python -m totbb demo replay --run-dir <run folder>"
+    assert "run_dir" in tui.validation_errors(state)
 
 
 def test_other_commands_take_free_arguments() -> None:
@@ -148,7 +245,56 @@ def test_other_commands_take_free_arguments() -> None:
     assert tui.FormState(command="train").extra == ""
 
 
-# b. selecting a command ------------------------------------------------------
+def test_extra_arguments_with_an_unbalanced_quote_fall_back_to_whitespace() -> None:
+    state = tui.FormState(command="train", extra='--epochs "2')
+    assert tui.command_args(state) == ["train", "--epochs", '"2']
+
+
+# b. the form and the real parsers -------------------------------------------
+
+
+def assert_every_option_has_a_field(
+    command: str,
+    parser: argparse.ArgumentParser,
+    mapping: dict[str, str],
+    form_fields: tuple[str, ...],
+) -> None:
+    missing = set(option_actions(parser)) - set(mapping) - DELIBERATELY_OMITTED[command]
+    assert not missing, f"{command} options with no form field: {sorted(missing)}"
+    assert set(mapping.values()) <= set(form_fields), f"{command} option fields missing from the form"
+
+
+def test_every_live_option_has_a_form_field() -> None:
+    assert_every_option_has_a_field("live", live_parser(), LIVE_OPTION_FIELDS, tui.LIVE_FIELDS)
+
+
+def test_every_demo_option_has_a_form_field() -> None:
+    assert_every_option_has_a_field("demo", demo_replay_parser(), DEMO_OPTION_FIELDS, tui.DEMO_FIELDS)
+
+
+def test_live_form_defaults_are_the_parser_defaults() -> None:
+    parser = live_parser()
+    parsed = parser.parse_args(tui.command_args(tui.FormState(command="live"))[1:])
+    for dest, action in option_actions(parser).items():
+        assert getattr(parsed, dest) == action.default, f"--{dest.replace('_', '-')} default"
+
+
+def test_live_smooth_default_is_the_parser_default() -> None:
+    parser = live_parser()
+    parsed = parser.parse_args(tui.command_args(tui.FormState(command="live", model="runs/a/b"))[1:])
+    assert parsed.smooth == option_actions(parser)["smooth"].default
+
+
+def test_demo_form_defaults_are_the_parser_defaults() -> None:
+    parsed = demo_parser().parse_args(tui.command_args(tui.FormState(command="demo", run_dir="runs/a/b"))[1:])
+    assert parsed.run_dir == "runs/a/b"
+    for dest, action in option_actions(demo_replay_parser()).items():
+        if dest == "run_dir":
+            continue
+        assert getattr(parsed, dest) == action.default, f"--{dest.replace('_', '-')} default"
+
+
+# c. selecting a command ------------------------------------------------------
 
 
 def test_selecting_a_command_changes_the_form_and_the_description(tmp_path: Path) -> None:
@@ -178,7 +324,7 @@ def test_selecting_a_command_changes_the_form_and_the_description(tmp_path: Path
     run(case())
 
 
-# c. the filter ---------------------------------------------------------------
+# d. the filter ---------------------------------------------------------------
 
 
 def test_filter_narrows_the_list_and_clearing_restores_it(tmp_path: Path) -> None:
@@ -196,12 +342,12 @@ def test_filter_narrows_the_list_and_clearing_restores_it(tmp_path: Path) -> Non
 
             filter_box.value = ""
             await pilot.pause()
-            assert len(app.query("#commands ListItem")) == len(COMMANDS) == 13
+            assert len(app.query("#commands ListItem")) == len(COMMANDS)
 
     run(case())
 
 
-# d. the model select reveals smooth and the demo notice ----------------------
+# e. the model select reveals smooth and the demo notice ----------------------
 
 
 def test_choosing_a_model_reveals_smooth_and_the_notice(tmp_path: Path) -> None:
@@ -232,6 +378,26 @@ def test_choosing_a_model_reveals_smooth_and_the_notice(tmp_path: Path) -> None:
     run(case())
 
 
+def test_the_notice_stays_hidden_on_demo_with_a_model_chosen(tmp_path: Path) -> None:
+    complete, _ = make_runs(tmp_path)
+
+    async def case() -> None:
+        app = make_app(tmp_path)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            app.query_one("#model").value = str(complete)
+            await pilot.pause()
+            assert app.query_one("#notice").display
+
+            app.query_one("#commands").index = list(COMMANDS).index("demo")
+            await pilot.pause()
+            assert app.state.command == "demo"
+            assert app.state.model == str(complete)
+            assert not app.query_one("#notice").display
+
+    run(case())
+
+
 def test_a_run_folder_without_a_model_is_not_offered(tmp_path: Path) -> None:
     complete, incomplete = make_runs(tmp_path)
     assert tui.find_runs(tmp_path / "runs") == [str(complete)]
@@ -239,7 +405,7 @@ def test_a_run_folder_without_a_model_is_not_offered(tmp_path: Path) -> None:
     assert str(incomplete) not in app.run_folders
 
 
-# e. validation ---------------------------------------------------------------
+# f. validation ---------------------------------------------------------------
 
 
 def test_invalid_smooth_outlines_the_field_and_disables_run(tmp_path: Path) -> None:
@@ -279,6 +445,50 @@ def test_invalid_smooth_outlines_the_field_and_disables_run(tmp_path: Path) -> N
     run(case())
 
 
+def test_settle_below_the_background_model_minimum_is_an_error() -> None:
+    from totbb.camera.background import BackgroundModel
+
+    for frames in ("1", "2"):
+        errors = tui.validation_errors(tui.FormState(command="live", settle=frames))
+        assert "3 or more" in errors["settle"], frames
+    BackgroundModel(settle_frames=3)
+    with pytest.raises(ValueError):
+        BackgroundModel(settle_frames=2)
+    assert "settle" not in tui.validation_errors(tui.FormState(command="live", settle="3"))
+
+
+def test_settle_two_is_shown_inline_and_disables_run(tmp_path: Path) -> None:
+    make_runs(tmp_path)
+
+    async def case() -> None:
+        app = make_app(tmp_path)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            settle = app.query_one("#settle")
+            settle.value = "2"
+            await pilot.pause()
+            assert app.query_one("#row-settle").has_class("-invalid")
+            assert "3 or more" in str(app.query_one("#error-settle").render())
+            assert app.query_one("#run").disabled
+
+            settle.value = "3"
+            await pilot.pause()
+            assert not app.query_one("#row-settle").has_class("-invalid")
+            assert not app.query_one("#run").disabled
+
+    run(case())
+
+
+def test_a_log_needs_a_model() -> None:
+    state = tui.FormState(command="live", model=tui.NO_MODEL, log=True, log_path="logs/live.csv")
+    assert tui.validation_errors(state) == {"log": "a log needs a model"}
+
+
+def test_extra_arguments_with_an_unbalanced_quote_are_refused() -> None:
+    state = tui.FormState(command="train", extra='--epochs "2')
+    assert tui.validation_errors(state) == {"extra": "unbalanced quote in the extra arguments"}
+
+
 def test_existing_log_path_is_an_error(tmp_path: Path) -> None:
     complete, _ = make_runs(tmp_path)
 
@@ -307,7 +517,22 @@ def test_existing_log_path_is_an_error(tmp_path: Path) -> None:
     run(case())
 
 
-def test_log_folder_is_created_only_on_run(tmp_path: Path) -> None:
+def test_the_check_follows_an_expanded_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / "old.csv").write_text("", encoding="utf-8")
+    state = tui.FormState(command="live", model="runs/a/b", log=True, log_path="~/old.csv")
+    assert "never overwrites" in tui.validation_errors(state)["log_path"]
+
+
+def test_log_path_expands_home_for_the_argv_and_the_line() -> None:
+    state = tui.FormState(command="live", model="runs/a/b", log=True, log_path="~/logs/live.csv")
+    expanded = str(Path("~/logs/live.csv").expanduser())
+    assert tui.command_args(state) == ["live", "--model", "runs/a/b", "--log", expanded]
+    assert expanded in tui.render_command(state)
+
+
+def test_log_folder_is_created_only_on_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
     complete, _ = make_runs(tmp_path)
 
     async def case() -> None:
@@ -318,17 +543,20 @@ def test_log_folder_is_created_only_on_run(tmp_path: Path) -> None:
             app.query_one("#model").value = str(complete)
             app.query_one("#log").value = True
             await pilot.pause()
-            log = Path(app.query_one("#log_path").value)
+            app.query_one("#log_path").value = "~/logs/live.csv"
+            await pilot.pause()
+            log = tmp_path / "logs" / "live.csv"
             assert not log.parent.exists()
             app.action_run_command()
             await pilot.pause()
             assert log.parent.is_dir()
             assert len(launcher.calls) == 1
+            assert launcher.calls[0][-2:] == ["--log", str(log)]
 
     run(case())
 
 
-# f. run ----------------------------------------------------------------------
+# g. run ----------------------------------------------------------------------
 
 
 def test_run_calls_the_launcher_once_and_reports_success(tmp_path: Path) -> None:
@@ -344,33 +572,26 @@ def test_run_calls_the_launcher_once_and_reports_success(tmp_path: Path) -> None
             await pilot.press("r")
             await pilot.pause()
 
-            assert len(launcher.calls) == 1
-            argv = launcher.calls[0]
-            assert argv[:3] == [sys.executable, "-m", "totbb"]
-            assert argv == tui.build_argv(app.state)
-            assert app.last_notice is not None and app.last_notice[1] == "information"
-            messages = [notification.message for notification in app._notifications]
-            assert "exited with 0" in messages
+            assert launcher.calls == [[sys.executable, "-m", "totbb", "live", "--model", str(complete)]]
+            assert toasts(app) == ["exited with 0"]
 
     run(case())
 
 
-def test_run_suspends_the_interface_around_the_launcher(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_run_suspends_the_interface_around_the_launcher(tmp_path: Path) -> None:
     complete, _ = make_runs(tmp_path)
+    launcher = Launcher(0)
+
+    @contextmanager
+    def suspender() -> Generator[None]:
+        launcher.events.append("suspend")
+        try:
+            yield
+        finally:
+            launcher.events.append("resume")
 
     async def case() -> None:
-        launcher = Launcher(0)
-        app = make_app(tmp_path, launcher)
-
-        @contextmanager
-        def fake_suspend() -> Iterator[None]:
-            launcher.events.append("suspend")
-            try:
-                yield
-            finally:
-                launcher.events.append("resume")
-
-        monkeypatch.setattr(app, "suspend", fake_suspend)
+        app = make_app(tmp_path, launcher, suspender=suspender)
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.pause()
             app.query_one("#model").value = str(complete)
@@ -378,7 +599,30 @@ def test_run_suspends_the_interface_around_the_launcher(tmp_path: Path, monkeypa
             await pilot.press("r")
             await pilot.pause()
             assert launcher.events == ["suspend", "run", "resume"]
-            assert launcher.calls == [tui.build_argv(app.state)]
+            assert launcher.calls == [[sys.executable, "-m", "totbb", "live", "--model", str(complete)]]
+
+    run(case())
+
+
+def test_run_without_suspend_support_still_runs_the_command(tmp_path: Path) -> None:
+    from textual.app import SuspendNotSupported
+
+    complete, _ = make_runs(tmp_path)
+    launcher = Launcher(0)
+
+    def suspender() -> Any:
+        raise SuspendNotSupported
+
+    async def case() -> None:
+        app = make_app(tmp_path, launcher, suspender=suspender)
+        async with app.run_test(size=(120, 40), notifications=True) as pilot:
+            await pilot.pause()
+            app.query_one("#model").value = str(complete)
+            await pilot.pause()
+            await pilot.press("r")
+            await pilot.pause()
+            assert launcher.calls == [[sys.executable, "-m", "totbb", "live", "--model", str(complete)]]
+            assert toasts(app) == ["exited with 0"]
 
     run(case())
 
@@ -387,8 +631,7 @@ def test_a_failing_run_is_reported_with_the_error_style(tmp_path: Path) -> None:
     complete, _ = make_runs(tmp_path)
 
     async def case() -> None:
-        launcher = Launcher(3)
-        app = make_app(tmp_path, launcher)
+        app = make_app(tmp_path, Launcher(3))
         async with app.run_test(size=(120, 40), notifications=True) as pilot:
             await pilot.pause()
             app.query_one("#model").value = str(complete)
@@ -396,16 +639,14 @@ def test_a_failing_run_is_reported_with_the_error_style(tmp_path: Path) -> None:
             await pilot.press("r")
             await pilot.pause()
 
-            assert len(launcher.calls) == 1
-            assert app.last_notice is not None and app.last_notice[1] == "error"
-            assert "3" in app.last_notice[0]
-            failures = [notification for notification in app._notifications if notification.severity == "error"]
-            assert failures and "exited with 3" in failures[0].message
+            assert toasts(app) == ["exited with 3"]
+            # Textual keeps a toast's severity only in this class.
+            assert "-error" in app.query("Toast").first().classes
 
     run(case())
 
 
-# g. copy and help ------------------------------------------------------------
+# h. copy and help ------------------------------------------------------------
 
 
 def test_copy_puts_the_displayed_line_on_the_clipboard(tmp_path: Path) -> None:
@@ -420,8 +661,8 @@ def test_copy_puts_the_displayed_line_on_the_clipboard(tmp_path: Path) -> None:
             displayed = command_line(app)
             await pilot.press("c")
             await pilot.pause()
-            assert app._clipboard == displayed
-            assert "copied" in [notification.message for notification in app._notifications]
+            assert app.clipboard == displayed
+            assert "copied" in toasts(app)
 
     run(case())
 
@@ -451,7 +692,11 @@ def test_help_shows_the_commands_own_text(tmp_path: Path, monkeypatch: pytest.Mo
     run(case())
 
 
-# h. layout -------------------------------------------------------------------
+def test_help_timeout_is_reported_in_one_line() -> None:
+    assert tui.command_help("live", timeout=0.01) == "live --help timed out after 0.01s"
+
+
+# i. layout -------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("size", [(80, 24), (120, 40)])
@@ -473,25 +718,14 @@ def test_layout_at_both_sizes_keeps_every_region_inside_the_screen(tmp_path: Pat
     run(case())
 
 
-# i. without Textual, and quitting cleanly ------------------------------------
+# j. without Textual, and quitting cleanly ------------------------------------
 
 
 def test_without_textual_it_prints_one_line_and_exits_2() -> None:
     script = (
         "import sys\nsys.modules['textual'] = None\nfrom totbb.__main__ import main\nraise SystemExit(main(['tui']))\n"
     )
-    import os
-
-    env = os.environ.copy()
-    env["PYTHONPATH"] = str(SRC)
-    result = __import__("subprocess").run(
-        [sys.executable, "-c", script],
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
+    result = run_python(script)
     assert result.returncode == 2
     assert result.stderr.splitlines() == [tui.MISSING_TEXTUAL]
 
@@ -510,7 +744,16 @@ def test_it_starts_and_quits_cleanly_on_q(tmp_path: Path) -> None:
     run(case())
 
 
-# j. the overview stays light ------------------------------------------------
+# k. the launcher stays light ------------------------------------------------
+
+
+def test_importing_the_launcher_loads_neither_torch_nor_cv2() -> None:
+    script = (
+        "import sys\nimport totbb.interface.tui\nprint([name for name in ('torch', 'cv2') if name in sys.modules])\n"
+    )
+    result = run_python(script)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "[]"
 
 
 def test_overview_lists_tui_without_importing_it() -> None:
@@ -521,18 +764,7 @@ def test_overview_lists_tui_without_importing_it() -> None:
         "heavy = [name for name in ('textual', 'cv2', 'torch', 'totbb.interface.tui') if name in sys.modules]\n"
         "print('heavy', heavy)\n"
     )
-    import os
-
-    env = os.environ.copy()
-    env["PYTHONPATH"] = str(SRC)
-    result = __import__("subprocess").run(
-        [sys.executable, "-c", script],
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
+    result = run_python(script)
     assert result.returncode == 0, result.stderr
     assert "heavy []" in result.stdout
     assert "tui" in result.stdout
