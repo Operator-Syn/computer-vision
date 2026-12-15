@@ -236,8 +236,11 @@ installed with `uv sync --group train`.
 With `--log PATH` the viewer writes one row for every frame after calibration: the
 frame number, seconds since the first row, whether a silhouette was found, the
 label it drew with its four probabilities, and a final `status` column (`none`,
-`cut_off`, `unsure` or `labelled`). For a `cut_off` or `unsure` row the pose cell
-is empty while the four probabilities stay. It never overwrites an existing file.
+`cut_off`, `unsure` or `labelled`). The pose cell is empty whenever the row does
+not name a pose. A `cut_off` row also leaves the probability cell empty, because
+nothing was decided, and keeps the four raw probabilities. An `unsure` row keeps
+the guess in the probability cell and the four raw probabilities beside it. It
+never overwrites an existing file.
 This log describes how steady the label is and how often a silhouette was found;
 it cannot say how often the label is right, because there is no ground truth for
 the live camera as there is for the dataset. I use it to hand someone the shape
