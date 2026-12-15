@@ -97,13 +97,19 @@ def make_runs(tmp_path: Path) -> tuple[Path, Path]:
     return complete, incomplete
 
 
-def make_app(tmp_path: Path, launcher: Launcher | None = None, suspender: Any = None) -> Any:
+def make_app(
+    tmp_path: Path,
+    launcher: Launcher | None = None,
+    suspender: Any = None,
+    help_fetcher: Any = None,
+) -> Any:
     pytest.importorskip("textual")
     return tui.make_app(
         runs_root=tmp_path / "runs",
         launcher=launcher or Launcher(),
         devices=["/dev/video0", "/dev/video1"],
         suspender=suspender,
+        help_fetcher=help_fetcher,
     )
 
 
@@ -517,22 +523,20 @@ def test_existing_log_path_is_an_error(tmp_path: Path) -> None:
     run(case())
 
 
-def test_the_check_follows_an_expanded_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path))
+def test_the_check_follows_an_expanded_home(tmp_path: Path) -> None:
     (tmp_path / "old.csv").write_text("", encoding="utf-8")
     state = tui.FormState(command="live", model="runs/a/b", log=True, log_path="~/old.csv")
-    assert "never overwrites" in tui.validation_errors(state)["log_path"]
+    assert "never overwrites" in tui.validation_errors(state, home=tmp_path)["log_path"]
 
 
-def test_log_path_expands_home_for_the_argv_and_the_line() -> None:
+def test_log_path_expands_home_for_the_argv_and_the_line(tmp_path: Path) -> None:
     state = tui.FormState(command="live", model="runs/a/b", log=True, log_path="~/logs/live.csv")
-    expanded = str(Path("~/logs/live.csv").expanduser())
-    assert tui.command_args(state) == ["live", "--model", "runs/a/b", "--log", expanded]
-    assert expanded in tui.render_command(state)
+    expanded = str(tmp_path / "logs" / "live.csv")
+    assert tui.command_args(state, home=tmp_path) == ["live", "--model", "runs/a/b", "--log", expanded]
+    assert expanded in tui.render_command(state, home=tmp_path)
 
 
-def test_log_folder_is_created_only_on_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path))
+def test_log_folder_is_created_only_on_run(tmp_path: Path) -> None:
     complete, _ = make_runs(tmp_path)
 
     async def case() -> None:
@@ -543,7 +547,7 @@ def test_log_folder_is_created_only_on_run(tmp_path: Path, monkeypatch: pytest.M
             app.query_one("#model").value = str(complete)
             app.query_one("#log").value = True
             await pilot.pause()
-            app.query_one("#log_path").value = "~/logs/live.csv"
+            app.query_one("#log_path").value = "logs/live.csv"
             await pilot.pause()
             log = tmp_path / "logs" / "live.csv"
             assert not log.parent.exists()
@@ -551,7 +555,7 @@ def test_log_folder_is_created_only_on_run(tmp_path: Path, monkeypatch: pytest.M
             await pilot.pause()
             assert log.parent.is_dir()
             assert len(launcher.calls) == 1
-            assert launcher.calls[0][-2:] == ["--log", str(log)]
+            assert launcher.calls[0][-2:] == ["--log", "logs/live.csv"]
 
     run(case())
 
@@ -667,23 +671,33 @@ def test_copy_puts_the_displayed_line_on_the_clipboard(tmp_path: Path) -> None:
     run(case())
 
 
-def test_help_shows_the_commands_own_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    make_runs(tmp_path)
+def test_help_runs_the_commands_help_with_its_argv() -> None:
     calls: list[list[str]] = []
 
-    def fake_run(argv: list[str], **_kwargs: Any) -> SimpleNamespace:
+    def fake_run(argv: list[str], **kwargs: Any) -> SimpleNamespace:
         calls.append(argv)
-        return SimpleNamespace(stdout="usage: totbb live ...", stderr="", returncode=0)
+        assert kwargs["timeout"] == 30.0
+        return SimpleNamespace(stdout="usage: totbb live ...\n", stderr="", returncode=0)
 
-    monkeypatch.setattr(tui.subprocess, "run", fake_run)
+    assert tui.command_help("live", runner=fake_run) == "usage: totbb live ..."
+    assert calls == [[sys.executable, "-m", "totbb", "live", "--help"]]
+
+
+def test_help_shows_the_commands_own_text(tmp_path: Path) -> None:
+    make_runs(tmp_path)
+    asked: list[str] = []
+
+    def fetch(command: str) -> str:
+        asked.append(command)
+        return "usage: totbb live ..."
 
     async def case() -> None:
-        app = make_app(tmp_path)
+        app = make_app(tmp_path, help_fetcher=fetch)
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.pause()
             await pilot.press("h")
             await pilot.pause()
-            assert calls == [[sys.executable, "-m", "totbb", "live", "--help"]]
+            assert asked == ["live"]
             assert "usage: totbb live" in str(app.screen.query_one("#help-text").render())
             await pilot.press("escape")
             await pilot.pause()
