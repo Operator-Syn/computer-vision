@@ -29,7 +29,7 @@ AREAS: dict[str, set[str]] = {
 }
 
 TEST_FILES: dict[str, set[str]] = {
-    "data": {"test_audit", "test_dataset", "test_extract", "test_normalise", "test_purge"},
+    "data": {"test_audit", "test_clip", "test_dataset", "test_extract", "test_normalise", "test_purge"},
     "training": {
         "test_adapt",
         "test_augment",
