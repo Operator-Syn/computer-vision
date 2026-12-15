@@ -106,7 +106,7 @@ def lock_exposure(device: str = DEFAULT_DEVICE, exposure: int | None = None) -> 
 
 
 def restore_auto_exposure(device: str = DEFAULT_DEVICE) -> str:
-    """Return the camera to automatic exposure.
+    """Return the camera to automatic exposure and its dynamic frame rate.
 
     Args:
         device: V4L2 device path.
@@ -124,6 +124,9 @@ def restore_auto_exposure(device: str = DEFAULT_DEVICE) -> str:
     result = _v4l2_ctl(device, ["--set-ctrl=auto_exposure=3"])
     if result.returncode != 0:
         raise RuntimeError(f"could not restore auto exposure on {device}: {result.stderr.strip()}")
+    # Undo the other half of lock_exposure. Some cameras have no such control, and
+    # the exposure is already back to automatic, so a refusal here is not an error.
+    _v4l2_ctl(device, ["--set-ctrl=exposure_dynamic_framerate=1"])
     readback = _v4l2_ctl(device, ["--get-ctrl=auto_exposure"])
     return " ".join(readback.stdout.split())
 
