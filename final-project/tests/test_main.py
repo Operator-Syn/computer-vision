@@ -37,6 +37,7 @@ COMMANDS = (
     "public",
     "purge",
     "train",
+    "tui",
 )
 
 USED_LINES = (
@@ -90,6 +91,7 @@ def test_overview_is_the_same_for_every_help_spelling(
     for line in USED_LINES:
         assert line in out, f"{line!r} missing from the overview"
     assert CAVEAT in out.splitlines()
+    assert re.search(r"^\s+tui\s", out, re.MULTILINE), "tui missing from the overview"
     assert len(out.splitlines()) < 40
 
 

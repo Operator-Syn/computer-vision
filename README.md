@@ -35,6 +35,7 @@ The package is [`final-project/src/totbb/`](final-project/src/totbb/). The fulle
 | | `silhouette.py` | Largest-blob silhouette extraction |
 | | `live.py` | Interactive preview beside the extracted silhouette |
 | | `probe.py` | Headless measurement of the capture and segmentation stages |
+| Interface (`interface/`) | `tui.py` | Interactive launcher: pick a command, fill its options, see and run the exact command |
 
 The model weights are attached to the [latest release](https://github.com/Operator-Syn/computer-vision/releases/latest).
 The code is released under the GNU General Public License, version 3 or later, in [`LICENSE`](LICENSE).

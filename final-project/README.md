@@ -194,13 +194,13 @@ the interpreter. A webcam at `/dev/video0` is needed only for the live preview.
 ## Running
 
 ```bash
-uv sync
-uv sync --group train
+uv sync --group train --group tui
 uv run pytest
 ```
 
-Training and the public dataset path need the `train` group. The tests run
-without a camera.
+Training and the public dataset path need the `train` group; the interactive
+launcher needs the `tui` group. Name both groups together, because `uv sync`
+drops groups it is not asked for. The tests run without a camera.
 
 The dataset is ingested by `totbb.data.public`, which writes the masks and a manifest
 whose `session` column carries the near-duplicate group id. Training and the
@@ -209,6 +209,27 @@ split read that manifest.
 To find the command I want, `uv run python -m totbb` lists every command with
 one line each, and `uv run python -m totbb <command> --help` shows one command's
 options. Each command also runs directly, for example `uv run python -m totbb.camera.live`.
+
+The interactive launcher (`tui`, from the `tui` group) puts every command in one
+screen: pick a command on the left, fill in its options on the right, watch the
+exact shell command build up, then press `r` to run it in the terminal. `live`
+and `demo` have real forms; every other command takes free extra arguments. The
+fields validate the rules the commands enforce (`settle` at least 3; `smooth`
+at least 1 when a model is chosen; a model or run folder holding `run.json` and
+`model.pt`; a log needs a model, a path and no existing file at that path;
+`count` at least 1 and `fps` above zero for `demo`; balanced quotes in extra
+arguments) and disable Run until they pass. `c` copies the
+command, `h` or `?` shows the command's `--help`, `d` toggles dark and light,
+`/` filters the command list, and `q` quits.
+
+```bash
+uv run python -m totbb tui
+```
+
+The launcher needs Textual (MIT, compatible with this project's GPL-3.0-or-later);
+without it, `python -m totbb tui` prints one line and exits 2. The interface runs
+the chosen command itself, so the camera window and console output work as
+before. It never reimplements a command.
 
 The camera tools still work:
 
@@ -292,12 +313,14 @@ src/totbb/
 ├── inference/
 │   ├── predict.py      load a saved run and score one silhouette frame with it
 │   └── demo.py         replay a saved run over its own held-out frames, refusing a mismatch
-└── camera/
-    ├── capture.py      camera, warm-up, measured rate (live pipeline)
-    ├── background.py   empty-scene model and foreground segmentation (live pipeline)
-    ├── silhouette.py   largest-blob extraction (live pipeline)
-    ├── live.py         interactive preview, optional demo label (live pipeline)
-    └── probe.py        headless rate and segmentation measurement (live pipeline)
+├── camera/
+│   ├── capture.py      camera, warm-up, measured rate (live pipeline)
+│   ├── background.py   empty-scene model and foreground segmentation (live pipeline)
+│   ├── silhouette.py   largest-blob extraction (live pipeline)
+│   ├── live.py         interactive preview, optional demo label (live pipeline)
+│   └── probe.py        headless rate and segmentation measurement (live pipeline)
+└── interface/
+    └── tui.py          interactive launcher: command list, option forms, exact command line
 
 scripts/
 ├── lib/grid.sh                the one launcher every sweep script sources; owns the runs/ layout
