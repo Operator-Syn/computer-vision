@@ -76,3 +76,18 @@ def test_rows_follow_the_cutoff_list() -> None:
 def test_no_frames_is_refused() -> None:
     with pytest.raises(ValueError):
         table.confidence_table([], [0.8])
+
+
+@pytest.mark.parametrize("text", ["0", "0.8", "1", "0.5,0.95,1"])
+def test_cutoffs_inside_zero_to_one_are_accepted(text: str) -> None:
+    assert table._cutoffs(text) == tuple(float(part) for part in text.split(","))
+
+
+@pytest.mark.parametrize("text", ["1.01", "-0.1", "0.5,1.5", "", "abc"])
+def test_cutoffs_outside_zero_to_one_or_malformed_are_refused(text: str) -> None:
+    with pytest.raises(table.argparse.ArgumentTypeError):
+        table._cutoffs(text)
+
+
+def test_an_empty_item_between_commas_is_skipped() -> None:
+    assert table._cutoffs("0.5,,0.8") == (0.5, 0.8)
