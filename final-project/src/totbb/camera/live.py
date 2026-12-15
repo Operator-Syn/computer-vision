@@ -36,7 +36,7 @@ import numpy as np
 from ..data.dataset import POSES
 from ..data.normalise import canonical_mask
 from .background import BackgroundModel
-from .capture import Camera
+from .capture import Camera, lock_exposure, restore_auto_exposure
 from .silhouette import extract
 
 if TYPE_CHECKING:
@@ -200,6 +200,7 @@ def run(
     smooth: int = DEFAULT_SMOOTH,
     *,
     log: Path | None = None,
+    lock_exposure_enabled: bool = True,
 ) -> int:
     """Open the camera and run the preview until the operator quits.
 
@@ -220,16 +221,21 @@ def run(
             records how the label behaved, not whether it was right. The file is
             created exclusively, so an existing path is refused instead of
             overwritten, and it is closed when `run` returns or raises.
+        lock_exposure_enabled: when True, switch the camera to manual exposure
+            before the first frame and restore automatic exposure on the way
+            out. When False the camera's exposure is left alone.
 
     Returns:
         Process exit code: 0 when the operator quit with 'q' or Escape, 2 when
-        `log` cannot be created.
+        `log` cannot be created or the exposure cannot be locked.
 
     Side effects:
         Opens the camera, opens an OpenCV window, writes to it, and blocks until
         a quit key is pressed. On exit the window is destroyed and the camera
-        released, including when the loop raises. When `log` is set, creates and
-        flushes that file.
+        released, including when the loop raises. When the lock is enabled, the
+        exposure report goes to stdout and automatic exposure is restored on
+        exit unless that restore fails, which is reported in one line. When
+        `log` is set, creates and flushes that file.
 
     Raises:
         RuntimeError: propagated from `Camera` when the device cannot be opened.
@@ -269,6 +275,18 @@ def run(
             log_file.flush()
 
         with Camera(device=device) as camera:
+            if lock_exposure_enabled:
+                try:
+                    print("exposure:", lock_exposure(device))
+                except RuntimeError as error:
+                    # A blanket fallback to auto-exposure would put the
+                    # empty-scene reference back at the mercy of whoever walks in.
+                    reason = (str(error).splitlines() or ["the camera refused the change"])[0]
+                    print(
+                        f"cannot lock the camera exposure: {reason}; use --auto-exposure to run without the lock",
+                        file=sys.stderr,
+                    )
+                    return 2
             try:
                 # A normal window can be resized by the operator; the default one is fixed at the
                 # frame size, which is wider than most screens once the mask is shown beside it.
@@ -392,6 +410,11 @@ def run(
                     handle_key(key, background, smoother)
             finally:
                 cv2.destroyAllWindows()
+                if lock_exposure_enabled:
+                    try:
+                        print("exposure restored:", restore_auto_exposure(device))
+                    except RuntimeError as error:
+                        print(f"could not restore auto exposure: {error}", file=sys.stderr)
     finally:
         if log_file is not None:
             log_file.close()
@@ -435,6 +458,11 @@ def main(argv: list[str] | None = None) -> int:
         metavar="PATH",
         help="write one CSV row per frame to PATH; never overwrites an existing file; needs --model",
     )
+    parser.add_argument(
+        "--auto-exposure",
+        action="store_true",
+        help="leave the camera's exposure alone instead of locking it and restoring it on exit",
+    )
     args = parser.parse_args(argv)
 
     if args.smooth < 1:
@@ -475,6 +503,7 @@ def main(argv: list[str] | None = None) -> int:
         model=model,
         smooth=args.smooth,
         log=Path(args.log) if args.log is not None else None,
+        lock_exposure_enabled=not args.auto_exposure,
     )
 
 
