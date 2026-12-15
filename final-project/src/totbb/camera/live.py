@@ -30,7 +30,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import cv2
 import numpy as np
@@ -55,6 +55,9 @@ WINDOW = "totbb — live"
 ACCEPTED_COLOUR = (0, 220, 0)
 CALIBRATING_COLOUR = (0, 200, 255)
 CAPTION_COLOUR = (200, 200, 200)
+# Light blue is the one hue the other states do not use, so a guess below the
+# cutoff reads as its own state instead of as a caption or a pose.
+UNSURE_COLOUR = (255, 200, 120)
 
 # The label is a demonstration over a model trained on another camera's
 # silhouettes. This sentence is drawn on every frame that carries a label, so a
@@ -114,7 +117,7 @@ class Label:
     probability: float | None
 
 
-def _draw_text(frame: np.ndarray, line: str, origin: tuple[int, int], colour: tuple[int, int, int]) -> None:
+def draw_text(frame: np.ndarray, line: str, origin: tuple[int, int], colour: tuple[int, int, int]) -> None:
     """Draw one row of overlay text with a black outline that fits the letters.
 
     The outline is the same text drawn in black at a ring of one-pixel offsets,
@@ -166,7 +169,7 @@ def _annotate(frame: np.ndarray, lines: list[str], colour: tuple[int, int, int])
     # render as unreadable overlap rather than as two numbers.
     for index, line in enumerate(lines):
         origin = (10, 28 + 26 * index)
-        _draw_text(frame, line, origin, colour)
+        draw_text(frame, line, origin, colour)
 
 
 def classify(
@@ -312,8 +315,8 @@ def draw_label(frame: np.ndarray, label: Label) -> None:
         2. Stack them upwards from the bottom edge, so they never collide with
            the status rows drawn from the top.
         3. Give the first row the colour its status calls for: green for a
-           labelled pose, amber for a cut-off warning, grey for anything that is
-           not a pose.
+           labelled pose, amber for a cut-off warning, light blue for an unsure
+           guess, grey for the caption and for a frame nobody is in.
 
     Args:
         frame: BGR image to draw on. Mutated.
@@ -332,7 +335,9 @@ def draw_label(frame: np.ndarray, label: Label) -> None:
             colour = ACCEPTED_COLOUR
         elif index == 0 and label.status == STATUS_CUT_OFF:
             colour = CALIBRATING_COLOUR
-        _draw_text(frame, line, origin, colour)
+        elif index == 0 and label.status == STATUS_UNSURE:
+            colour = UNSURE_COLOUR
+        draw_text(frame, line, origin, colour)
 
 
 def handle_key(key: int, background: BackgroundModel, smoother: Smoother | None) -> None:
@@ -357,6 +362,51 @@ def handle_key(key: int, background: BackgroundModel, smoother: Smoother | None)
         smoother.reset()
 
 
+class PreviewScreen(Protocol):
+    """What the preview loop needs from a window.
+
+    Four calls, so the loop does not care whether a frame lands in an OpenCV
+    window or somewhere that records it.
+    """
+
+    def open(self) -> None: ...
+
+    def show(self, image: np.ndarray) -> None: ...
+
+    def key(self) -> int: ...
+
+    def close(self) -> None: ...
+
+
+class PreviewWindow:
+    """The OpenCV window the preview is shown in.
+
+    A normal window can be resized by the operator; the default one is fixed at
+    the frame size, which is wider than most screens once the mask is shown
+    beside it.
+    """
+
+    def open(self) -> None:
+        """Create the window once, before the first frame is drawn."""
+        cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
+
+    def show(self, image: np.ndarray) -> None:
+        """Draw one composed frame into the window."""
+        cv2.imshow(WINDOW, image)
+
+    def key(self) -> int:
+        """Pump the window and return the key pressed, masked to one byte.
+
+        Waiting 1 ms is enough because the loop is paced by the camera, not by
+        this call.
+        """
+        return cv2.waitKey(1) & 0xFF
+
+    def close(self) -> None:
+        """Destroy every OpenCV window, including one left by an earlier run."""
+        cv2.destroyAllWindows()
+
+
 def run(
     device: str,
     settle: int,
@@ -369,6 +419,8 @@ def run(
     lock_exposure_enabled: bool = True,
     lock: Callable[[str], str] = lock_exposure,
     restore: Callable[[str], str] = restore_auto_exposure,
+    open_camera: Callable[[str], Any] | None = None,
+    window: PreviewScreen | None = None,
 ) -> int:
     """Open the camera and run the preview until the operator quits.
 
@@ -401,6 +453,13 @@ def run(
             `v4l2-ctl`; tests pass a fake instead.
         restore: the exposure restore, called with the device path when the
             preview ends. Defaults to `capture.restore_auto_exposure`.
+        open_camera: the factory that opens the camera, called with the device
+            path and used as a context manager that yields frames. Defaults to
+            `Camera`; tests pass a stand-in so no device is touched. Resolved
+            when `run` is called, not at import time.
+        window: the screen the preview is drawn into. Defaults to a
+            `PreviewWindow`; a stand-in records the frames instead of opening
+            an OpenCV window.
 
     Returns:
         Process exit code: 0 when the operator quit with 'q' or Escape, 2 when
@@ -420,6 +479,8 @@ def run(
         ValueError: if `smooth` is below 1, or `min_confidence` is outside 0..1.
     """
     _check_min_confidence(min_confidence)
+    open_camera = Camera if open_camera is None else open_camera
+    screen = PreviewWindow() if window is None else window
     background = BackgroundModel(settle_frames=settle)
     smoother: Smoother | None = None
     if model is not None:
@@ -452,7 +513,7 @@ def run(
             log_writer.writerow(["frame", "seconds", "silhouette", "pose", "probability", *POSES, "status"])
             log_file.flush()
 
-        with Camera(device=device) as camera:
+        with open_camera(device) as camera:
             if lock_exposure_enabled:
                 try:
                     print("exposure:", lock(device))
@@ -466,9 +527,7 @@ def run(
                     )
                     return 2
             try:
-                # A normal window can be resized by the operator; the default one is fixed at the
-                # frame size, which is wider than most screens once the mask is shown beside it.
-                cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
+                screen.open()
                 while True:
                     frame = camera.read()
 
@@ -485,8 +544,8 @@ def run(
                         )
                         if model is not None:
                             draw_label(preview, decide_label(None, False, min_confidence))
-                        cv2.imshow(WINDOW, preview)
-                        key = cv2.waitKey(1) & 0xFF
+                        screen.show(preview)
+                        key = screen.key()
                         if key in (ord("q"), 27):
                             return 0
                         handle_key(key, background, smoother)
@@ -508,7 +567,7 @@ def run(
                     label = decide_label(None, False, min_confidence)
                     prediction: Prediction | None = None
                     if model is not None and smoother is not None:
-                        cut_off = silhouette is not None and touches_edge(silhouette.bbox, frame.shape, EDGE_MARGIN)
+                        cut_off = silhouette is not None and touches_edge(silhouette.bbox, frame.shape)
                         prediction = classify(model, smoother, silhouette, cut_off=cut_off)
                         label = decide_label(prediction, cut_off, min_confidence)
 
@@ -553,7 +612,7 @@ def run(
                     _annotate(view, status, ACCEPTED_COLOUR if silhouette is not None else CALIBRATING_COLOUR)
                     if model is not None:
                         draw_label(view, label)
-                    cv2.imshow(WINDOW, np.hstack([view, mask_view]))
+                    screen.show(np.hstack([view, mask_view]))
 
                     # 6. Write the row for the frame just drawn, from the same
                     #    label and prediction, so the log cannot disagree with
@@ -576,15 +635,14 @@ def run(
                         log_file.flush()
                         logged += 1
 
-                    # 7. waitKey both pumps the window and reads the keyboard; 1 ms is
-                    #    enough because the loop is paced by the camera, not by this
-                    #    call.
-                    key = cv2.waitKey(1) & 0xFF
+                    # 7. Reading a key also pumps the window; the loop is paced by
+                    #    the camera, not by this call.
+                    key = screen.key()
                     if key in (ord("q"), 27):
                         return 0
                     handle_key(key, background, smoother)
             finally:
-                cv2.destroyAllWindows()
+                screen.close()
                 if lock_exposure_enabled:
                     try:
                         print("exposure restored:", restore(device))
