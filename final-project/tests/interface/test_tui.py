@@ -148,6 +148,7 @@ def live_parser() -> argparse.ArgumentParser:
 
 
 def demo_parser() -> argparse.ArgumentParser:
+    pytest.importorskip("torch")
     from totbb.inference.demo import _parser
 
     return _parser()
