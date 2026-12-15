@@ -12,6 +12,7 @@ guarantee, so callers read the shape from the frame.
 
 from __future__ import annotations
 
+import subprocess
 import time
 
 import cv2
@@ -31,6 +32,24 @@ DEFAULT_HEIGHT = 720
 # balance settle, and the first read can block for up to a second. Feeding those
 # to the background model teaches it a frame the player will never reproduce.
 DEFAULT_WARMUP = 10
+
+
+def _v4l2_ctl(device: str, arguments: list[str]) -> subprocess.CompletedProcess[str]:
+    """Run `v4l2-ctl` on `device`; a missing or unrunnable tool is a RuntimeError.
+
+    `subprocess.run` raises `FileNotFoundError` when the program is absent. The
+    exposure helpers promise a RuntimeError for every failure, so callers have one
+    thing to catch.
+    """
+    try:
+        return subprocess.run(
+            ["v4l2-ctl", "-d", device, *arguments],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as error:
+        raise RuntimeError(f"could not run v4l2-ctl: {error}") from error
 
 
 def lock_exposure(device: str = DEFAULT_DEVICE, exposure: int | None = None) -> str:
@@ -60,15 +79,9 @@ def lock_exposure(device: str = DEFAULT_DEVICE, exposure: int | None = None) -> 
         RuntimeError: if `v4l2-ctl` is missing or rejects the request. A capture
             session must not continue with auto-exposure silently still on.
     """
-    import subprocess
 
     def run(arguments: list[str]) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            ["v4l2-ctl", "-d", device, *arguments],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        return _v4l2_ctl(device, arguments)
 
     # 1. Manual mode first. Setting the exposure time before the control is
     #    manual is rejected by most drivers as inactive.
@@ -93,7 +106,7 @@ def lock_exposure(device: str = DEFAULT_DEVICE, exposure: int | None = None) -> 
 
 
 def restore_auto_exposure(device: str = DEFAULT_DEVICE) -> str:
-    """Return the camera to automatic exposure.
+    """Return the camera to automatic exposure and its dynamic frame rate.
 
     Args:
         device: V4L2 device path.
@@ -108,22 +121,13 @@ def restore_auto_exposure(device: str = DEFAULT_DEVICE) -> str:
     Raises:
         RuntimeError: if `v4l2-ctl` is missing or rejects the request.
     """
-    import subprocess
-
-    result = subprocess.run(
-        ["v4l2-ctl", "-d", device, "--set-ctrl=auto_exposure=3"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    result = _v4l2_ctl(device, ["--set-ctrl=auto_exposure=3"])
     if result.returncode != 0:
         raise RuntimeError(f"could not restore auto exposure on {device}: {result.stderr.strip()}")
-    readback = subprocess.run(
-        ["v4l2-ctl", "-d", device, "--get-ctrl=auto_exposure"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    # Undo the other half of lock_exposure. Some cameras have no such control, and
+    # the exposure is already back to automatic, so a refusal here is not an error.
+    _v4l2_ctl(device, ["--set-ctrl=exposure_dynamic_framerate=1"])
+    readback = _v4l2_ctl(device, ["--get-ctrl=auto_exposure"])
     return " ".join(readback.stdout.split())
 
 
