@@ -46,8 +46,8 @@ Open `references/repository-map.md`, find the task in "Where to start for a task
 
 - Source and tests describe current behaviour. Documents describe intent, method and what was measured on a date; a
   count, flag default or file list in prose may be stale, so confirm it in the code or by listing the folder.
-- `final-project/docs/course/01-proposal.md` is a plan. `final-project/docs/method/06-experiment-log.md` and
-  `final-project/docs/course/02-progress.md` are historical records of what was measured. Quote them as such and
+- `final-project/proposal.md` is a plan. `final-project/docs/method/06-experiment-log.md` and
+  `final-project/progress.md` are historical records of what was measured. Quote them as such and
   recompute from the saved records when a number matters.
 - When two sources disagree, prefer the order: the code and tests, then the README, then the method documents, then the
   plan. Resolve silently only when an instruction or recorded decision settles it. Otherwise list the conflict with
