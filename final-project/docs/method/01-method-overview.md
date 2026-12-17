@@ -34,7 +34,7 @@ flowchart LR
 
     LEAK["Known leak: grouping compares to first frame only"]
     RUN["Run records, run.json and model.pt"]
-    RES["Results, course/progress.md"]
+    RES["Results, progress.md"]
     TP["training-process.md"]
 
     SRC --> ACQ
