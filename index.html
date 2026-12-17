@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>think outside the bounding box — posture from silhouettes</title>
+<meta name="description" content="Posture recognition from silhouettes: the mechanism, the playgrounds, and the honest account of how it was built.">
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<link rel="stylesheet" href="assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#contents">skip to project contents</a>
+
+<header class="hero" id="top">
+  <nav class="navplane" aria-label="site">
+    <a href="#project">the project</a>
+    <a href="#contents">contents</a>
+    <a href="#objectives">objectives</a>
+    <a href="#methodology">methodology</a>
+    <a href="#apparatus">the apparatus</a>
+    <a href="#pipeline">under the hood</a>
+    <a href="#compare">the compare wall</a>
+    <a href="#replay">the replay rail</a>
+    <a href="#story">the rooms</a>
+    <a href="#results">the results wall</a>
+    <a href="#discussion">discussion</a>
+    <a href="#ethics">ethics</a>
+    <a href="#conclusion">conclusion</a>
+    <a href="#installation">installation</a>
+    <a href="#limitations">the limitations door</a>
+    <a href="#sources">sources &amp; records</a>
+  </nav>
+  <div class="hero-title plane slide-left">
+    <h1>think <em>outside</em><br>the bounding box</h1>
+    <p>Posture recognition from silhouettes. The figure stays still; three sliding planes crop, pad and scale its mask to 128×128. This is how I built it, and what the numbers could not prove.</p>
+  </div>
+  <figure class="hero-figure plane" aria-label="a real dataset silhouette being normalised by sliding planes">
+    <div class="stage">
+      <div class="inner" id="hero-stage"><img src="assets/replay/frame-00.png" alt="a canonical 128×128 standing silhouette from the held-out replay" width="128" height="128"></div>
+      <div class="edge edge-red" id="hero-edge-crop"><span class="measure" id="hero-measure-crop">crop — measuring…</span></div>
+      <div class="edge edge-yellow" id="hero-edge-scale"><span class="measure" id="hero-measure-scale">resize — 128 × 128 · aspect kept</span></div>
+    </div>
+  </figure>
+  <div class="hero-foot">
+    <span class="honest">every edge that moved states what it did.</span>
+    <span class="nums">network 0.9364 · aligned IoU 0.8891 · 447 held-out frames · <a href="#replay">replay 43/48 — demo, not a measured result</a></span>
+  </div>
+</header>
+
+<main>
+<section class="room" id="project">
+  <div class="room-head plane">
+    <h2>the project</h2>
+    <p class="project-meta"><strong>CSC173 Deep Computer Vision</strong> · Mindanao State University–Iligan Institute of Technology · Student: John-Ronan Beira, 2023-0638 · AY 2026–2027, Semester 1</p>
+    <p><strong>Think Outside the Bounding Box</strong> asks whether a small convolutional network can recognise four human postures from binary silhouettes, and how it compares with hand-crafted shape descriptors. The experiment uses 4,800 pre-segmented images from the public <em>Silhouettes for Human Posture Recognition</em> dataset: 1,200 each labelled standing, sitting, bending and lying. To reduce near-duplicate leakage, similar masks are grouped before the groups are assigned to training, validation, adaptation and test sets. A fine-tuned MobileNetV3-Small is compared with four nearest-neighbour baselines: raw pixel IoU, centroid-aligned and scale-normalised IoU, Hu moments, and turning-angle distance with dynamic time warping. Across five group folds, the network averages 0.9364 accuracy; the strongest descriptor, aligned IoU, averages 0.8891. A fresh-seed comparison of the selected recipe found a +1.85-point difference from the inherited recipe, with a 95% interval from +1.24 to +2.45 across five folds. The folds share training data, so that interval is optimistic. The separate camera pipeline and browser replay show how the work behaves, but no webcam accuracy was measured. This is a dataset study and prototype, not a validated system for unseen people or camera deployment.</p>
+    <p class="project-links"><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/README.md">project README &amp; installation</a> · <a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/docs/course/01-proposal.md">proposal</a> · <a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/docs/course/02-progress.md">progress report and experiment records</a></p>
+  </div>
+  <div class="project-context">
+    <article class="story-room plane" id="related-work">
+      <h3>related work and context</h3>
+      <p>Howard et al. introduced MobileNetV3 as an efficient neural-network architecture; this project uses its Small variant for posture classification. The hand-crafted arm compares silhouettes using pixel overlap and shape descriptors, including Hu’s moment invariants. The work applies these established approaches to a four-posture silhouette dataset and compares them under a shared grouped evaluation. This is context for the implementation, not a systematic review of all posture-recognition research.</p>
+    </article>
+    <article class="story-room plane">
+      <h3>what this page runs</h3>
+      <p>The controls below illustrate mask processing and compare recorded masks in your browser. The replay panel re-labels saved predictions; it does not invoke the model. The separately linked video is a 48-frame sample from the held-out set, not a live camera demonstration or a substitute for the full evaluation.</p>
+    </article>
+  </div>
+</section>
+
+<nav class="project-toc plane" id="contents" aria-label="Project contents">
+  <h2>contents</h2>
+  <ol>
+    <li><a href="#project">Introduction</a></li>
+    <li><a href="#objectives">Objectives</a></li>
+    <li><a href="#related-work">Related work</a></li>
+    <li><a href="#methodology">Methodology</a></li>
+    <li><a href="#results">Experiments and results</a></li>
+    <li><a href="#discussion">Discussion and limitations</a></li>
+    <li><a href="#ethics">Ethical considerations</a></li>
+    <li><a href="#conclusion">Conclusion</a></li>
+    <li><a href="#installation">Installation</a></li>
+    <li><a href="#sources">References</a></li>
+  </ol>
+</nav>
+
+<section class="room" id="objectives">
+  <div class="room-head plane">
+    <h2>objectives</h2>
+    <ul>
+      <li>Train and evaluate a four-class silhouette posture classifier, reporting accuracy, macro-F1 and per-class errors.</li>
+      <li>Build a reproducible pipeline for preprocessing, grouped data splitting, training and evaluation.</li>
+      <li>Compare the learned classifier with four hand-crafted shape descriptors on the same grouped folds.</li>
+      <li>Measure the cost of adapting on labelled frames from the public dataset’s held-out pool, without claiming webcam accuracy.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="room" id="methodology">
+  <div class="room-head plane">
+    <h2>methodology</h2>
+    <p>The dataset contains 4,800 512×512 JPEG silhouettes in four classes. Ingestion thresholds the dark figure, crops to its bounding box, square-pads without stretching, then resizes and re-binarises to 128×128. Near-duplicates are grouped at IoU 0.85 using 32×32 signatures before groups are split; this reduces frame-level leakage but does not hold out people. The grouped split supplies train, validation, adaptation and test data: 3,059 training, 767 validation, 527 adaptation-pool and 447 test frames. The project report documents the split and purge procedure.</p>
+    <p>The learned arm uses ImageNet-pretrained MobileNetV3-Small. It trains a new classifier head with the backbone frozen (Adam, 1e−3, 5 epochs), then restores the best stage-one checkpoint, unfreezes the last four of thirteen feature blocks, and fine-tunes with Adam at 7e−5 for 10 epochs. It uses cross-entropy, mask-safe augmentation and validation-based checkpoint selection; the test set is scored once. The comparison arm uses one-nearest-neighbour with four descriptors: raw IoU, centroid-aligned and scale-normalised IoU, Hu moments, and turning-angle distance with dynamic time warping.</p>
+    <p>The default single-split run uses the two-stage recipe above: 5 head-only epochs, then 10 fine-tuning epochs at 7e−5 with the last 4 of 13 feature blocks unfrozen. This run scored 0.9329 accuracy and 0.9322 macro-F1 on 447 test frames. Later recipe-selection experiments changed stage-two duration, unfreeze depth, optimiser and augmentation dose; their fresh-seed, five-fold result is reported separately. The headline 0.9364 is from that selected recipe’s five-fold comparison, not the single-split test. The linked progress report records the exact protocols for each figure and value.</p>
+  </div>
+</section>
+
+<section class="room" id="apparatus">
+  <div class="room-head plane">
+    <h2>the normalisation room</h2>
+    <p>This is the step the project is named after. A camera sees a player wherever they stand and however large they look. The pipeline first isolates the figure, then removes empty margins, pads the shorter side to keep proportions, and resizes every mask to a common 128×128 size. That reduces variation from position and apparent size without stretching the pose. Pick a figure and move the threshold; the captions explain each stage.</p>
+  </div>
+  <div class="norm-app" id="norm-app">
+    <div class="norm-controls plane">
+      <div class="ctl">
+        <label for="norm-figure">figure</label>
+        <select id="norm-figure">
+          <option value="standing">standing</option>
+          <option value="sitting">sitting</option>
+          <option value="bending">bending</option>
+          <option value="lying" selected>lying</option>
+        </select>
+      </div>
+      <div class="ctl">
+        <label for="norm-threshold">brightness cutoff <output id="norm-threshold-out">128</output></label>
+        <input type="range" id="norm-threshold" min="0" max="255" value="128" step="1">
+        <output class="threshold-feedback" id="norm-threshold-feedback" aria-live="polite">Figure pixels update as you drag.</output>
+      </div>
+      <p class="ctl-note">Choose a pose to swap the source image. Drag the cutoff to decide how dark a pixel must be to count as figure; the masks below update with it. This uses a dataset image, not a live camera feed.</p>
+    </div>
+    <div class="norm-stages" id="norm-stages">
+      <figure class="norm-stage plane"><figcaption>source image</figcaption><canvas id="norm-raw" width="256" height="256"></canvas><span class="measure" id="norm-measure-raw">512 × 512 jpeg</span><p class="stage-purpose">Shows the original dataset frame before the figure is isolated.</p></figure>
+      <figure class="norm-stage plane"><figcaption>threshold</figcaption><canvas id="norm-binary" width="256" height="256"></canvas><span class="measure" id="norm-measure-binary">foreground 1-bit</span><p class="stage-purpose">Separates dark figure pixels from the light background.</p></figure>
+      <figure class="norm-stage plane edge-crop-host"><figcaption class="crop-tag">crop to figure</figcaption><canvas id="norm-crop" width="256" height="256"></canvas><span class="measure measure-red" id="norm-measure-crop">crop — …</span><p class="stage-purpose">Removes empty margins so position in the frame does not dominate the shape.</p></figure>
+      <figure class="norm-stage plane edge-scale-host"><figcaption class="scale-tag">square pad + resize</figcaption><canvas id="norm-final" width="256" height="256"></canvas><span class="measure measure-yellow" id="norm-measure-final">resize — …</span><p class="stage-purpose">Pads before resizing to keep proportions, then gives every mask the same 128×128 canonical size for comparison and model preprocessing.</p></figure>
+    </div>
+  </div>
+</section>
+
+<section class="room pipeline-room" id="pipeline">
+  <div class="room-head plane">
+    <h2>under the hood: one silhouette, two comparisons</h2>
+    <p>The camera pipeline turns a frame into one clean silhouette. After that, IoU and the neural network are separate ways to compare pose, not stages in one chain. The live viewer can use the network; the IoU descriptors are offline baselines scored against saved dataset masks.</p>
+  </div>
+
+  <div class="pipeline-spine" aria-label="Camera frame becomes an accepted, normalised silhouette">
+    <article class="pipe-step plane">
+      <span class="pipe-index">01 / capture</span>
+      <h3>camera frame</h3>
+      <p>OpenCV reads a BGR frame from the camera. The viewer requests 1280×720 MJPEG, warms up, and measures what the camera actually delivers.</p>
+      <code>frame · BGR · delivered size</code>
+    </article>
+    <article class="pipe-step plane">
+      <span class="pipe-index">02 / background</span>
+      <h3>learn the empty room</h3>
+      <p>With nobody in view, the live tool takes 25 frames, converts them to grey and keeps the per-pixel median as its background reference.</p>
+      <code>25 empty frames → median reference</code>
+    </article>
+    <article class="pipe-step plane">
+      <span class="pipe-index">03 / segment</span>
+      <h3>foreground mask</h3>
+      <p>For each new frame: absolute difference from the reference, threshold above 25, morphological open to remove speckle, then close to fill small gaps.</p>
+      <code>difference → binary → open 5 → close 9</code>
+    </article>
+    <article class="pipe-step plane">
+      <span class="pipe-index">04 / extract</span>
+      <h3>keep the player blob</h3>
+      <p>External contours are found; the largest region is kept if it covers at least 1% of the frame. Its filled mask, bounding box and centroid describe the accepted silhouette.</p>
+      <code>largest contour · minimum area 1%</code>
+    </article>
+    <article class="pipe-step pipe-canonical plane">
+      <span class="pipe-index">05 / canonical mask</span>
+      <h3>remove position, preserve shape</h3>
+      <p>Crop to the bounding box, pad the shorter side with black, shrink with area interpolation, then threshold back to a binary 128×128 mask. The figure is never stretched.</p>
+      <code>crop → square pad → INTER_AREA → binary 128²</code>
+    </article>
+  </div>
+
+  <div class="pipeline-branches">
+    <article class="pipeline-branch pipeline-cnn plane">
+      <span class="pipe-index">live viewer · optional --model</span>
+      <h3>the CNN branch</h3>
+      <ol>
+        <li>Resize the canonical mask to 224×224 with nearest-neighbour sampling.</li>
+        <li>Map pixels to 0–1, repeat the grey mask across three channels, then apply ImageNet mean and standard deviation.</li>
+        <li>Run the saved MobileNetV3-Small classifier. Four logits become four softmax probabilities: standing, sitting, bending, lying.</li>
+        <li>Average the last five probability vectors by default; show the highest-scoring pose only when its score is ≥0.80. Otherwise show “unsure.” The softmax score is not calibrated as the probability that the label is correct.</li>
+      </ol>
+      <p class="pipe-caveat">The viewer shows the camera image beside the foreground mask, marks the accepted box and centroid, and reports delivered FPS plus recent processing time. If no silhouette is found, no pose is shown. If its box reaches within two pixels of the frame edge, the viewer withholds the pose. Optional CSV logging records each frame’s status and four probabilities.</p>
+      <div class="pipe-output"><span>viewer output</span><strong>pose + softmax score</strong><span>or: no player · body cut off · unsure</span></div>
+    </article>
+
+    <article class="pipeline-branch pipeline-iou plane">
+      <span class="pipe-index">offline baseline · not the CNN input</span>
+      <h3>the descriptor / IoU branch</h3>
+      <p>The experiment’s hand-crafted baseline takes a saved canonical mask and compares it with saved training masks. It does not pass an IoU score into the neural network, and the live viewer does not run this nearest-neighbour baseline.</p>
+      <div class="iou-formula" aria-label="intersection over union equals intersection size divided by union size">
+        <span>IoU(A, B)</span><span>=</span><span class="fraction"><b>|A ∩ B|</b><i>|A ∪ B|</i></span>
+        <span class="iou-distance">distance = 1 − IoU</span>
+      </div>
+      <ol>
+        <li><strong>Raw IoU:</strong> compare the 128×128 foreground pixels as they are; no extra alignment.</li>
+        <li><strong>Aligned IoU:</strong> move each foreground-pixel centroid to the image centre, then scale foreground area to about 1,600 pixels (a square-root area of 40) before comparing IoU.</li>
+        <li>For either descriptor, one-nearest-neighbour assigns the pose of the closest saved training mask.</li>
+      </ol>
+      <p class="pipe-caveat">“Raw” means no extra alignment after the shared crop, square padding and 128×128 resize. The browser compare wall uses a simpler centroid translation only, so its value is not the repository’s area-normalised aligned-IoU score.</p>
+      <div class="pipe-output"><span>offline output</span><strong>nearest mask’s pose</strong><span>evaluated on held-out dataset folds</span></div>
+    </article>
+  </div>
+
+  <aside class="pipeline-data plane">
+    <span class="pipe-index">where training fits</span>
+    <p><strong>The camera is not the training source.</strong> The study uses 4,800 pre-segmented public-dataset images. They are canonicalised, then compared for near-duplicates using IoU on 32×32 signatures. Similarity &gt;0.85 joins images into a group; whole groups, not individual frames, are assigned to train, validation, adaptation or test. Keeping assigned groups whole reduces near-duplicate leakage, though the greedy grouping can still miss some similar frames.</p>
+    <p>The CNN is fine-tuned on training masks; the descriptor baseline uses those masks as nearest-neighbour templates. Both are scored on held-out dataset frames. The IoU used to group images is not the classification model and is not fed into the CNN. The live webcam label is a demo; accuracy on camera footage has not been measured.</p>
+    <p class="pipe-source">Browser page: the normalisation and compare panels are small browser-side illustrations; the replay rail shows saved predictions for 48 held-out frames. Its cutoff re-labels those saved predictions; it does not run the model or reproduce the live viewer’s five-frame smoothing.</p>
+  </aside>
+</section>
+
+<section class="room" id="compare">
+  <div class="room-head plane">
+    <h2>the compare wall</h2>
+    <p>two silhouettes, one question: same pose or not? the obvious measure — raw overlap — compares boxes. sliding one mask onto the other's centre before measuring compares people. on this split the two barely differ as scores: 0.8880 raw, 0.8891 aligned. what alignment changed was what the number means — and what the other descriptors were allowed to try. the shape-moment descriptor, which ignores position by construction, fell to 0.5249; the turning-angle measure landed between, at 0.7119.</p>
+  </div>
+  <div class="compare-app" id="compare-app">
+    <div class="compare-controls plane">
+      <div class="ctl">
+        <label for="cmp-a">mask a</label>
+        <select id="cmp-a"></select>
+      </div>
+      <div class="ctl">
+        <label for="cmp-b">mask b</label>
+        <select id="cmp-b"></select>
+      </div>
+      <div class="ctl">
+        <button type="button" id="cmp-wrong">try the pair it got wrong</button>
+      </div>
+    </div>
+    <div class="compare-stage">
+      <figure class="plane cmp-plane" id="cmp-plane-a"><figcaption>a</figcaption><canvas id="cmp-canvas-a" width="128" height="128"></canvas></figure>
+      <figure class="plane cmp-plane slide-src" id="cmp-plane-b"><figcaption>b <span class="edge-note" id="cmp-edge-note">raw — sits where it is</span></figcaption><canvas id="cmp-canvas-b" width="128" height="128"></canvas></figure>
+      <div class="cmp-read plane">
+        <div class="cmp-num"><span class="lb">raw IoU</span><strong id="cmp-iou-raw">—</strong></div>
+        <div class="cmp-num"><span class="lb">centroid-only IoU</span><strong id="cmp-iou-aligned">—</strong></div>
+        <p class="cmp-note">Here, mask B is shifted to A’s centre before we measure the overlap. The project’s full aligned-IoU method also adjusts for figure size; this demo does not.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="room" id="replay">
+  <div class="room-head plane">
+    <h2>the replay rail</h2>
+    <p>the replay is the honesty instrument. it refuses a model that was never scored on the frames it shows, and it says <em>demo, not a measured result</em> on every frame. these are the 48 held-out frames the replay plays, in its interleaved order; the model called 43 of them right. one of the wrong ones — frame 06 below — is the useful kind of wrong: predicted lying with 0.9952 confidence on a frame that is sitting, which is exactly where a viewer should refuse to guess.</p>
+  </div>
+  <div class="replay-app" id="replay-app">
+    <div class="replay-controls plane">
+      <div class="ctl"><button type="button" id="replay-play">play</button></div>
+      <div class="ctl grow"><label for="replay-scrub">frame</label><input type="range" id="replay-scrub" min="0" max="47" value="0" step="1"></div>
+      <div class="ctl grow">
+        <label for="replay-cutoff">cutoff <output id="replay-cutoff-out">0.50</output></label>
+        <input type="range" id="replay-cutoff" min="0.50" max="0.95" value="0.50" step="0.01">
+      </div>
+    </div>
+    <div class="replay-strip" id="replay-strip" aria-label="the 48 replay frames"></div>
+    <div class="replay-panel plane" id="replay-panel" aria-live="polite">
+      <div class="rp-mask"><img id="replay-img" src="assets/replay/frame-00.png" alt="current replay frame" width="128" height="128"></div>
+      <div class="rp-facts">
+        <div class="rp-line"><span class="lb">frame</span><span id="rp-index">01 / 48</span></div>
+        <div class="rp-line"><span class="lb">true pose</span><span id="rp-true">—</span></div>
+        <div class="rp-line"><span class="lb">raw prediction</span><span id="rp-pred">—</span></div>
+        <div class="rp-line"><span class="lb">confidence</span><span id="rp-conf">—</span></div>
+        <div class="rp-line verdict" id="rp-verdict">—</div>
+      </div>
+      <div class="rp-probs">
+        <div class="rp-bar" data-pose="standing"><span class="lb">standing</span><div class="bar"><div class="fill" id="bar-0"></div></div><span class="val" id="val-0">—</span></div>
+        <div class="rp-bar" data-pose="sitting"><span class="lb">sitting</span><div class="bar"><div class="fill" id="bar-1"></div></div><span class="val" id="val-1">—</span></div>
+        <div class="rp-bar" data-pose="bending"><span class="lb">bending</span><div class="bar"><div class="fill" id="bar-2"></div></div><span class="val" id="val-2">—</span></div>
+        <div class="rp-bar" data-pose="lying"><span class="lb">lying</span><div class="bar"><div class="fill" id="bar-3"></div></div><span class="val" id="val-3">—</span></div>
+      </div>
+    </div>
+    <div class="replay-readout plane">
+      <span id="replay-cutoff-report">below the cutoff the viewer says unsure instead of guessing. move it.</span>
+      <span class="replay-caveat">recomputed in your browser on these 48 frames only. on the full 447-frame test the recorded table reads: cutoff 0.80 keeps 93.7% of frames, removes 12 mistakes, accuracy among kept 0.9570.</span>
+    </div>
+  </div>
+</section>
+
+<section class="room" id="story">
+  <div class="room-head plane">
+    <h2>the rooms where it was built</h2>
+    <p>every room below is a decision, a challenge, or a workaround — told the way it happened, first person, with the number that settled it. none of them is a highlight reel.</p>
+  </div>
+
+  <article class="story-room plane">
+    <h3>the split was lying</h3>
+    <p>my first split chose test frames at random, one frame at a time. it was also a lie. of the 4,800 frames in the dataset, 3,455 belong to a near-duplicate group — another frame of the same figure, in the same pose, at IoU 0.85 or higher on a 32×32 signature. a "held-out" frame under the random split usually had a near-twin sitting in training. the exam had leaked, and the accuracy I was proud of was never real.</p>
+    <p>the fix: group first, split second. frames were grouped by appearance, and every group is kept whole on one side — 3,455 groups became a 64 / 16 / 11 / 9 split (2,211 / 553 / 346 / 345 groups; 3,059 / 767 / 527 / 447 frames). no test frame is a twin of a trained one. the cost of honesty here was watching every number drop. it was worth it.</p>
+  </article>
+
+  <article class="story-room plane">
+    <h3>the runs vary on purpose</h3>
+    <p>I could have forced the trainer to be bit-for-bit reproducible. I chose not to — the trainer is non-deterministic by design, like the first prototype. the same recipe on the same machine still lands in a range: one recipe I ran three times gave 0.9060, then 0.9239, then 0.9239. so no single number on this page is a constant; each is one draw from a distribution, and the claims that survive are the ones that hold across seeds and folds. when this page says a number, it names the record it came from.</p>
+  </article>
+
+  <article class="story-room plane">
+    <h3>24 recipes, one crossed grid</h3>
+    <p>training configurations are recipes here, and I searched 24 of them, three seeds each, over a crossed grid of learning rates and two-stage fine-tune shapes. crossed on purpose: every level of one factor meets every level of the other, so no recipe can hide behind a lucky pairing. the winner led its family on all five folds.</p>
+    <figure class="story-figure"><img src="assets/figures/recipe-ranking.png" alt="24 training recipes ranked by five-fold mean accuracy" loading="lazy"><figcaption>the recipe ranking, drawn by <code>scripts/make_figures.py</code> from the search records in <code>runs/</code>.</figcaption></figure>
+  </article>
+
+  <article class="story-room plane">
+    <h3>the evidence depends on the comparison</h3>
+    <p>The 20-epoch change beat the inherited baseline in each of three seeds. On seeds 1 and 2, its paired interval runs from −0.82 to +2.95 points and includes zero. A later comparison of the selected 20-epoch, eight-block recipe found +1.85 points over the inherited recipe, with an interval from +1.24 to +2.45 across five folds. Those folds share training data, so that interval is optimistic. The selected recipe led the alternatives tested, but the evidence does not certify it as generally superior.</p>
+  </article>
+
+  <article class="story-room plane">
+    <h3>the adaptation pool did not prove a gain</h3>
+    <p>The adaptation sweep used labelled frames from held-out groups in the same public dataset—not webcam footage or personal recordings. On the single-split test, the more aggressive recipe lost 8.10 percentage points at five adaptation frames. The gentler recipe stayed close to the unchanged model through 80 frames and reached a small +0.69-point difference at 320; the test set is too small to resolve that change. The results do not show that adaptation helps, and they say nothing about adapting to a new person or camera.</p>
+    <figure class="story-figure"><img src="assets/figures/adaptation-curves.png" alt="adaptation sweep on held-out public-dataset groups: accuracy versus number of adaptation frames" loading="lazy"><figcaption>Adaptation on the public dataset’s held-out pool. The curves are one split, not a webcam or personal-data experiment.</figcaption></figure>
+  </article>
+
+  <article class="story-room plane">
+    <h3>the viewer learned to say unsure</h3>
+    <p>a classifier that must answer every frame will answer wrongly with a straight face — frame 06 up the page is the proof. so the replay's viewer learned to refuse: below a confidence cutoff of 0.80 it says <em>unsure</em> instead of guessing. on the full 447-frame test, the recorded table reads: the cutoff keeps 93.7% of the frames, removes 12 of the 30 mistakes, and lifts accuracy among kept frames from 0.9329 to 0.9570. the price is stated plainly: 28 frames get no answer at all. I think that is the right trade, and the cutoff slider on the replay rail lets you argue with it.</p>
+  </article>
+</section>
+
+<section class="room" id="results">
+  <div class="room-head plane">
+    <h2>the results wall</h2>
+    <p>every figure below is generated by a script in the repository from records the runs leave behind; every number traces to a record. nothing on this wall was typed in by hand.</p>
+  </div>
+  <div class="results-grid">
+    <figure class="plane result-figure"><img src="assets/figures/training-curve.png" alt="training and validation accuracy across the two-stage fine-tune" loading="lazy"><figcaption>the two-stage fine-tune. <code>scripts/make_figures.py</code>, from <code>runs/single-split/final/</code>.</figcaption></figure>
+    <figure class="plane result-figure"><img src="assets/figures/confusion-network.png" alt="confusion matrix of the network on the 447 held-out test frames" loading="lazy"><figcaption>the network, 447 held-out frames, accuracy 0.9329. the sitting/lying off-diagonal is the same confusion frame 06 shows.</figcaption></figure>
+    <figure class="plane result-figure"><img src="assets/figures/confusion-raw-iou.png" alt="confusion matrix of the raw IoU descriptor" loading="lazy"><figcaption>raw IoU, same folds. mean 0.8880.</figcaption></figure>
+    <figure class="plane result-figure"><img src="assets/figures/confusion-turning-dtw.png" alt="confusion matrix of the turning-angle DTW descriptor" loading="lazy"><figcaption>turning-angle DTW, same folds. mean 0.7119.</figcaption></figure>
+  </div>
+  <table class="plane numbers-table">
+    <caption>the same five folds, every arm, one table — <code>runs/single-split/final/</code></caption>
+    <thead><tr><th scope="col">arm</th><th scope="col">5-fold mean</th><th scope="col">folds led</th></tr></thead>
+    <tbody>
+      <tr><td>MobileNetV3-Small, two-stage fine-tune</td><td>0.9364</td><td>5 / 5</td></tr>
+      <tr><td>aligned IoU</td><td>0.8891</td><td>—</td></tr>
+      <tr><td>raw IoU</td><td>0.8880</td><td>—</td></tr>
+      <tr><td>turning-angle DTW</td><td>0.7119</td><td>—</td></tr>
+      <tr><td>Hu moments</td><td>0.5249</td><td>—</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="room" id="ethics">
+  <div class="room-head plane">
+    <h2>ethics and data limits</h2>
+    <p>The dataset is used under CC BY 4.0 and credited below. Its images are binary silhouettes with no visible faces, but that does not establish how the underlying photographs were collected or whether their subjects consented. The dataset record provides limited provenance, so the project cannot verify those details. No participant or webcam footage was recorded for this work. The evaluation split holds out near-duplicate groups, not people; performance on unseen people is unknown. The camera viewer is a prototype, and its accuracy on webcam images has not been measured. It should not be treated as a validated monitoring or decision system.</p>
+  </div>
+</section>
+
+<section class="room" id="discussion">
+  <div class="room-head plane">
+    <h2>discussion</h2>
+    <p>The network leads the four descriptors on the grouped folds, but this result is limited to one public silhouette dataset. The 48-frame replay is illustrative, not a performance estimate; the 447-frame single-split test and five-fold recipe comparisons answer different questions and must not be merged. The adaptation sweep used held-out public-dataset groups and did not establish a gain. Near-duplicate grouping is greedy and does not provide a person-level split. The webcam viewer demonstrates a separate camera pipeline, but its accuracy has not been measured. Results therefore support this dataset comparison, not a claim about unseen people, rooms or camera deployment.</p>
+  </div>
+</section>
+
+<section class="room" id="conclusion">
+  <div class="room-head plane">
+    <h2>what the results support</h2>
+    <p>On these five group folds, MobileNetV3-Small outscored each of the four descriptors, including aligned IoU, the strongest descriptor. The selected recipe also beat the inherited recipe in a later fresh-seed comparison, though that five-fold interval is optimistic because the folds share training data. A separate comparison of the 20-epoch change against baseline, on seeds 1 and 2, had an interval from −0.82 to +2.95 points, which includes zero. Grouping limits near-duplicate leakage, but without subject identities it cannot test generalisation to unseen people. Webcam accuracy remains unmeasured. The next useful evidence would be an evaluation on properly consented, independently collected participants and camera conditions, with people—not just image groups—held out.</p>
+  </div>
+</section>
+
+<section class="room room-limitations" id="limitations">
+  <div class="room-head plane">
+    <h2>the limitations door</h2>
+    <p>these planes do not slide. they are the joints that did not move, and they leave the building with you.</p>
+  </div>
+  <div class="limits">
+    <article class="limit plane"><h3>no webcam accuracy exists</h3><p>no accuracy was ever measured on a live camera. the replay is a model scored on public data, played back. any "accuracy" quoted for webcam use would be invented, so this page invents none.</p></article>
+    <article class="limit plane"><h3>unseen bodies are untested</h3><p>the dataset is a fixed cast of figures. how the model treats bodies, cameras and rooms it has never seen is a question this project did not answer.</p></article>
+    <article class="limit plane"><h3>48 frames is a sample</h3><p>the replay demonstrates behaviour; it is not an evaluation. the evaluation is the 447-frame test, and even that is one split of one dataset.</p></article>
+    <article class="limit plane"><h3>the evidence has limits</h3><p>the paired interval for the 20-epoch change against baseline includes zero. A later comparison of the selected recipe is positive, but its five folds share training data, making the interval optimistic.</p></article>
+    <article class="limit plane"><h3>adaptation did not establish a gain</h3><p>the sweep used the public dataset's held-out adaptation pool, not recorded personal or webcam frames. aggressive fine-tuning hurt at small sample sizes; the gentle recipe's small apparent gain could not be resolved on this test set.</p></article>
+    <article class="limit plane"><h3>smoothing stays in the live demo</h3><p>the repository's live demo offers optional temporal smoothing. this page instead replays raw recorded predictions so every displayed call matches the saved frame record. smoothing is not a model improvement, and this replay does not draw a smoothed line.</p></article>
+  </div>
+</section>
+
+<section class="room" id="sources">
+  <div class="room-head plane">
+    <h2>sources and project records</h2>
+    <p>The implementation, course documents and cited material behind this page.</p>
+  </div>
+  <div class="project-context">
+    <article class="story-room plane">
+      <h3>references</h3>
+      <ol>
+        <li>Andrew Howard et al. “Searching for MobileNetV3.” <em>Proceedings of the IEEE/CVF International Conference on Computer Vision</em>, 2019. <a href="https://arxiv.org/abs/1905.02244">arXiv:1905.02244</a>.</li>
+        <li>Ming-Kuei Hu. “Visual Pattern Recognition by Moment Invariants.” <em>IRE Transactions on Information Theory</em>, 8(2), 179–187, 1962. <a href="https://doi.org/10.1109/TIT.1962.1057692">doi:10.1109/TIT.1962.1057692</a>.</li>
+        <li>Abhishek Kumar and Ebin Deni Raj. “Silhouettes for Human Posture Recognition.” IEEE DataPort, 2020. <a href="https://doi.org/10.21227/9c9b-3j44">doi:10.21227/9c9b-3j44</a>.</li>
+      </ol>
+    </article>
+    <article class="story-room plane">
+      <h3>project files</h3>
+      <ul>
+        <li><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/README.md">README, setup and reproducibility instructions</a></li>
+        <li><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/docs/course/01-proposal.md">Course proposal, including methodology and ethics</a></li>
+        <li><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/docs/course/02-progress.md">Progress report, detailed results and limitations</a></li>
+        <li><a href="assets/video/replay.mp4" download>Download the 16-second, 48-frame held-out replay video</a> — its 43/48 score is for that sample only; the full single-split test scored 0.9329 on 447 frames.</li>
+      </ul>
+    </article>
+  </div>
+</section>
+
+<section class="room" id="installation">
+  <div class="room-head plane">
+    <h2>installation and reproduction</h2>
+    <p>Clone the repository, then work from its <code>final-project/</code> directory. The commands below install the pinned runtime and training dependencies and run the project tests. Training requires the public dataset converted to the manifest layout described in the README; the data, captures and trained weights are not bundled with this Pages site.</p>
+    <pre><code>git clone https://github.com/Operator-Syn/computer-vision
+cd computer-vision/final-project
+uv sync --group train --group tui
+uv run pytest
+uv run python -m totbb train --manifest captures/manifest.csv --out runs/single-split/train --seed 0 --split group</code></pre>
+    <p>The training command uses the defaults described in the methodology: group split, 5 head-only epochs, then 10 fine-tuning epochs. The manifest must include the dataset’s near-duplicate group IDs. See the README for download, conversion, evaluation and model setup instructions.</p>
+    <p>For the documented camera preview, a compatible webcam is required. The repository README explains dataset setup, model release weights and the commands for training, evaluation and camera use.</p>
+    <p><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/README.md">Read the full installation and reproduction instructions</a>.</p>
+  </div>
+</section>
+</main>
+
+<footer class="colophon">
+  <div class="plane colo-plane">
+    <p><strong>dataset.</strong> the frames, figures and replay masks on this page come from <em>Silhouettes for Human Posture Recognition</em> (IEEE DataPort, DOI <a href="https://doi.org/10.21227/9c9b-3j44" rel="license">10.21227/9c9b-3j44</a>), used under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+    <p><strong>code and records.</strong> the repository is <a href="https://github.com/Operator-Syn/computer-vision">github.com/Operator-Syn/computer-vision</a> under GPL-3.0-or-later; the trained weights are on the <a href="https://github.com/Operator-Syn/computer-vision/releases/tag/v1.0.1">v1.0.1 release</a>. every number on this page traces to a record in the repository's <code>results/</code> directory, and every figure to the script that drew it.</p>
+    <p><strong>playgrounds.</strong> the normalisation, comparison and cutoff panels re-implement the method in your browser on the dataset's own images. no inference runs here; the network's predictions are the recorded ones it actually made. the replay is a <em>demo, not a measured result</em>.</p>
+
+  </div>
+</footer>
+<script src="assets/js/site.js"></script>
+</body>
+</html>
