@@ -104,12 +104,11 @@ def to_markdown_target(target: str) -> str:
         converted = path[len(SAME_FOLDER) :]
     elif path.startswith(ONE_UP) and len(path) > len(ONE_UP):
         converted = "../" + path[len(ONE_UP) :]
-    elif path.startswith("../scripts/") and len(path) > len("../scripts/"):
+    elif path.startswith("../") and len(path) > len("../"):
         converted = UP_TWO + path[len("../") :]
     else:
         raise ExportError(
-            f"target {target!r} is not a notebook target: expected {SAME_FOLDER}<file>, "
-            f"{ONE_UP}<file> or ../scripts/<file>"
+            f"target {target!r} is not a notebook target: expected {SAME_FOLDER}<file>, {ONE_UP}<file> or ../<file>"
         )
     return converted + separator + fragment
 
