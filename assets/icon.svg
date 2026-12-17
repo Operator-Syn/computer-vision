@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="icon-title">
+  <title id="icon-title">Think Outside the Bounding Box: a standing silhouette between a red crop edge and a yellow resize edge</title>
+  <rect width="64" height="64" fill="#f7f6f2"/>
+  <rect x="2" y="2" width="60" height="60" fill="#f7f6f2" stroke="#141414" stroke-width="4"/>
+  <rect x="4" y="4" width="8" height="56" fill="#d02f2f"/>
+  <rect x="52" y="4" width="8" height="56" fill="#e8b820"/>
+  <path fill="#1a1a1a" d="M 27.7 10.7 L 25.6 12.1 L 24.6 15.9 L 24.6 19.4 L 23.9 21.4 L 24.6 24.6 L 25.9 27.0 L 25.9 29.7 L 26.3 30.1 L 25.9 31.8 L 24.9 32.9 L 22.8 32.9 L 20.0 34.3 L 17.6 37.4 L 17.6 45.7 L 17.3 46.0 L 17.3 53.0 L 17.6 54.0 L 31.1 54.0 L 31.5 53.7 L 46.4 54.0 L 46.4 43.6 L 46.7 43.3 L 46.4 42.6 L 46.4 34.6 L 46.0 34.3 L 44.3 34.3 L 41.9 32.5 L 39.1 32.2 L 38.4 31.5 L 38.1 30.4 L 38.1 25.6 L 39.4 23.2 L 39.4 20.4 L 38.4 19.0 L 39.1 18.0 L 38.4 16.2 L 39.1 15.2 L 39.1 14.2 L 38.1 12.8 L 38.1 11.7 L 37.4 10.7 L 33.9 10.0 L 30.4 10.0 Z"/>
+</svg>
