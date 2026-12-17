@@ -4,7 +4,7 @@
 
 I drew six figures from the saved records (`scripts/make_figures.py`). This page shows each one and says what to
 read off it, what it does not show, and which numbers in the report it matches. Every number below is in
-[`docs/course/02-progress.md`](../course/02-progress.md) or in a saved `run.json`; I did not take any from the
+[`progress.md`](../../progress.md) or in a saved `run.json`; I did not take any from the
 pictures alone.
 
 Two words recur. A **fold** is one of the five group-disjoint splits I scored on, so no person or take appears in
