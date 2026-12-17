@@ -42,7 +42,7 @@
     <h2>the project</h2>
     <p class="project-meta"><strong>CSC173 Deep Computer Vision</strong> · Mindanao State University–Iligan Institute of Technology · Student: John-Ronan Beira, 2023-0638 · AY 2026–2027, Semester 1</p>
     <p><strong>Think Outside the Bounding Box</strong> asks whether a small convolutional network can recognise four human postures from binary silhouettes, and how it compares with hand-crafted shape descriptors. The experiment uses 4,800 pre-segmented images from the public <em>Silhouettes for Human Posture Recognition</em> dataset: 1,200 each labelled standing, sitting, bending and lying. To reduce near-duplicate leakage, similar masks are grouped before the groups are assigned to training, validation, adaptation and test sets. A fine-tuned MobileNetV3-Small is compared with four nearest-neighbour baselines: raw pixel IoU, centroid-aligned and scale-normalised IoU, Hu moments, and turning-angle distance with dynamic time warping. Across five group folds, the network averages 0.9364 accuracy; the strongest descriptor, aligned IoU, averages 0.8891. A fresh-seed comparison of the selected recipe found a +1.85-point difference from the inherited recipe, with a 95% interval from +1.24 to +2.45 across five folds. The folds share training data, so that interval is optimistic. The separate camera pipeline and browser replay show how the work behaves, but no webcam accuracy was measured. This is a dataset study and prototype, not a validated system for unseen people or camera deployment.</p>
-    <p class="project-links"><a href="https://github.com/Operator-Syn/computer-vision/blob/main/README.md">project README &amp; installation</a> · <a href="https://github.com/Operator-Syn/computer-vision/blob/main/docs/course/01-proposal.md">proposal</a> · <a href="https://github.com/Operator-Syn/computer-vision/blob/main/docs/course/02-progress.md">progress report and experiment records</a></p>
+    <p class="project-links"><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/README.md">project README &amp; installation</a> · <a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/docs/course/01-proposal.md">proposal</a> · <a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/docs/course/02-progress.md">progress report and experiment records</a></p>
   </div>
   <div class="project-context">
     <article class="story-room plane" id="related-work">
@@ -88,8 +88,8 @@
   <div class="room-head plane">
     <h2>methodology</h2>
     <p>The dataset contains 4,800 512×512 JPEG silhouettes in four classes. Ingestion thresholds the dark figure, crops to its bounding box, square-pads without stretching, then resizes and re-binarises to 128×128. Near-duplicates are grouped at IoU 0.85 using 32×32 signatures before groups are split; this reduces frame-level leakage but does not hold out people. The grouped split supplies train, validation, adaptation and test data: 3,059 training, 767 validation, 527 adaptation-pool and 447 test frames. The project report documents the split and purge procedure.</p>
-    <p>The learned arm uses ImageNet-pretrained MobileNetV3-Small. It trains a new classifier head with the backbone frozen (Adam, 1e−3, 5 epochs), then restores the best stage-one checkpoint, unfreezes the last four of thirteen feature blocks, and fine-tunes with Adam at 7e−5 for 10 epochs. It uses cross-entropy, mask-safe augmentation and validation-based checkpoint selection; the test set is scored once. The comparison arm uses one-nearest-neighbour with four descriptors: raw IoU, centroid-aligned and scale-normalised IoU, Hu moments, and turning-angle distance with dynamic time warping.</p>
-    <p>The default single-split run uses the two-stage recipe above: 5 head-only epochs, then 10 fine-tuning epochs at 7e−5 with the last 4 of 13 feature blocks unfrozen. This run scored 0.9329 accuracy and 0.9322 macro-F1 on 447 test frames. Later recipe-selection experiments changed stage-two duration, unfreeze depth, optimiser and augmentation dose; their fresh-seed, five-fold result is reported separately. The headline 0.9364 is from that selected recipe’s five-fold comparison, not the single-split test. The linked progress report records the exact protocols for each figure and value.</p>
+    <p>The learned arm uses ImageNet-pretrained MobileNetV3-Small. It trains a new classifier head with the backbone frozen (Adam, 1e−3, 5 epochs), then restores the best stage-one checkpoint, unfreezes the last four of thirteen feature blocks by default, and fine-tunes with Adam at 7e−5 for 10 epochs; the selected final recipe instead unfreezes the last eight blocks for 20 epochs at 1e−4. It uses cross-entropy, mask-safe augmentation and validation-based checkpoint selection; the test set is scored once. The comparison arm uses one-nearest-neighbour with four descriptors: raw IoU, centroid-aligned and scale-normalised IoU, Hu moments, and turning-angle distance with dynamic time warping.</p>
+    <p>The final single-split model (seed 0, no purge) used the selected final recipe: 5 head-only epochs, then 20 fine-tuning epochs at 1e−4 with the last 8 of 13 feature blocks unfrozen. It scored 0.9329 accuracy and 0.9322 macro-F1 on 447 test frames. The trainer’s defaults keep the inherited recipe — 10 fine-tuning epochs at 7e−5 with 4 blocks open — which the recipe search compared against. Recipe-selection experiments changed stage-two duration, unfreeze depth, optimiser and augmentation dose; their fresh-seed, five-fold result is reported separately. The headline 0.9364 is from that selected recipe’s five-fold comparison, not the single-split test.</p>
   </div>
 </section>
 
@@ -207,7 +207,7 @@
 <section class="room" id="compare">
   <div class="room-head plane">
     <h2>the compare wall</h2>
-    <p>two silhouettes, one question: same pose or not? the obvious measure — raw overlap — compares boxes. sliding one mask onto the other's centre before measuring compares people. on this split the two barely differ as scores: 0.8880 raw, 0.8891 aligned. what alignment changed was what the number means — and what the other descriptors were allowed to try. the shape-moment descriptor, which ignores position by construction, fell to 0.5249; the turning-angle measure landed between, at 0.7119.</p>
+    <p>two silhouettes, one question: same pose or not? the obvious measure — raw overlap — compares boxes. sliding one mask onto the other's centre before measuring compares people. on these five group folds the two barely differ as scores: 0.8880 raw, 0.8891 aligned. what alignment changed was what the number means — and what the other descriptors were allowed to try. the shape-moment descriptor, which ignores position by construction, fell to 0.5249; the turning-angle measure landed between, at 0.7119.</p>
   </div>
   <div class="compare-app" id="compare-app">
     <div class="compare-controls plane">
@@ -268,7 +268,7 @@
     </div>
     <div class="replay-readout plane">
       <span id="replay-cutoff-report">below the cutoff the viewer says unsure instead of guessing. move it.</span>
-      <span class="replay-caveat">recomputed in your browser on these 48 frames only. on the full 447-frame test the recorded table reads: cutoff 0.80 keeps 93.7% of frames, removes 12 mistakes, accuracy among kept 0.9570.</span>
+      <span class="replay-caveat">recomputed in your browser on these 48 frames only. on the full 447-frame test, the linked progress report’s recorded confidence table reads: cutoff 0.80 keeps 93.7% of frames, removes 12 mistakes, accuracy among kept 0.9570.</span>
     </div>
   </div>
 </section>
@@ -281,8 +281,8 @@
 
   <article class="story-room plane">
     <h3>the split was lying</h3>
-    <p>my first split chose test frames at random, one frame at a time. it was also a lie. of the 4,800 frames in the dataset, 3,455 belong to a near-duplicate group — another frame of the same figure, in the same pose, at IoU 0.85 or higher on a 32×32 signature. a "held-out" frame under the random split usually had a near-twin sitting in training. the exam had leaked, and the accuracy I was proud of was never real.</p>
-    <p>the fix: group first, split second. frames were grouped by appearance, and every group is kept whole on one side — 3,455 groups became a 64 / 16 / 11 / 9 split (2,211 / 553 / 346 / 345 groups; 3,059 / 767 / 527 / 447 frames). no test frame is a twin of a trained one. the cost of honesty here was watching every number drop. it was worth it.</p>
+    <p>my first split chose test frames at random, one frame at a time. it was also a lie. the 4,800 frames in the dataset fall into 3,455 near-duplicate groups — another frame of the same figure, in the same pose, at IoU 0.85 or higher on a 32×32 signature — and 1,883 frames (39%) sit in a group of two or more. a "held-out" frame under the random split could have a near-twin sitting in training. the exam had leaked, and the accuracy I was proud of was never real.</p>
+    <p>the fix: group first, split second. frames were grouped by appearance, and every group is kept whole on one side — 3,455 groups became a 64 / 16 / 11 / 9 split (2,211 / 553 / 346 / 345 groups; 3,059 / 767 / 527 / 447 frames). no whole group straddles the split, though greedy grouping still leaves some twins across it: 73 test frames (16%) have a training frame at 0.85 IoU or above, and an optional purge drops them. the cost of honesty here was watching every number drop. it was worth it.</p>
   </article>
 
   <article class="story-room plane">
@@ -293,7 +293,7 @@
   <article class="story-room plane">
     <h3>24 recipes, one crossed grid</h3>
     <p>training configurations are recipes here, and I searched 24 of them, three seeds each, over a crossed grid of learning rates and two-stage fine-tune shapes. crossed on purpose: every level of one factor meets every level of the other, so no recipe can hide behind a lucky pairing. the winner led its family on all five folds.</p>
-    <figure class="story-figure"><img src="assets/figures/recipe-ranking.png" alt="24 training recipes ranked by five-fold mean accuracy" loading="lazy"><figcaption>the recipe ranking, drawn by <code>scripts/make_figures.py</code> from the search records in <code>runs/</code>.</figcaption></figure>
+    <figure class="story-figure"><img src="assets/figures/recipe-ranking.png" alt="24 training recipes ranked by five-fold mean accuracy" loading="lazy"><figcaption>the recipe ranking, drawn by <code>scripts/make_figures.py</code> from the search records in <code>results/crossed-grid/</code>.</figcaption></figure>
   </article>
 
   <article class="story-room plane">
@@ -309,7 +309,7 @@
 
   <article class="story-room plane">
     <h3>the viewer learned to say unsure</h3>
-    <p>a classifier that must answer every frame will answer wrongly with a straight face — frame 06 up the page is the proof. so the replay's viewer learned to refuse: below a confidence cutoff of 0.80 it says <em>unsure</em> instead of guessing. on the full 447-frame test, the recorded table reads: the cutoff keeps 93.7% of the frames, removes 12 of the 30 mistakes, and lifts accuracy among kept frames from 0.9329 to 0.9570. the price is stated plainly: 28 frames get no answer at all. I think that is the right trade, and the cutoff slider on the replay rail lets you argue with it.</p>
+    <p>a classifier that must answer every frame will answer wrongly with a straight face — frame 06 up the page is the proof. so the replay's viewer learned to refuse: below a confidence cutoff of 0.80 it says <em>unsure</em> instead of guessing. on the full 447-frame test, the linked progress report’s recorded confidence table reads: the cutoff keeps 93.7% of the frames, removes 12 of the 30 mistakes, and lifts accuracy among kept frames from 0.9329 to 0.9570. the price is stated plainly: 28 frames get no answer at all. I think that is the right trade, and the cutoff slider on the replay rail lets you argue with it.</p>
   </article>
 </section>
 
@@ -319,13 +319,13 @@
     <p>every figure below is generated by a script in the repository from records the runs leave behind; every number traces to a record. nothing on this wall was typed in by hand.</p>
   </div>
   <div class="results-grid">
-    <figure class="plane result-figure"><img src="assets/figures/training-curve.png" alt="training and validation accuracy across the two-stage fine-tune" loading="lazy"><figcaption>the two-stage fine-tune. <code>scripts/make_figures.py</code>, from <code>runs/single-split/final/</code>.</figcaption></figure>
+    <figure class="plane result-figure"><img src="assets/figures/training-curve.png" alt="training and validation accuracy across the two-stage fine-tune" loading="lazy"><figcaption>the two-stage fine-tune. <code>scripts/make_figures.py</code>, from <code>results/single-split/final/run.json</code>.</figcaption></figure>
     <figure class="plane result-figure"><img src="assets/figures/confusion-network.png" alt="confusion matrix of the network on the 447 held-out test frames" loading="lazy"><figcaption>the network, 447 held-out frames, accuracy 0.9329. the sitting/lying off-diagonal is the same confusion frame 06 shows.</figcaption></figure>
     <figure class="plane result-figure"><img src="assets/figures/confusion-raw-iou.png" alt="confusion matrix of the raw IoU descriptor" loading="lazy"><figcaption>raw IoU, same folds. mean 0.8880.</figcaption></figure>
     <figure class="plane result-figure"><img src="assets/figures/confusion-turning-dtw.png" alt="confusion matrix of the turning-angle DTW descriptor" loading="lazy"><figcaption>turning-angle DTW, same folds. mean 0.7119.</figcaption></figure>
   </div>
   <table class="plane numbers-table">
-    <caption>the same five folds, every arm, one table — <code>runs/single-split/final/</code></caption>
+    <caption>the same five folds, every arm, one table — network <code>results/confirm-crossed/</code>, descriptors <code>results/descriptors/</code></caption>
     <thead><tr><th scope="col">arm</th><th scope="col">5-fold mean</th><th scope="col">folds led</th></tr></thead>
     <tbody>
       <tr><td>MobileNetV3-Small, two-stage fine-tune</td><td>0.9364</td><td>5 / 5</td></tr>
@@ -390,9 +390,9 @@
     <article class="story-room plane">
       <h3>project files</h3>
       <ul>
-        <li><a href="https://github.com/Operator-Syn/computer-vision/blob/main/README.md">README, setup and project layout</a></li>
-        <li><a href="https://github.com/Operator-Syn/computer-vision/blob/main/docs/course/01-proposal.md">Course proposal, including methodology and ethics</a></li>
-        <li><a href="https://github.com/Operator-Syn/computer-vision/blob/main/docs/course/02-progress.md">Progress report, detailed results and limitations</a></li>
+        <li><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/README.md">README, setup and project layout</a></li>
+        <li><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/docs/course/01-proposal.md">Course proposal, including methodology and ethics</a></li>
+        <li><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/docs/course/02-progress.md">Progress report, detailed results and limitations</a></li>
         <li><a href="assets/video/replay.mp4" download>Download the 16-second, 48-frame held-out replay video</a> — its 43/48 score is for that sample only; the full single-split test scored 0.9329 on 447 frames.</li>
       </ul>
     </article>
@@ -402,15 +402,15 @@
 <section class="room" id="installation">
   <div class="room-head plane">
     <h2>installation and reproduction</h2>
-    <p>The repository was reorganised after the course project, so the current GitHub tree has the project files at its root. Clone it and follow the README there. These commands install the pinned runtime and training dependencies and run the tests. Training requires the public dataset converted to the manifest layout in the README; the data, captures and trained weights are not bundled with this Pages site.</p>
+    <p>The project lives in the repository's <code>final-project/</code> folder, and every command is run from there. These commands install the pinned runtime, training and launcher dependencies and run the tests. Training requires the public dataset converted to the manifest layout in the README; the data, captures and trained weights are not bundled with this Pages site.</p>
     <pre><code>git clone https://github.com/Operator-Syn/computer-vision
-cd computer-vision
+cd computer-vision/final-project
 uv sync --group train --group tui
 uv run pytest
 uv run python -m totbb train --manifest captures/manifest.csv --out runs/single-split/train --seed 0 --split group</code></pre>
-    <p>The training command uses the defaults described in the methodology: group split, 5 head-only epochs, then 10 fine-tuning epochs. The manifest must include the dataset’s near-duplicate group IDs. See the README for download, conversion, evaluation and model setup instructions.</p>
-    <p>For the documented camera preview, a compatible webcam is required. The repository README explains dataset setup, model release weights and the commands for training, evaluation and camera use.</p>
-    <p><a href="https://github.com/Operator-Syn/computer-vision/blob/main/README.md">Read the current repository README and reproduction instructions</a>.</p>
+    <p>The command above uses the trainer's default (inherited) recipe: 5 head-only epochs, then 10 fine-tuning epochs at 7e−5 with the last 4 of 13 feature blocks unfrozen. The final single-split model that scored 0.9329 used the selected recipe: <code>--stage2-epochs 20 --unfreeze-blocks 8 --stage2-lr 1e-4</code>. The manifest must include the dataset’s near-duplicate group IDs. See the README for download, conversion, evaluation and model setup instructions.</p>
+    <p>For the camera preview, a compatible webcam is required; the README explains dataset setup, model release weights, and the camera commands with their options (<code>--model</code>, <code>--smooth</code>, <code>--min-confidence</code>, <code>--log</code>).</p>
+    <p><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/README.md">Read the current repository README and reproduction instructions</a>.</p>
   </div>
 </section>
 </main>
@@ -418,7 +418,7 @@ uv run python -m totbb train --manifest captures/manifest.csv --out runs/single-
 <footer class="colophon">
   <div class="plane colo-plane">
     <p><strong>dataset.</strong> the frames, figures and replay masks on this page come from <em>Silhouettes for Human Posture Recognition</em> (IEEE DataPort, DOI <a href="https://doi.org/10.21227/9c9b-3j44" rel="license">10.21227/9c9b-3j44</a>), used under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
-    <p><strong>code and records.</strong> the repository is <a href="https://github.com/Operator-Syn/computer-vision">github.com/Operator-Syn/computer-vision</a> under GPL-3.0-or-later; the trained weights are on the <a href="https://github.com/Operator-Syn/computer-vision/releases/tag/v1.0.1">v1.0.1 release</a>. every number on this page traces to a record in the repository's <code>results/</code> directory, and every figure to the script that drew it.</p>
+    <p><strong>code and records.</strong> the repository is <a href="https://github.com/Operator-Syn/computer-vision">github.com/Operator-Syn/computer-vision</a> under GPL-3.0-or-later; the trained weights are on the <a href="https://github.com/Operator-Syn/computer-vision/releases/tag/v1.0.1">v1.0.1 release</a>. every number on this page traces to a record in the repository's <code>final-project/results/</code> directory or its linked progress report, and every figure to the script that drew it.</p>
     <p><strong>playgrounds.</strong> the normalisation, comparison and cutoff panels re-implement the method in your browser on the dataset's own images. no inference runs here; the network's predictions are the recorded ones it actually made. the replay is a <em>demo, not a measured result</em>.</p>
 
   </div>
