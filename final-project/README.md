@@ -5,7 +5,7 @@ sitting, bending and lying. Four hand-crafted shape descriptors are compared
 against a fine-tuned CNN on the same held-out frames.
 
 CSC173 Deep Computer Vision, MSU-IIT. The proposal is in
-[`docs/course/01-proposal.md`](docs/course/01-proposal.md).
+[`proposal.md`](proposal.md).
 
 This folder, `final-project/`, is the whole project, and every command in the documents runs from it. Where a
 document says "the repository root", it means this folder.
@@ -96,7 +96,7 @@ At the 0.273 baseline, the 95% interval on 447 test frames is 0.234 to 0.316.
 
 ## Results
 
-Every number below is in [`docs/course/02-progress.md`](docs/course/02-progress.md), which holds the tables
+Every number below is in [`progress.md`](progress.md), which holds the tables
 and the caveats. Each figure is drawn from a saved record by `scripts/make_figures.py`.
 
 ![Training and validation accuracy per epoch of the final model](docs/images/training-curve.png)
@@ -295,6 +295,9 @@ The files in `docs/method/` are generated from `notebooks/01-method.ipynb`. Edit
 `python scripts/export_method_docs.py`; do not edit the Markdown files by hand.
 
 ```
+proposal.md            CSC173 project proposal
+progress.md            CSC173 progress report, with the measured results
+
 src/totbb/
 ├── data/
 │   ├── public.py       ingest the public dataset: threshold, crop, pad, resize, group
@@ -355,9 +358,6 @@ results/               committed: the small records copied out of runs/ by scrip
                        the records can be regenerated from runs/ on the machine that holds it, and a second run copies nothing
 
 docs/
-├── course/            what is submitted to the course
-│   ├── 01-proposal.md    CSC173 project proposal
-│   └── 02-progress.md    CSC173 progress report, with the measured results
 ├── method/            how the experiment is built and run; generated from notebooks/01-method.ipynb
 │   ├── 01-method-overview.md    how the steps relate, with a diagram
 │   ├── 02-data-acquisition.md   where the data came from and what was rejected
@@ -402,7 +402,7 @@ The pipeline and training tooling are complete, and the whole repository passes 
 `basedpyright`. The public dataset is ingested and split, and the network is trained. I reran the recipe
 search with the GPU kernels left free and three seeds per recipe, confirmed its leader on seeds the search
 never used, scored the four hand-crafted descriptors on the same folds, and ran the adaptation sweep; the
-numbers and what changed are in [`docs/course/02-progress.md`](docs/course/02-progress.md). The six figures
+numbers and what changed are in [`progress.md`](progress.md). The six figures
 are drawn and a replay of 48 held-out frames is recorded. Still to do are the written report and the recipe
 question the progress report leaves open, which needs more held-out frames or more seeds per recipe. The
 `results/` folder is committed: it is made from `runs/` by `scripts/export_records.py`, so the records can be
