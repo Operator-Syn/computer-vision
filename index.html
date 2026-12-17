@@ -42,7 +42,7 @@
     <h2>the project</h2>
     <p class="project-meta"><strong>CSC173 Deep Computer Vision</strong> · Mindanao State University–Iligan Institute of Technology · Student: John-Ronan Beira, 2023-0638 · AY 2026–2027, Semester 1</p>
     <p><strong>Think Outside the Bounding Box</strong> asks whether a small convolutional network can recognise four human postures from binary silhouettes, and how it compares with hand-crafted shape descriptors. The experiment uses 4,800 pre-segmented images from the public <em>Silhouettes for Human Posture Recognition</em> dataset: 1,200 each labelled standing, sitting, bending and lying. To reduce near-duplicate leakage, similar masks are grouped before the groups are assigned to training, validation, adaptation and test sets. A fine-tuned MobileNetV3-Small is compared with four nearest-neighbour baselines: raw pixel IoU, centroid-aligned and scale-normalised IoU, Hu moments, and turning-angle distance with dynamic time warping. Across five group folds, the network averages 0.9364 accuracy; the strongest descriptor, aligned IoU, averages 0.8891. A fresh-seed comparison of the selected recipe found a +1.85-point difference from the inherited recipe, with a 95% interval from +1.24 to +2.45 across five folds. The folds share training data, so that interval is optimistic. The separate camera pipeline and browser replay show how the work behaves, but no webcam accuracy was measured. This is a dataset study and prototype, not a validated system for unseen people or camera deployment.</p>
-    <p class="project-links"><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/README.md">project README &amp; installation</a> · <a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/docs/course/01-proposal.md">proposal</a> · <a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/docs/course/02-progress.md">progress report and experiment records</a></p>
+    <p class="project-links"><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/README.md">project README &amp; installation</a> · <a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/proposal.md">proposal</a> · <a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/progress.md">progress report and experiment records</a></p>
   </div>
   <div class="project-context">
     <article class="story-room plane" id="related-work">
@@ -391,8 +391,8 @@
       <h3>project files</h3>
       <ul>
         <li><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/README.md">README, setup and project layout</a></li>
-        <li><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/docs/course/01-proposal.md">Course proposal, including methodology and ethics</a></li>
-        <li><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/docs/course/02-progress.md">Progress report, detailed results and limitations</a></li>
+        <li><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/proposal.md">Course proposal, including methodology and ethics</a></li>
+        <li><a href="https://github.com/Operator-Syn/computer-vision/blob/main/final-project/progress.md">Progress report, detailed results and limitations</a></li>
         <li><a href="assets/video/replay.mp4" download>Download the 16-second, 48-frame held-out replay video</a> — its 43/48 score is for that sample only; the full single-split test scored 0.9329 on 447 frames.</li>
       </ul>
     </article>
