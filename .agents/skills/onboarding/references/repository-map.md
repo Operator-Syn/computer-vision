@@ -13,7 +13,7 @@ Path rules for this file, which `.agents/skills/onboarding/scripts/check_reposit
 - A span ending in `/` indexes a whole folder. Source modules, documents, scripts and top-level tests must be indexed
   one by one; test folders, `final-project/results/` and `final-project/docs/images/` may be indexed as folders.
 - This file holds routes and boundaries, not status. Test counts, results, open work and dates belong in the live
-  checkout and in `final-project/docs/course/02-progress.md`.
+  checkout and in `final-project/progress.md`.
 
 ## Where to start for a task
 
@@ -21,7 +21,7 @@ Commands run from `final-project/`; that folder is what its own documents call "
 
 | Need | Start here | Follow with |
 | --- | --- | --- |
-| What the project is, claims and does not claim | `final-project/README.md`, `README.md` | `final-project/docs/method/01-method-overview.md`, `final-project/docs/course/01-proposal.md` |
+| What the project is, claims and does not claim | `final-project/README.md`, `README.md` | `final-project/docs/method/01-method-overview.md`, `final-project/proposal.md` |
 | Install, Python version, tool configuration | `final-project/pyproject.toml`, `final-project/.python-version` | `final-project/uv.lock`, `final-project/.gitignore`, `final-project/docs/method/04-pipeline.md` (Environments) |
 | Find or run a command | `final-project/src/totbb/__main__.py` | `final-project/tests/test_main.py`, the module the command names (see Commands below) |
 | Ingest the public dataset, masks, manifest | `final-project/src/totbb/data/public.py`, `final-project/src/totbb/data/normalise.py` | `final-project/docs/method/02-data-acquisition.md`, `final-project/docs/method/03-data-cleaning.md`, `final-project/tests/data/test_normalise.py` |
@@ -41,7 +41,7 @@ Commands run from `final-project/`; that folder is what its own documents call "
 | Saved records, results tables, figures | `final-project/docs/method/11-results-records.md` | `final-project/scripts/export_records.py`, `final-project/scripts/results_tables.py`, `final-project/scripts/make_figures.py`, `final-project/results/`, `final-project/docs/images/`, `final-project/tests/scripts/test_export_records.py`, `final-project/tests/scripts/test_figures.py` |
 | What a confidence cutoff hides and keeps on the held-out frames | `final-project/scripts/confidence_table.py` | `final-project/src/totbb/inference/demo.py`, `final-project/src/totbb/inference/predict.py`, `final-project/tests/scripts/test_confidence_table.py` |
 | Read or explain a figure | `final-project/docs/method/12-reading-the-figures.md` | `final-project/docs/images/`, `final-project/scripts/make_figures.py` |
-| Look up a measured number or a past decision | `final-project/docs/course/02-progress.md` | `final-project/docs/method/06-experiment-log.md`, `final-project/results/` |
+| Look up a measured number or a past decision | `final-project/progress.md` | `final-project/docs/method/06-experiment-log.md`, `final-project/results/` |
 | Edit a method document, or change how the documents are produced | `final-project/notebooks/01-method.ipynb`, `final-project/notebooks/README.md` | `final-project/scripts/export_method_docs.py`, `final-project/scripts/setup_notebook_filters.py`, `final-project/scripts/nbstripout_safe.py`, `final-project/tests/scripts/test_export_method_docs.py`, `final-project/tests/scripts/test_setup_notebook_filters.py` |
 | Add, move or rename a module | `final-project/tests/test_layout_areas.py`, `final-project/src/totbb/__main__.py` | the area package under `final-project/src/totbb/`, `final-project/tests/test_main.py` |
 | Edit a document | `final-project/README.md` (its Layout section lists every document) | the document's own folder under `final-project/docs/` |
@@ -112,7 +112,7 @@ Each of these is visible in the checkout; open the cited file before relying on 
   `final-project/docs/method/04-pipeline.md`). Training, cross-validation and adaptation are long runs.
 - **The live label is a demo, not a result.** `final-project/src/totbb/camera/live.py` draws the caption
   `demo, not a measured result` on every labelled frame, and the README claims no webcam accuracy. Keep both.
-- **Plans differ from what was built.** `final-project/docs/course/01-proposal.md` planned a self-recorded dataset; the
+- **Plans differ from what was built.** `final-project/proposal.md` planned a self-recorded dataset; the
   project used a public dataset (`final-project/docs/method/02-data-acquisition.md`). The camera and recording documents
   under `final-project/docs/camera/` describe a reference pipeline, not the data source.
 - **Weights are not in the repository.** `final-project/results/` holds the small JSON records only; the model file is a
