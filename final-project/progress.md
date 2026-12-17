@@ -74,10 +74,10 @@ experiment.
 ## 2. Training progress
 
 The full method — data path, split arithmetic, both stages, augmentation, and the
-reasoning behind each choice — is in [`05-training-process.md`](../method/05-training-process.md).
+reasoning behind each choice — is in [`05-training-process.md`](docs/method/05-training-process.md).
 This section reports what those runs produced. How the work got here, including what
 failed, what was retracted and what was measured and found wrong, is in
-[`06-experiment-log.md`](../method/06-experiment-log.md). The run records these results came from no longer
+[`06-experiment-log.md`](docs/method/06-experiment-log.md). The run records these results came from no longer
 exist (see the note at the top), and the run names below are the names they had.
 
 **Recipe and why.** Stage 1 trains only a new head with the backbone
@@ -152,7 +152,7 @@ first frame. `totbb.data.purge` removes them (see `docs/method/03-data-cleaning.
 - **The near-twin leak was not inflating the score.** The same baseline without the purge scores 0.9185 over all 4,800 frames, 0.12 points above the purged 0.9173. The two numbers are scored on different frames, so this is a consistency check and not a controlled comparison.
 - **Limits.** The paired intervals treat the five folds as independent, but their training sets overlap, so they are optimistic. Six recipes were compared against one baseline, which raises the chance that one looks better by luck. The recipes were compared on the test folds, so the test number of whichever recipe is chosen is biased upward: so the sweep's own number for the baseline (0.917, seed 0) is not the headline. The confirmation below used fresh seeds, and the headline is the baseline's three-seed mean of 0.915.
 
-**Throughput.** An epoch of 3,059 frames took 3.01 s, of which 2.09 s was the CPU preparing samples and 0.72 s was GPU work, run one after the other with the GPU near 10% utilisation. Four changes, all bit-identical to the old pipeline (checked against the previous trainer, on CUDA, and on a real GPU fold that reproduced its stored history, test metrics and checkpoint selection): a cache of decoded masks, normalisation on the GPU, a background prefetch thread, and shipping uint8 masks with the redundant float32 round trip removed. Measured by the committed script `scripts/profile_input_pipeline.py`, a prefetched epoch fell from about 3.1 s to about 1.2 s (2.5 to 2.7 times) and the data loader from 2.8 s to 0.36 s, with the GPU alone needing 0.83 to 0.86 s. An earlier session measured 3.01 s to 0.90 s (3.3 times) with the GPU alone at 0.64 s: the laptop GPU's clock state moves absolute times by about 30%, so each figure should be read beside that session's GPU-only time, and in both sessions the new pipeline sits 1.4 to 1.5 times above it. A real fold trained in 18.9 s instead of 68.5 s in the earlier session. The CPU is no longer the bottleneck. The augmentation itself was never the main cost, and more threads or processes did not help it. Full tables and the exactness evidence are in [`07-throughput.md`](../method/07-throughput.md); two estimates along the way were wrong and are corrected in the experiment log, section F.
+**Throughput.** An epoch of 3,059 frames took 3.01 s, of which 2.09 s was the CPU preparing samples and 0.72 s was GPU work, run one after the other with the GPU near 10% utilisation. Four changes, all bit-identical to the old pipeline (checked against the previous trainer, on CUDA, and on a real GPU fold that reproduced its stored history, test metrics and checkpoint selection): a cache of decoded masks, normalisation on the GPU, a background prefetch thread, and shipping uint8 masks with the redundant float32 round trip removed. Measured by the committed script `scripts/profile_input_pipeline.py`, a prefetched epoch fell from about 3.1 s to about 1.2 s (2.5 to 2.7 times) and the data loader from 2.8 s to 0.36 s, with the GPU alone needing 0.83 to 0.86 s. An earlier session measured 3.01 s to 0.90 s (3.3 times) with the GPU alone at 0.64 s: the laptop GPU's clock state moves absolute times by about 30%, so each figure should be read beside that session's GPU-only time, and in both sessions the new pipeline sits 1.4 to 1.5 times above it. A real fold trained in 18.9 s instead of 68.5 s in the earlier session. The CPU is no longer the bottleneck. The augmentation itself was never the main cost, and more threads or processes did not help it. Full tables and the exactness evidence are in [`07-throughput.md`](docs/method/07-throughput.md); two estimates along the way were wrong and are corrected in the experiment log, section F.
 
 **Confirmation on fresh seeds.** `scripts/cv_confirm.sh` ran the baseline, 20 epochs and the combined recipe on seeds 1 and 2, which the selection sweep never used, on the same five folds and the same purge. Each cell is the mean of the five fold accuracies; the difference column pairs the folds and averages the two seeds within a fold.
 
@@ -225,8 +225,8 @@ unfreezing and the other optimisers do not separate from the inherited values on
 at either rate is clearly worse. The full table with the caveats is in the experiment log.
 
 Every table in this section can be regenerated. The scripts that produced them, what each one runs and
-how to read the result are listed in [`04-pipeline.md`](../method/04-pipeline.md), under "Sweep and grid
-scripts", and the options they vary are in section 4 of [`05-training-process.md`](../method/05-training-process.md).
+how to read the result are listed in [`04-pipeline.md`](docs/method/04-pipeline.md), under "Sweep and grid
+scripts", and the options they vary are in section 4 of [`05-training-process.md`](docs/method/05-training-process.md).
 
 **Three caveats on that table.** The comparison was made on the test folds, so the winner was
 selected on the frames it is quoted from and the +0.68 is biased upward. Folds share most of their
@@ -273,7 +273,7 @@ difference from the inherited recipe in points.
 | 23 | 10 | 4 | Adam 7e-5 | half | 0.9199 | 0.0100 | +0.53 |
 | 24 | 10 | 4 | Adam 7e-5 | full | 0.9147 | 0.0129 | anchor |
 
-![The 24 recipes ranked by mean accuracy, with the inherited recipe marked](../images/recipe-ranking.png)
+![The 24 recipes ranked by mean accuracy, with the inherited recipe marked](docs/images/recipe-ranking.png)
 
 Figure: the 24 recipes of the table above, one dot each, ranked by mean accuracy; the x axis starts just below the lowest mean and its label says where.
 
@@ -310,7 +310,7 @@ runs must differ by about 6.6 points before the difference means anything. I als
 that cover these frames, so the five-fold figure of 0.9364 is the one to quote. The trainer warned that
 validation loss was lowest at the last epoch, so 20 epochs had not converged; I have not tested more.
 
-![Training and validation accuracy per epoch of the final single-split model](../images/training-curve.png)
+![Training and validation accuracy per epoch of the final single-split model](docs/images/training-curve.png)
 
 Figure: training and validation accuracy per epoch of the final single-split model, with a dashed line where the backbone is unfrozen.
 
@@ -334,15 +334,15 @@ and a long way from useful. Raw and aligned IoU are level. The stored masks were
 when I ingested the dataset, so my alignment step had little left to fix; that is a limit of my
 preprocessing and not evidence that alignment does not matter.
 
-![Pooled confusion matrix of the final network recipe](../images/confusion-network.png)
+![Pooled confusion matrix of the final network recipe](docs/images/confusion-network.png)
 
 Figure: the pooled confusion matrix of the final network recipe on the five folds and the two fresh seeds, rows the true pose and columns the predicted one.
 
-![Pooled confusion matrix of raw pixel IoU](../images/confusion-raw-iou.png)
+![Pooled confusion matrix of raw pixel IoU](docs/images/confusion-raw-iou.png)
 
 Figure: the same matrix for raw pixel IoU.
 
-![Pooled confusion matrix of the turning-angle signature with DTW](../images/confusion-turning-dtw.png)
+![Pooled confusion matrix of the turning-angle signature with DTW](docs/images/confusion-turning-dtw.png)
 
 Figure: the same matrix for the turning-angle signature with DTW.
 
@@ -417,7 +417,7 @@ show that it does. The descriptors move even less: from N=0 to N=527 raw IoU cha
 descriptor at every N. Recipe B is too, except at N=5, where its 0.8519 falls below raw IoU (0.8747) and
 aligned IoU (0.8550).
 
-![Accuracy against the number of adaptation frames for two network recipes and four descriptors](../images/adaptation-curves.png)
+![Accuracy against the number of adaptation frames for two network recipes and four descriptors](docs/images/adaptation-curves.png)
 
 Figure: mean accuracy on the 447 test frames against the number of adaptation frames N, with a band of one standard deviation over the draws; the right panel repeats the two network curves on a zoomed y axis.
 
@@ -431,7 +431,7 @@ shape of the curves from this split and the comparison between methods from the 
 
 I recorded a replay of the final single-split model with
 `python -m totbb.inference.demo replay --run-dir runs/single-split/final --manifest captures/manifest.csv --count 48 --fps 3 --no-window --record docs/demo/replay.mp4`.
-The video, [`docs/demo/replay.mp4`](../demo/replay.mp4), holds 48 held-out frames at 3 frames per second, 960 by 540,
+The video, [`docs/demo/replay.mp4`](docs/demo/replay.mp4), holds 48 held-out frames at 3 frames per second, 960 by 540,
 16 seconds. Each frame shows the silhouette, the true pose, the raw prediction with its confidence, right or
 wrong, and the running accuracy; no smoothed line is drawn. The command printed `played 48 held-out frames, raw
 accuracy 43/48 (0.896)`. That is the accuracy of those 48 frames only. The same model scores 0.9329 on all 447
@@ -545,7 +545,7 @@ PyTorch is pinned to the CPU-only wheels in `pyproject.toml`. This workload is 1
 | The four hand-crafted descriptors have no numbers | Resolved | Scored once on the same folds as the network: 0.8880, 0.8891, 0.7119 and 0.5249; the network is ahead on all five folds against each |
 | The rerun's records existed only on this machine | Resolved | The tables in section 2 were generated from the saved records by `scripts/results_tables.py`, and the small ones could be committed so the numbers can be re-read. `scripts/export_records.py` copies the four small record file names (`run.json`, `cv.json`, `curve.json`, `fingerprint.json`) from `runs/` into `results/` with the same relative paths, and that folder is committed: 888 files, with the working-tree prefix removed from the copies. `runs/` itself is still not in the repository, and neither are the weights or anything else bigger |
 | Dataset provenance is thin | Open | The IEEE record is the citable source; the Kaggle copy credits a stock photo in its acknowledgement. Stated in the proposal |
-| The live viewer labelled any silhouette, however poor | Resolved | In my first recording with a model loaded the camera was close: the silhouette's bounding box touched the top and bottom of the frame, the mask held only a torso, and the labels switched between standing and sitting at confidences from 41% to 86%. The viewer now withholds the label when the silhouette touches the frame edge and says `unsure` below a cutoff (README, "Running"). The cutoff comes from the held-out table in section 3, and the camera position that avoids the cut-off is in [`01-pose-guide.md`](../camera/01-pose-guide.md) |
+| The live viewer labelled any silhouette, however poor | Resolved | In my first recording with a model loaded the camera was close: the silhouette's bounding box touched the top and bottom of the frame, the mask held only a torso, and the labels switched between standing and sitting at confidences from 41% to 86%. The viewer now withholds the label when the silhouette touches the frame edge and says `unsure` below a cutoff (README, "Running"). The cutoff comes from the held-out table in section 3, and the camera position that avoids the cut-off is in [`01-pose-guide.md`](docs/camera/01-pose-guide.md) |
 | A stray fragment after the caption | Resolved | The dark outline behind the caption was drawn wider than the letters, so its last letters poked out past the text. The outline is now a ring of one-pixel offsets at the fill's own thickness, shared by the viewer and the recorder's countdown |
 
 ## 5. Next steps
