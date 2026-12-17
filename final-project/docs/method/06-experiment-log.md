@@ -3,7 +3,7 @@
 # Experiment log: what was tried, what went wrong, what changed
 
 This is the trial-and-error record behind the results in
-[`02-progress.md`](../course/02-progress.md). It is organised by phase, in the order
+[`progress.md`](../../progress.md). It is organised by phase, in the order
 things happened, between 2026-12-05 and 2026-12-13 (more than 140 commits). Each entry says what
 was tried, what happened, what was decided, and where the evidence is: a commit, a file
 under `runs/`, or a document in this folder. The method itself is in
@@ -35,7 +35,7 @@ descriptors with a fine-tuned network. The camera advertised 30 fps at 640×480 
 1280×720 but delivered 15.07 at both, so all four modes were measured with `v4l2-ctl` and
 1280×720 MJPEG was chosen because it costs no frame rate. Segmentation and extraction take
 2.6 ms median against a 66 ms frame interval. Evidence: `8363d3c`, `511c20c`,
-`02-progress.md` section 3.
+`progress.md` section 3.
 
 **A2. Hold out a whole distance.** The first split design recorded at two distances and
 held one out (`3ccf91e`), then moved the distances to 3.0 m and 4.5 m for 16:9 framing
@@ -221,7 +221,7 @@ describe something other than what was scored (`61d8f5d`, `8d902ca`):
 - `cv.json` recorded neither the purge setting nor the effective recipe.
 
 **E4. The sweep.** Eight configurations on identical folds, in
-[`02-progress.md`](../course/02-progress.md). The summary: no single regulariser is
+[`progress.md`](../../progress.md). The summary: no single regulariser is
 distinguishable from the baseline, the clean train-to-validation gap is only 1.97 points,
 the leak cost 0.12 points, and training longer is the largest effect (+0.72 points, 4 of 5
 folds) without an interval that excludes zero. The sweep's own noise rule was wrong
@@ -243,7 +243,7 @@ seeds is -0.82 to +2.95 points, wide because one fold moved by 2.5 and 5.0 point
 effect is real in direction and unproven in size. The combined recipe gained 1.02 points
 against 1.06 for 20 epochs alone, so label smoothing, weight decay and the cosine schedule
 add nothing measurable. The headline stays the baseline recipe (0.915 over three seeds), with
-20 epochs reported beside it. Numbers are in `02-progress.md`.
+20 epochs reported beside it. Numbers are in `progress.md`.
 
 ## Phase F. Throughput (12-13)
 
@@ -633,7 +633,7 @@ exist.
 
 ## Phase I. The crossed grid, the descriptors and the adaptation sweep (12-14)
 
-The tables for everything in this phase are in `docs/course/02-progress.md`, section 2. This is the
+The tables for everything in this phase are in `progress.md`, section 2. This is the
 record of what I did, what I expected and what surprised me.
 
 **I1. The crossed grid finished, and what it changed.** Crossing the four factors answered a question the
