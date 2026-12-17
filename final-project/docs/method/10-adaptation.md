@@ -194,5 +194,5 @@ intermediate size, one at the pool size) times the epoch budget.
 ## Results
 
 The recipe selection on the validation half, the choice of the two recipes and the curves on the test half are
-in `docs/course/02-progress.md`, section 2, "Baseline and adaptation". The test half was scored once for each
+in `progress.md`, section 2, "Baseline and adaptation". The test half was scored once for each
 recipe, with both recipes fixed first.
