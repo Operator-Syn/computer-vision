@@ -3,7 +3,7 @@
 # Training process
 
 What actually runs and why each choice was made. This is
-the method record behind the numbers in `docs/course/02-progress.md`. Every figure here was measured
+the method record behind the numbers in `progress.md`. Every figure here was measured
 on this repository, not copied from a paper.
 
 ## 1. What runs
@@ -240,7 +240,7 @@ kept their sign and none cleared zero, so the inherited recipe stays the headlin
 statement is that a higher stage-2 rate and a lighter dose each probably help a little by an amount
 this test set cannot resolve. SGD at either rate was clearly worse (-1.08 and -2.44 points), and RAdam
 at the inherited rate was worse (-1.06). The tables, intervals and fold counts are in
-[06-experiment-log.md](06-experiment-log.md), Phase G, and in `docs/course/02-progress.md`.
+[06-experiment-log.md](06-experiment-log.md), Phase G, and in `progress.md`.
 
 ## 8. What is not done
 
