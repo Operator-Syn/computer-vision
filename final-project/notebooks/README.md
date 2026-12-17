@@ -31,7 +31,7 @@ UV_PROJECT_ENVIRONMENT=.venv-notebooks uv run --no-sync jupyter lab --notebook-d
 3. Run the last two cells, or run `python scripts/export_method_docs.py` from the project root.
 4. Commit the notebook and the changed Markdown files together.
 
-Links are written in notebook spelling (`../docs/method/04-pipeline.md`, `../docs/course/02-progress.md`, `../scripts/make_figures.py`); the exporter rewrites them for `docs/method/`. Fenced code, tables and maths are copied as written.
+Links are written in notebook spelling (`../docs/method/04-pipeline.md`, `../progress.md`, `../scripts/make_figures.py`); the exporter rewrites them for `docs/method/`. Fenced code, tables and maths are copied as written.
 
 ## Check
 
