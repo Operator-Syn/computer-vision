@@ -352,12 +352,10 @@ input[type="range"] { accent-color: var(--frame); width: 260px; max-width: 100%;
   .limits { grid-template-columns: 1fr; }
   .limit { grid-column: 1 / -1 !important; margin-top: 0 !important; }
   .story-room:nth-child(odd) { margin-left: 0; }
-  .navplane { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-  .navplane a { flex: 0 0 auto; padding: 10px 12px; font-size: 14px; }
+  .navplane { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  .navplane a { flex: 0 0 auto; min-height: 44px; display: flex; align-items: center; padding: 10px 14px; font-size: 14px; }
   .hero-title p { font-size: 16px; }
   .hero-figure { width: min(100%, 360px); max-width: 360px; justify-self: center; }
-  .navplane { display: flex; flex-wrap: nowrap; overflow-x: auto; }
-  .navplane a { min-height: 44px; display: flex; align-items: center; padding: 10px 14px; }
   .room-head, .story-room, .hero-title { padding: 24px 22px; border-left-width: 8px; }
   .norm-app, .compare-app { grid-template-columns: minmax(0, 1fr); }
   .norm-stages, .norm-controls, .compare-controls { min-width: 0; }
