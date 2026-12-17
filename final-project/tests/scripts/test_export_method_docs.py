@@ -127,8 +127,8 @@ def _docs_of(notebook: dict[str, object]) -> dict[str, list[dict[str, object]]]:
     [
         ("02-data-acquisition.md", "../docs/method/02-data-acquisition.md"),
         ("02-data-acquisition.md#the-manifest", "../docs/method/02-data-acquisition.md#the-manifest"),
-        ("../course/02-progress.md", "../docs/course/02-progress.md"),
-        ("../course/02-progress.md#results", "../docs/course/02-progress.md#results"),
+        ("../../progress.md", "../progress.md"),
+        ("../../progress.md#results", "../progress.md#results"),
         ("../images/training-curve.png", "../docs/images/training-curve.png"),
         ("../../scripts/export_method_docs.py", "../scripts/export_method_docs.py"),
         ("../../scripts/lib/grid.sh", "../scripts/lib/grid.sh"),
@@ -143,7 +143,7 @@ def test_to_notebook_target_covers_each_form(markdown_target: str, notebook_targ
     [
         ("02-data-acquisition.md", "../docs/method/02-data-acquisition.md"),
         ("02-data-acquisition.md#the-manifest", "../docs/method/02-data-acquisition.md#the-manifest"),
-        ("../course/02-progress.md", "../docs/course/02-progress.md"),
+        ("../../progress.md", "../progress.md"),
         ("../images/training-curve.png", "../docs/images/training-curve.png"),
         ("../../scripts/export_method_docs.py", "../scripts/export_method_docs.py"),
         ("../../scripts/lib/grid.sh", "../scripts/lib/grid.sh"),
@@ -168,7 +168,7 @@ def test_conversion_leaves_urls_and_anchors_alone(target: str) -> None:
     assert exp.to_markdown_target(target) == target
 
 
-@pytest.mark.parametrize("target", ["docs/course/02-progress.md", "/absolute/x.md", "x/y/z.md", "LICENSE"])
+@pytest.mark.parametrize("target", ["docs/progress.md", "/absolute/x.md", "x/y/z.md", "LICENSE"])
 def test_target_outside_the_three_forms_is_an_error(target: str) -> None:
     with pytest.raises(exp.ExportError):
         exp.to_notebook_target(target)
@@ -178,7 +178,7 @@ def test_target_outside_the_three_forms_is_an_error(target: str) -> None:
 
 def test_rewrite_leaves_code_spans_fences_and_prose_alone() -> None:
     text = (
-        "A [real link](../course/02-progress.md) in prose.\n"
+        "A [real link](../../progress.md) in prose.\n"
         "A code span `[kept](02-data-acquisition.md)` is not a link.\n"
         "\n"
         "```markdown\n"
@@ -188,7 +188,7 @@ def test_rewrite_leaves_code_spans_fences_and_prose_alone() -> None:
         "A URL [kept](https://example.org/x.md) too.\n"
     )
     rewritten = exp.markdown_to_notebook(text)
-    assert "](../docs/course/02-progress.md)" in rewritten
+    assert "](../progress.md)" in rewritten
     assert "`[kept](02-data-acquisition.md)`" in rewritten
     assert "```markdown\n[also kept](02-data-acquisition.md)\n```" in rewritten
     assert "[kept](https://example.org/x.md)" in rewritten
@@ -204,7 +204,7 @@ def test_round_trip_on_every_target_in_the_real_notebook() -> None:
                 notebook_targets.add(target)
     assert notebook_targets, "the notebook has no link targets"
     for target in notebook_targets:
-        if not (target.startswith("../docs/") or target.startswith("../scripts/")):
+        if not target.startswith("../"):
             continue
         markdown_target = exp.to_markdown_target(target)
         assert exp.to_notebook_target(markdown_target) == target
@@ -347,7 +347,7 @@ def test_every_notebook_relative_target_exists() -> None:
     for cells in docs.values():
         for cell in cells:
             for target in exp.find_targets(_cell_text(cell)):
-                if not (target.startswith("../docs/") or target.startswith("../scripts/")):
+                if not target.startswith("../"):
                     continue
                 path = (NOTEBOOK.parent / target.split("#", 1)[0]).resolve()
                 assert path.exists(), target
@@ -422,7 +422,7 @@ def test_refuses_a_notebook_that_is_not_nbformat_4(tmp_path: Path) -> None:
 def test_refuses_a_target_outside_the_three_forms_and_names_the_cell(tmp_path: Path) -> None:
     message = _export_failure(
         tmp_path,
-        [_md("# A\n\n[bad](docs/course/02-progress.md)", PIPELINE, "doc04-s01")],
+        [_md("# A\n\n[bad](docs/progress.md)", PIPELINE, "doc04-s01")],
     )
     assert "doc04-s01" in message
 
