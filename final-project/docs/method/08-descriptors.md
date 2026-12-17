@@ -127,5 +127,5 @@ The cross-validation record stores the descriptor's name and every parameter wit
 ## Results
 
 The five-fold scores, the paired comparison with the network and the adaptation curve are in
-`docs/course/02-progress.md`, section 2, "Baseline and adaptation". They were produced once, after every
+`progress.md`, section 2, "Baseline and adaptation". They were produced once, after every
 setting above was fixed.
