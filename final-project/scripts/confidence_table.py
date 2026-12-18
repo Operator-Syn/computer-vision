@@ -5,12 +5,16 @@ the frames come from `totbb.inference.demo.verify_held_out`, which also proves t
 belong together; each frame is then scored once with
 `totbb.inference.predict.predict`, unsmoothed, and a frame counts as kept when its
 confidence is at least the cutoff. `src/totbb/camera/live.py` compares the same way.
+With `--on validation`, the validation half of the same group split is scored
+instead with `read_manifest`, `split_groups` and `load_model`.
 
 Run it from `final-project/`, where the manifest's frame paths resolve:
 
     python scripts/confidence_table.py --run-dir runs/single-split/final --manifest captures/manifest.csv
     python scripts/confidence_table.py --run-dir runs/single-split/final --manifest captures/manifest.csv \
         --cutoffs 0.5,0.6,0.7,0.8,0.9,0.95
+    python scripts/confidence_table.py --run-dir runs/single-split/final --manifest captures/manifest.csv \
+        --on validation
 
 The output is one line giving the frame count and overall accuracy, then one
 Markdown table. "Mistakes removed" is how many of the overall mistakes the cutoff
@@ -121,24 +125,40 @@ def _parser() -> argparse.ArgumentParser:
         metavar="LIST",
         help="comma-separated cutoffs from 0 to 1 (default 0.5,0.6,0.7,0.8,0.9,0.95)",
     )
+    parser.add_argument(
+        "--on",
+        choices=("validation", "test"),
+        default="test",
+        help="frames to score: the held-out test split (default) or the validation half",
+    )
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Score the held-out frames once and print the table."""
+    """Score the frames once and print the table."""
     args = _parser().parse_args(argv)
 
-    from totbb.inference.demo import verify_held_out
     from totbb.inference.predict import predict
 
-    model, frames = verify_held_out(args.run_dir, args.manifest)
+    if args.on == "validation":
+        from totbb.data.dataset import read_manifest, split_groups
+        from totbb.inference.predict import load_model
+
+        model = load_model(args.run_dir)
+        frames = split_groups(read_manifest(args.manifest)).validation
+        frame_kind = "validation"
+    else:
+        from totbb.inference.demo import verify_held_out
+
+        model, frames = verify_held_out(args.run_dir, args.manifest)
+        frame_kind = "held-out"
     pairs: list[tuple[float, bool]] = []
     for frame in frames:
         prediction = predict(model, _read_mask(str(frame.path)))
         pairs.append((prediction.probability, prediction.pose == frame.pose))
 
     correct = sum(1 for _, ok in pairs if ok)
-    print(f"{len(pairs)} held-out frames, overall accuracy {correct / len(pairs):.4f}")
+    print(f"{len(pairs)} {frame_kind} frames, overall accuracy {correct / len(pairs):.4f}")
 
     print()
     print("| Cutoff | Frames kept | Share kept | Mistakes removed | Accuracy among kept |")
