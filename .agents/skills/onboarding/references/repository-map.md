@@ -1,8 +1,9 @@
 # Repository map: totbb (Think Outside the Bounding Box)
 
 Scope: the project in `final-project/`, a Python 3.12 package `totbb` under `final-project/src/totbb/`, built with `uv`
-and `pytest`, formatted and checked with `ruff` and `basedpyright`. The git root holds only `README.md`, `LICENSE` and
-`final-project/`.
+and `pytest`, formatted and checked with `ruff` and `basedpyright`. The git root holds `README.md`, `LICENSE`,
+`final-project/`, the static project site source in `site/`, and the Pages deployment in
+`.github/workflows/pages.yml`.
 
 Path rules for this file, which `.agents/skills/onboarding/scripts/check_repository_map.py` enforces:
 
@@ -22,6 +23,7 @@ Commands run from `final-project/`; that folder is what its own documents call "
 | Need | Start here | Follow with |
 | --- | --- | --- |
 | What the project is, claims and does not claim | `final-project/README.md`, `README.md` | `final-project/docs/method/01-method-overview.md`, `final-project/proposal.md` |
+| Update or publish the project site | `site/index.html`, `.github/workflows/pages.yml` | `site/assets/css/site.css`, `site/assets/js/site.js`, `README.md`, `final-project/README.md` |
 | Install, Python version, tool configuration | `final-project/pyproject.toml`, `final-project/.python-version` | `final-project/uv.lock`, `final-project/.gitignore`, `final-project/docs/method/04-pipeline.md` (Environments) |
 | Find or run a command | `final-project/src/totbb/__main__.py` | `final-project/tests/test_main.py`, the module the command names (see Commands below) |
 | Ingest the public dataset, masks, manifest | `final-project/src/totbb/data/public.py`, `final-project/src/totbb/data/normalise.py` | `final-project/docs/method/02-data-acquisition.md`, `final-project/docs/method/03-data-cleaning.md`, `final-project/tests/data/test_normalise.py` |
