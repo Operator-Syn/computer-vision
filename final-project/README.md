@@ -619,7 +619,7 @@ docs/
 │   └── 12-reading-the-figures.md  how to read the six figures
 ├── images/            the six figures drawn by scripts/make_figures.py
 ├── demo/
-│   ├── 01-presentation-script.md  five-minute walkthrough of the published page
+│   ├── 01-presentation-script.md  vlog script for the published page
 │   └── replay.mp4     the recorded replay
 └── camera/            the live camera pipeline, which is not the data source
     ├── 01-pose-guide.md
