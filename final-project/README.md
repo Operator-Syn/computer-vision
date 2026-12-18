@@ -618,7 +618,9 @@ docs/
 │   ├── 11-results-records.md    keeping the run records and drawing the figures from them
 │   └── 12-reading-the-figures.md  how to read the six figures
 ├── images/            the six figures drawn by scripts/make_figures.py
-├── demo/              replay.mp4, the recorded replay
+├── demo/
+│   ├── 01-presentation-script.md  five-minute walkthrough of the published page
+│   └── replay.mp4     the recorded replay
 └── camera/            the live camera pipeline, which is not the data source
     ├── 01-pose-guide.md
     └── 02-recording-plan.md
