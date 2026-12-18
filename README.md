@@ -29,6 +29,7 @@ The package is [`final-project/src/totbb/`](final-project/src/totbb/). The fulle
 | Baselines (`baselines/`) | `descriptors.py` | The four hand-made shape descriptors, each a distance between two masks |
 | | `classical.py` | One-nearest-neighbour pose classification over those descriptors |
 | Inference (`inference/`) | `predict.py` | Load a saved run and score one silhouette frame |
+| | `calibration.py` | Single-temperature calibration of the network's confidence, fitted on validation frames |
 | | `demo.py` | Replay a saved run over its own held-out frames, refusing a mismatch |
 | Live camera (`camera/`) | `capture.py` | Camera frame source, warm-up, measured rate |
 | | `background.py` | Empty-scene model and foreground segmentation |
