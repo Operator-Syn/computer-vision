@@ -5,9 +5,10 @@ The demo and the tests both need the same three things: the network that produce
 module holds those and nothing else.
 
 `run.json` records the recipe the network was built from (`pretrained`,
-`unfreeze_blocks`) and the class order the head was trained for. It does not record
-the split the run was scored on; `demo.py` rebuilds that and proves it before showing
-a frame.
+`unfreeze_blocks`), the class order the head was trained for, and, when a run has
+been calibrated, the temperature its logits are divided by before the softmax.
+It does not record the split the run was scored on; `demo.py` rebuilds that and
+proves it before showing a frame.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from torch import nn
 
 from ..data.dataset import POSES
 from ..training.train import INPUT_SIZE, build_model, normalise_batch
+from .calibration import temperature_of
 
 
 @dataclass(frozen=True)
@@ -77,15 +79,18 @@ def load_model(run_dir: str | Path) -> nn.Module:
         run_dir: directory holding `run.json` and `model.pt`.
 
     Returns:
-        The network in evaluation mode, on the CPU. `pretrained` is always
-        false here: the run's own weights are loaded, so no download is needed
-        and the result is exactly the saved checkpoint.
+        The network in evaluation mode, on the CPU, with the run record's
+        calibration temperature attached as `model.temperature` (1.0 when the
+        record has no calibration block). `pretrained` is always false here:
+        the run's own weights are loaded, so no download is needed and the
+        result is exactly the saved checkpoint.
 
     Raises:
         FileNotFoundError: if either file is absent.
-        ValueError: if the record lacks `recipe.unfreeze_blocks`, or its class
+        ValueError: if the record lacks `recipe.unfreeze_blocks`, its class
             order differs from this module's `POSES`, in which case a loaded
-            head's columns would mean different poses.
+            head's columns would mean different poses, or its `calibration`
+            block is malformed.
     """
     run_path = Path(run_dir) / "run.json"
     weights_path = Path(run_dir) / "model.pt"
@@ -103,11 +108,13 @@ def load_model(run_dir: str | Path) -> nn.Module:
     classes = record.get("test", {}).get("classes")
     if classes is not None and list(classes) != list(POSES):
         raise ValueError(f"{run_path} was trained on classes {classes}, not {list(POSES)}")
+    temperature = temperature_of(record)
 
     model = build_model(int(recipe["unfreeze_blocks"]), num_classes=len(POSES), pretrained=False)
     state = torch.load(weights_path, map_location="cpu", weights_only=True)
     model.load_state_dict(state)
     model.eval()
+    setattr(model, "temperature", temperature)  # noqa: B010 - nn.Module has no declared temperature attribute
     return model
 
 
@@ -122,7 +129,11 @@ def predict(model: nn.Module, mask: np.ndarray) -> Prediction:
     """Classify one mask.
 
     The model is expected in evaluation mode, which `load_model` sets; no
-    gradients are recorded here.
+    gradients are recorded here. When the model carries a calibration
+    temperature (set by `load_model`), the logits are divided by it before the
+    softmax; a temperature of 1.0 leaves the probabilities bit-for-bit unchanged.
+    The pose is always the argmax of the raw logits, which a positive
+    temperature does not change.
 
     Args:
         model: a network from `load_model`.
@@ -138,6 +149,9 @@ def predict(model: nn.Module, mask: np.ndarray) -> Prediction:
         logits = model(preprocess(mask).unsqueeze(0))
     if logits.shape[-1] != len(POSES):
         raise ValueError(f"model emits {logits.shape[-1]} outputs, expected {len(POSES)}")
+    temperature = float(getattr(model, "temperature", 1.0))
+    if temperature != 1.0:
+        logits = logits / temperature
     return _prediction(torch.softmax(logits, dim=1)[0].tolist())
 
 
