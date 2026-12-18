@@ -737,3 +737,76 @@ per second, 960 by 540, 16 seconds, `docs/demo/replay.mp4`. It printed `played 4
 43/48 (0.896)`. That is the accuracy of those 48 frames only; the same model scores 0.9329 on all 447 test
 frames, and the 48 are interleaved by pose, so they are a short sample and not an estimate. The weights are
 not in the repository, so the recording cannot be re-made from a clone.
+
+## Phase K. Confidence calibration (12-18)
+
+The confidence the model reported up to now was the raw softmax value of the winning
+class, and it was uncalibrated. I added single-temperature calibration: one
+temperature, `T = 1.595407`, fitted on the 767 validation frames by minimising the
+negative log-likelihood of `softmax(logits / T)` with a deterministic bisection over
+`beta = 1/T` (no scipy), and stored in `runs/single-split/final/run.json` under
+`calibration` as `{"method": "temperature", "temperature": 1.595407, "fit_on":
+"validation", "frames": 767}`. The exported copy in
+`results/single-split/final/run.json` holds the same block, and the record is
+otherwise unchanged. `load_model` defaults to `T = 1.0` when the block is absent, and
+`predict` divides the logits by the stored temperature before the softmax, skipping
+the division at 1.0.
+
+Accuracy and predictions did not change: test 0.9329 over 447 frames (30 mistakes)
+and validation 0.9270 over 767 frames (56 mistakes), with identical argmax
+predictions on all 767 validation frames. On the test half, never used to fit, NLL
+fell from 0.2173 to 0.1861, ECE from 0.0362 to 0.0164, mean confidence from 0.9690 to
+0.9382, and maximum confidence from 1.000000 to 0.999993; the 250 test frames
+previously above 0.999 now average 0.9957. On the validation half, the fit half, NLL
+fell from 0.2303 to 0.1995 and ECE from 0.0438 to 0.0240, and the calibrated mean
+confidence is 0.9299 (I did not record a pre-calibration mean for validation).
+
+`scripts/confidence_table.py` scores the saved model with calibrated confidence,
+unsmoothed, and now takes `--on validation` or `--on test` (the default). On the test
+half, overall accuracy 0.9329:
+
+| Cutoff | Frames kept | Share kept | Mistakes removed | Accuracy among kept |
+| --- | --- | --- | --- | --- |
+| 0.50 | 446 | 99.8% | 1 | 0.9350 |
+| 0.60 | 436 | 97.5% | 7 | 0.9472 |
+| 0.70 | 415 | 92.8% | 14 | 0.9614 |
+| 0.75 | 406 | 90.8% | 17 | 0.9680 |
+| 0.80 | 397 | 88.8% | 20 | 0.9748 |
+| 0.85 | 383 | 85.7% | 23 | 0.9817 |
+| 0.90 | 361 | 80.8% | 26 | 0.9889 |
+| 0.95 | 326 | 72.9% | 28 | 0.9939 |
+
+On the validation half, overall accuracy 0.9270:
+
+| Cutoff | Frames kept | Share kept | Mistakes removed | Accuracy among kept |
+| --- | --- | --- | --- | --- |
+| 0.50 | 759 | 99.0% | 4 | 0.9315 |
+| 0.60 | 729 | 95.0% | 14 | 0.9424 |
+| 0.70 | 699 | 91.1% | 29 | 0.9614 |
+| 0.75 | 687 | 89.6% | 34 | 0.9680 |
+| 0.80 | 669 | 87.2% | 39 | 0.9746 |
+| 0.85 | 642 | 83.7% | 47 | 0.9860 |
+| 0.90 | 610 | 79.5% | 50 | 0.9902 |
+| 0.95 | 550 | 71.7% | 53 | 0.9945 |
+
+The default cutoffs printed by the script are 0.50, 0.60, 0.70, 0.80, 0.90 and 0.95;
+`--cutoffs 0.5,0.6,0.7,0.75,0.8,0.85,0.9,0.95` adds the 0.75 and 0.85 rows above. The
+default `--min-confidence` stays 0.80. I picked 0.80 from the test-half table before
+calibration; after calibration the validation table is consistent with it, but it
+was not the basis of the choice.
+
+Three caveats hold. First, the temperature was fitted on the validation half, which
+is also the half used to choose the checkpoint, so the fit is mildly optimistic; the
+test half was never used to fit. Second, calibration does not change which pose is
+predicted: at a 0.95 cutoff two test mistakes survive (kept accuracy 0.9939 over 326
+frames), and at the 0.80 default ten of the 30 test mistakes remain above the cutoff,
+so a confident label can still be wrong. Third, none of this gives the training half
+data it did not see; all the numbers here are on held-out frames.
+
+The confidence examples in Phase J are the raw values from before this change: for
+instance, `0.995` and `1.000` were raw softmax confidences. I re-recorded the replay
+from the calibrated model on 12-18: the accuracy is still 43/48, every confidence
+dropped, and frame 06 (true sitting, predicted lying) shows 0.9549 instead of 0.9952,
+with probabilities [0.0177, 0.0255, 0.0018, 0.9549] and the video overlay reading
+`lying 0.955`; it is still above the 0.80 cutoff and still wrong. The 09-demo
+document now describes the calibrated behaviour.
