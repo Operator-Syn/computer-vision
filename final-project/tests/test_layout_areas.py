@@ -24,7 +24,7 @@ AREAS: dict[str, set[str]] = {
     "data": {"public", "normalise", "dataset", "audit", "purge", "clip", "extract"},
     "training": {"train", "augment", "crossval", "adapt", "layout"},
     "baselines": {"descriptors", "classical"},
-    "inference": {"predict", "demo"},
+    "inference": {"predict", "demo", "calibration"},
     "camera": {"capture", "background", "silhouette", "live", "probe"},
     "interface": {"tui"},
 }
@@ -41,7 +41,7 @@ TEST_FILES: dict[str, set[str]] = {
         "test_pipeline_equivalence",
     },
     "baselines": {"test_classical", "test_descriptors"},
-    "inference": {"test_demo", "test_predict"},
+    "inference": {"test_demo", "test_predict", "test_calibration"},
     "camera": {"test_background", "test_exposure", "test_live", "test_silhouette"},
     "interface": {"test_tui"},
     "scripts": {
@@ -50,6 +50,7 @@ TEST_FILES: dict[str, set[str]] = {
         "test_export_method_docs",
         "test_export_records",
         "test_figures",
+        "test_fit_temperature",
         "test_setup_notebook_filters",
     },
 }
