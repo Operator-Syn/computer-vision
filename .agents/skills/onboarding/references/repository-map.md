@@ -24,7 +24,7 @@ Commands run from `final-project/`; that folder is what its own documents call "
 | --- | --- | --- |
 | What the project is, claims and does not claim | `final-project/README.md`, `README.md` | `final-project/docs/method/01-method-overview.md`, `final-project/proposal.md` |
 | Update or publish the project site | `site/index.html`, `.github/workflows/pages.yml` | `site/assets/css/site.css`, `site/assets/js/site.js`, `README.md`, `final-project/README.md` |
-| Present the project site in a talk | `final-project/docs/demo/01-presentation-script.md` | `site/index.html`, `final-project/docs/demo/replay.mp4` |
+| Record a vlog of the project site | `final-project/docs/demo/01-presentation-script.md` | `site/index.html`, `final-project/docs/demo/replay.mp4` |
 | Install, Python version, tool configuration | `final-project/pyproject.toml`, `final-project/.python-version` | `final-project/uv.lock`, `final-project/.gitignore`, `final-project/docs/method/04-pipeline.md` (Environments) |
 | Find or run a command | `final-project/src/totbb/__main__.py` | `final-project/tests/test_main.py`, the module the command names (see Commands below) |
 | Ingest the public dataset, masks, manifest | `final-project/src/totbb/data/public.py`, `final-project/src/totbb/data/normalise.py` | `final-project/docs/method/02-data-acquisition.md`, `final-project/docs/method/03-data-cleaning.md`, `final-project/tests/data/test_normalise.py` |
