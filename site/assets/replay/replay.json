@@ -1,0 +1,732 @@
+{
+ "poses": [
+  "standing",
+  "sitting",
+  "bending",
+  "lying"
+ ],
+ "frames": [
+  {
+   "i": 0,
+   "file": "frame-00.png",
+   "true": "standing",
+   "pred": "standing",
+   "conf": 0.8934,
+   "probs": [
+    0.8934,
+    0.1052,
+    0.0001,
+    0.0013
+   ],
+   "correct": true,
+   "source": "captures/public/standing/00583.png"
+  },
+  {
+   "i": 1,
+   "file": "frame-01.png",
+   "true": "sitting",
+   "pred": "sitting",
+   "conf": 0.9709,
+   "probs": [
+    0.003,
+    0.9709,
+    0.0104,
+    0.0157
+   ],
+   "correct": true,
+   "source": "captures/public/sitting/01189.png"
+  },
+  {
+   "i": 2,
+   "file": "frame-02.png",
+   "true": "bending",
+   "pred": "bending",
+   "conf": 0.995,
+   "probs": [
+    0.0022,
+    0.0001,
+    0.995,
+    0.0027
+   ],
+   "correct": true,
+   "source": "captures/public/bending/00474.png"
+  },
+  {
+   "i": 3,
+   "file": "frame-03.png",
+   "true": "lying",
+   "pred": "lying",
+   "conf": 0.9825,
+   "probs": [
+    0.0013,
+    0.0152,
+    0.0009,
+    0.9825
+   ],
+   "correct": true,
+   "source": "captures/public/lying/00828.png"
+  },
+  {
+   "i": 4,
+   "file": "frame-04.png",
+   "true": "standing",
+   "pred": "standing",
+   "conf": 0.9958,
+   "probs": [
+    0.9958,
+    0.0004,
+    0.0003,
+    0.0034
+   ],
+   "correct": true,
+   "source": "captures/public/standing/00998.png"
+  },
+  {
+   "i": 5,
+   "file": "frame-05.png",
+   "true": "sitting",
+   "pred": "lying",
+   "conf": 0.9549,
+   "probs": [
+    0.0177,
+    0.0255,
+    0.0018,
+    0.9549
+   ],
+   "correct": false,
+   "source": "captures/public/sitting/00411.png"
+  },
+  {
+   "i": 6,
+   "file": "frame-06.png",
+   "true": "bending",
+   "pred": "bending",
+   "conf": 0.995,
+   "probs": [
+    0.0012,
+    0.0037,
+    0.995,
+    0.0001
+   ],
+   "correct": true,
+   "source": "captures/public/bending/00695.png"
+  },
+  {
+   "i": 7,
+   "file": "frame-07.png",
+   "true": "lying",
+   "pred": "lying",
+   "conf": 0.9523,
+   "probs": [
+    0.0001,
+    0.0003,
+    0.0474,
+    0.9523
+   ],
+   "correct": true,
+   "source": "captures/public/lying/00482.png"
+  },
+  {
+   "i": 8,
+   "file": "frame-08.png",
+   "true": "standing",
+   "pred": "standing",
+   "conf": 0.9901,
+   "probs": [
+    0.9901,
+    0.0057,
+    0.0037,
+    0.0005
+   ],
+   "correct": true,
+   "source": "captures/public/standing/00964.png"
+  },
+  {
+   "i": 9,
+   "file": "frame-09.png",
+   "true": "sitting",
+   "pred": "sitting",
+   "conf": 0.7648,
+   "probs": [
+    0.1413,
+    0.7648,
+    0.0158,
+    0.0781
+   ],
+   "correct": true,
+   "source": "captures/public/sitting/00617.png"
+  },
+  {
+   "i": 10,
+   "file": "frame-10.png",
+   "true": "bending",
+   "pred": "bending",
+   "conf": 0.9825,
+   "probs": [
+    0.0006,
+    0.0155,
+    0.9825,
+    0.0014
+   ],
+   "correct": true,
+   "source": "captures/public/bending/00077.png"
+  },
+  {
+   "i": 11,
+   "file": "frame-11.png",
+   "true": "lying",
+   "pred": "lying",
+   "conf": 0.9971,
+   "probs": [
+    0.0002,
+    0.0014,
+    0.0013,
+    0.9971
+   ],
+   "correct": true,
+   "source": "captures/public/lying/01095.png"
+  },
+  {
+   "i": 12,
+   "file": "frame-12.png",
+   "true": "standing",
+   "pred": "standing",
+   "conf": 0.9415,
+   "probs": [
+    0.9415,
+    0.0019,
+    0.0233,
+    0.0333
+   ],
+   "correct": true,
+   "source": "captures/public/standing/00037.png"
+  },
+  {
+   "i": 13,
+   "file": "frame-13.png",
+   "true": "sitting",
+   "pred": "sitting",
+   "conf": 0.8151,
+   "probs": [
+    0.1755,
+    0.8151,
+    0.0089,
+    0.0005
+   ],
+   "correct": true,
+   "source": "captures/public/sitting/00370.png"
+  },
+  {
+   "i": 14,
+   "file": "frame-14.png",
+   "true": "bending",
+   "pred": "bending",
+   "conf": 0.9999,
+   "probs": [
+    0.0,
+    0.0,
+    0.9999,
+    0.0001
+   ],
+   "correct": true,
+   "source": "captures/public/bending/00300.png"
+  },
+  {
+   "i": 15,
+   "file": "frame-15.png",
+   "true": "lying",
+   "pred": "lying",
+   "conf": 0.9795,
+   "probs": [
+    0.0007,
+    0.0032,
+    0.0166,
+    0.9795
+   ],
+   "correct": true,
+   "source": "captures/public/lying/01013.png"
+  },
+  {
+   "i": 16,
+   "file": "frame-16.png",
+   "true": "standing",
+   "pred": "standing",
+   "conf": 0.8597,
+   "probs": [
+    0.8597,
+    0.1395,
+    0.0004,
+    0.0005
+   ],
+   "correct": true,
+   "source": "captures/public/standing/01090.png"
+  },
+  {
+   "i": 17,
+   "file": "frame-17.png",
+   "true": "sitting",
+   "pred": "sitting",
+   "conf": 0.994,
+   "probs": [
+    0.0016,
+    0.994,
+    0.0028,
+    0.0016
+   ],
+   "correct": true,
+   "source": "captures/public/sitting/00607.png"
+  },
+  {
+   "i": 18,
+   "file": "frame-18.png",
+   "true": "bending",
+   "pred": "bending",
+   "conf": 0.9942,
+   "probs": [
+    0.0037,
+    0.0009,
+    0.9942,
+    0.0012
+   ],
+   "correct": true,
+   "source": "captures/public/bending/00573.png"
+  },
+  {
+   "i": 19,
+   "file": "frame-19.png",
+   "true": "lying",
+   "pred": "lying",
+   "conf": 0.9996,
+   "probs": [
+    0.0,
+    0.0003,
+    0.0001,
+    0.9996
+   ],
+   "correct": true,
+   "source": "captures/public/lying/00140.png"
+  },
+  {
+   "i": 20,
+   "file": "frame-20.png",
+   "true": "standing",
+   "pred": "standing",
+   "conf": 0.9983,
+   "probs": [
+    0.9983,
+    0.0011,
+    0.0001,
+    0.0005
+   ],
+   "correct": true,
+   "source": "captures/public/standing/00591.png"
+  },
+  {
+   "i": 21,
+   "file": "frame-21.png",
+   "true": "sitting",
+   "pred": "sitting",
+   "conf": 0.9155,
+   "probs": [
+    0.0593,
+    0.9155,
+    0.0091,
+    0.0161
+   ],
+   "correct": true,
+   "source": "captures/public/sitting/00427.png"
+  },
+  {
+   "i": 22,
+   "file": "frame-22.png",
+   "true": "bending",
+   "pred": "sitting",
+   "conf": 0.5458,
+   "probs": [
+    0.007,
+    0.5458,
+    0.4443,
+    0.0029
+   ],
+   "correct": false,
+   "source": "captures/public/bending/00243.png"
+  },
+  {
+   "i": 23,
+   "file": "frame-23.png",
+   "true": "lying",
+   "pred": "lying",
+   "conf": 0.9899,
+   "probs": [
+    0.0053,
+    0.0007,
+    0.0041,
+    0.9899
+   ],
+   "correct": true,
+   "source": "captures/public/lying/00099.png"
+  },
+  {
+   "i": 24,
+   "file": "frame-24.png",
+   "true": "standing",
+   "pred": "standing",
+   "conf": 0.9854,
+   "probs": [
+    0.9854,
+    0.0005,
+    0.0116,
+    0.0025
+   ],
+   "correct": true,
+   "source": "captures/public/standing/00723.png"
+  },
+  {
+   "i": 25,
+   "file": "frame-25.png",
+   "true": "sitting",
+   "pred": "sitting",
+   "conf": 0.9911,
+   "probs": [
+    0.0023,
+    0.9911,
+    0.0002,
+    0.0065
+   ],
+   "correct": true,
+   "source": "captures/public/sitting/00442.png"
+  },
+  {
+   "i": 26,
+   "file": "frame-26.png",
+   "true": "bending",
+   "pred": "bending",
+   "conf": 0.9802,
+   "probs": [
+    0.0001,
+    0.0109,
+    0.9802,
+    0.0088
+   ],
+   "correct": true,
+   "source": "captures/public/bending/00397.png"
+  },
+  {
+   "i": 27,
+   "file": "frame-27.png",
+   "true": "lying",
+   "pred": "lying",
+   "conf": 0.9992,
+   "probs": [
+    0.0,
+    0.0006,
+    0.0002,
+    0.9992
+   ],
+   "correct": true,
+   "source": "captures/public/lying/00590.png"
+  },
+  {
+   "i": 28,
+   "file": "frame-28.png",
+   "true": "standing",
+   "pred": "standing",
+   "conf": 0.9799,
+   "probs": [
+    0.9799,
+    0.001,
+    0.0141,
+    0.005
+   ],
+   "correct": true,
+   "source": "captures/public/standing/00242.png"
+  },
+  {
+   "i": 29,
+   "file": "frame-29.png",
+   "true": "sitting",
+   "pred": "sitting",
+   "conf": 0.8735,
+   "probs": [
+    0.0404,
+    0.8735,
+    0.0691,
+    0.017
+   ],
+   "correct": true,
+   "source": "captures/public/sitting/00398.png"
+  },
+  {
+   "i": 30,
+   "file": "frame-30.png",
+   "true": "bending",
+   "pred": "bending",
+   "conf": 0.9982,
+   "probs": [
+    0.0006,
+    0.0006,
+    0.9982,
+    0.0005
+   ],
+   "correct": true,
+   "source": "captures/public/bending/00154.png"
+  },
+  {
+   "i": 31,
+   "file": "frame-31.png",
+   "true": "lying",
+   "pred": "lying",
+   "conf": 0.9995,
+   "probs": [
+    0.0,
+    0.0004,
+    0.0001,
+    0.9995
+   ],
+   "correct": true,
+   "source": "captures/public/lying/00385.png"
+  },
+  {
+   "i": 32,
+   "file": "frame-32.png",
+   "true": "standing",
+   "pred": "sitting",
+   "conf": 0.822,
+   "probs": [
+    0.1759,
+    0.822,
+    0.0017,
+    0.0004
+   ],
+   "correct": false,
+   "source": "captures/public/standing/00349.png"
+  },
+  {
+   "i": 33,
+   "file": "frame-33.png",
+   "true": "sitting",
+   "pred": "sitting",
+   "conf": 0.9654,
+   "probs": [
+    0.0331,
+    0.9654,
+    0.0012,
+    0.0003
+   ],
+   "correct": true,
+   "source": "captures/public/sitting/00401.png"
+  },
+  {
+   "i": 34,
+   "file": "frame-34.png",
+   "true": "bending",
+   "pred": "bending",
+   "conf": 0.9994,
+   "probs": [
+    0.0001,
+    0.0,
+    0.9994,
+    0.0005
+   ],
+   "correct": true,
+   "source": "captures/public/bending/00055.png"
+  },
+  {
+   "i": 35,
+   "file": "frame-35.png",
+   "true": "lying",
+   "pred": "lying",
+   "conf": 0.9967,
+   "probs": [
+    0.0001,
+    0.0006,
+    0.0026,
+    0.9967
+   ],
+   "correct": true,
+   "source": "captures/public/lying/00753.png"
+  },
+  {
+   "i": 36,
+   "file": "frame-36.png",
+   "true": "standing",
+   "pred": "standing",
+   "conf": 0.97,
+   "probs": [
+    0.97,
+    0.0055,
+    0.0073,
+    0.0172
+   ],
+   "correct": true,
+   "source": "captures/public/standing/00281.png"
+  },
+  {
+   "i": 37,
+   "file": "frame-37.png",
+   "true": "sitting",
+   "pred": "sitting",
+   "conf": 0.9702,
+   "probs": [
+    0.0282,
+    0.9702,
+    0.0009,
+    0.0007
+   ],
+   "correct": true,
+   "source": "captures/public/sitting/00006.png"
+  },
+  {
+   "i": 38,
+   "file": "frame-38.png",
+   "true": "bending",
+   "pred": "bending",
+   "conf": 0.9994,
+   "probs": [
+    0.0003,
+    0.0002,
+    0.9994,
+    0.0001
+   ],
+   "correct": true,
+   "source": "captures/public/bending/01150.png"
+  },
+  {
+   "i": 39,
+   "file": "frame-39.png",
+   "true": "lying",
+   "pred": "lying",
+   "conf": 0.9897,
+   "probs": [
+    0.0009,
+    0.0027,
+    0.0067,
+    0.9897
+   ],
+   "correct": true,
+   "source": "captures/public/lying/00565.png"
+  },
+  {
+   "i": 40,
+   "file": "frame-40.png",
+   "true": "standing",
+   "pred": "standing",
+   "conf": 0.7498,
+   "probs": [
+    0.7498,
+    0.2456,
+    0.0025,
+    0.0022
+   ],
+   "correct": true,
+   "source": "captures/public/standing/00509.png"
+  },
+  {
+   "i": 41,
+   "file": "frame-41.png",
+   "true": "sitting",
+   "pred": "sitting",
+   "conf": 0.8175,
+   "probs": [
+    0.0659,
+    0.8175,
+    0.0772,
+    0.0395
+   ],
+   "correct": true,
+   "source": "captures/public/sitting/00384.png"
+  },
+  {
+   "i": 42,
+   "file": "frame-42.png",
+   "true": "bending",
+   "pred": "sitting",
+   "conf": 0.5854,
+   "probs": [
+    0.0291,
+    0.5854,
+    0.383,
+    0.0025
+   ],
+   "correct": false,
+   "source": "captures/public/bending/00826.png"
+  },
+  {
+   "i": 43,
+   "file": "frame-43.png",
+   "true": "lying",
+   "pred": "lying",
+   "conf": 0.9995,
+   "probs": [
+    0.0,
+    0.0003,
+    0.0001,
+    0.9995
+   ],
+   "correct": true,
+   "source": "captures/public/lying/00573.png"
+  },
+  {
+   "i": 44,
+   "file": "frame-44.png",
+   "true": "standing",
+   "pred": "standing",
+   "conf": 0.9224,
+   "probs": [
+    0.9224,
+    0.0038,
+    0.0028,
+    0.0709
+   ],
+   "correct": true,
+   "source": "captures/public/standing/00686.png"
+  },
+  {
+   "i": 45,
+   "file": "frame-45.png",
+   "true": "sitting",
+   "pred": "sitting",
+   "conf": 0.9979,
+   "probs": [
+    0.0013,
+    0.9979,
+    0.0007,
+    0.0
+   ],
+   "correct": true,
+   "source": "captures/public/sitting/00197.png"
+  },
+  {
+   "i": 46,
+   "file": "frame-46.png",
+   "true": "bending",
+   "pred": "standing",
+   "conf": 0.6118,
+   "probs": [
+    0.6118,
+    0.226,
+    0.1573,
+    0.005
+   ],
+   "correct": false,
+   "source": "captures/public/bending/00101.png"
+  },
+  {
+   "i": 47,
+   "file": "frame-47.png",
+   "true": "lying",
+   "pred": "lying",
+   "conf": 0.9276,
+   "probs": [
+    0.0058,
+    0.0037,
+    0.0629,
+    0.9276
+   ],
+   "correct": true,
+   "source": "captures/public/lying/00632.png"
+  }
+ ],
+ "correct": 43,
+ "n": 48
+}
