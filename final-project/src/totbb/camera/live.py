@@ -76,11 +76,12 @@ DEFAULT_SMOOTH = 5
 EDGE_MARGIN = 2
 
 # Below this smoothed probability the viewer says "unsure" instead of naming a
-# pose. On the 447 held-out frames scored by runs/single-split/final (accuracy
-# 0.9329, unsmoothed), a cutoff at 0.80 hides 6.3% of the frames and removes 12
-# of the 30 mistakes (kept accuracy 95.7%); 0.90 hides 9.8% and removes 19
-# (97.3%). 0.80 is the default because it hides few frames; 0 turns the state
-# off and shows every label.
+# pose. On the 447 held-out frames scored by runs/single-split/final with the
+# fitted temperature (accuracy 0.9329, unsmoothed), a cutoff at 0.80 keeps 88.8%
+# of the frames and removes 20 of the 30 mistakes (kept accuracy 97.5%); 0.90
+# keeps 80.8% and removes 26 (98.9%); 0.95 keeps 72.9% and removes 28 (99.4%).
+# 0.80 is the default because it hides few frames; 0 turns the state off and
+# shows every label.
 DEFAULT_MIN_CONFIDENCE = 0.80
 
 # The label the viewer can show for one frame.
