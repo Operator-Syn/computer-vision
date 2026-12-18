@@ -432,11 +432,14 @@ shape of the curves from this split and the comparison between methods from the 
 I recorded a replay of the final single-split model with
 `python -m totbb.inference.demo replay --run-dir runs/single-split/final --manifest captures/manifest.csv --count 48 --fps 3 --no-window --record docs/demo/replay.mp4`.
 The video, [`docs/demo/replay.mp4`](docs/demo/replay.mp4), holds 48 held-out frames at 3 frames per second, 960 by 540,
-16 seconds. Each frame shows the silhouette, the true pose, the raw prediction with its confidence, right or
-wrong, and the running accuracy; no smoothed line is drawn. The command printed `played 48 held-out frames, raw
+16 seconds. Each frame shows the silhouette, the true pose, the unsmoothed prediction with its calibrated confidence,
+right or wrong, and the running accuracy; no smoothed line is drawn. The command printed `played 48 held-out frames, raw
 accuracy 43/48 (0.896)`. That is the accuracy of those 48 frames only. The same model scores 0.9329 on all 447
 test frames (`runs/single-split/final/run.json`), and the 48 are interleaved by pose, so they are a short
-sample and not an estimate. Before it draws a frame the replay rebuilds the held-out frames and refuses a model
+sample and not an estimate. I re-recorded the video on 12-18 from the calibrated model: the accuracy is still
+43/48, every confidence dropped, and frame 06 (index 5, true sitting, predicted lying) shows 0.9549 instead of the
+raw 0.9952 (probabilities [0.0177, 0.0255, 0.0018, 0.9549]; the video overlay reads `lying 0.955`), still above
+the 0.80 cutoff and still wrong. Before it draws a frame the replay rebuilds the held-out frames and refuses a model
 that was not scored on them (`docs/method/09-demo.md`). The model weights are not in the repository, so the
 recording can be re-made only on a machine that has trained the model. I claim no accuracy on a webcam.
 
@@ -463,26 +466,75 @@ measured its accuracy on a webcam. Every frame that can show a label also says
 
 The viewer also withholds a label in two cases. If the accepted
 silhouette's bounding box comes within two pixels of a frame edge, it withholds the pose and draws
-`step back, body cut off`, because limbs lost to the crop make the remaining shape unreliable. If the
-confidence is below a cutoff it draws `unsure` with the percentage instead of a pose; `--min-confidence`
-changes the cutoff, and the default is 0.80.
+`step back, body cut off`, because limbs lost to the crop make the remaining shape unreliable. The live preview does not fit its own calibration; `predict` reads the temperature stored in the run record, so the percentages shown are calibrated. If the confidence is below a cutoff it draws `unsure` with the percentage
+instead of a pose; `--min-confidence` changes the cutoff, and the default is 0.80.
 
-That cutoff comes from the held-out frames, not from the camera. `scripts/confidence_table.py` scores
-the 447 held-out frames once with the saved model, unsmoothed, and counts what each cutoff keeps:
+**Confidence calibration.** The saved model's confidence is temperature-scaled: `predict` divides the logits
+by a temperature stored in the run record before the softmax. I fitted one temperature, `T = 1.595407`, on the
+767 validation frames by minimising the negative log-likelihood of `softmax(logits / T)` (deterministic
+bisection over `beta = 1/T`, no scipy), and stored it in `runs/single-split/final/run.json` as
+`"calibration": {"method": "temperature", "temperature": 1.595407, "fit_on": "validation", "frames": 767}`.
+The exported copy in `results/single-split/final/run.json` holds the same block, and the record is otherwise
+unchanged. `load_model` defaults to `T = 1.0` when the block is absent, and `predict` skips the division at
+1.0. Accuracy and predictions are unchanged: test 0.9329 (447 frames, 30 mistakes) and validation 0.9270 (767
+frames, 56 mistakes), and the argmax prediction is identical on all 767 validation frames.
+
+**What calibration changed.** On the validation half (the fit half), NLL fell from 0.2303 to 0.1995, ECE from
+0.0438 to 0.0240, and the calibrated mean confidence is 0.9299; I did not record the pre-calibration mean
+confidence for validation. On the test half, which was never used to fit, NLL fell from 0.2173 to 0.1861, ECE
+from 0.0362 to 0.0164, mean confidence from 0.9690 to 0.9382, and maximum confidence from 1.000000 to
+0.999993; the 250 test frames previously above 0.999 now average 0.9957.
+
+**The cutoff tables.** `scripts/confidence_table.py` scores the saved model with the calibrated confidence,
+unsmoothed, and counts what each cutoff keeps. On the test half (`--on test`, the default):
+
+`uv run python scripts/confidence_table.py --run-dir runs/single-split/final --manifest captures/manifest.csv --on test --cutoffs 0.5,0.6,0.7,0.75,0.8,0.85,0.9,0.95`
 
 | Cutoff | Frames kept | Share kept | Mistakes removed | Accuracy among kept |
 | --- | --- | --- | --- | --- |
-| 0.50 | 447 | 100.0% | 0 | 0.9329 |
-| 0.60 | 442 | 98.9% | 4 | 0.9412 |
-| 0.70 | 436 | 97.5% | 7 | 0.9472 |
-| 0.80 | 419 | 93.7% | 12 | 0.9570 |
-| 0.90 | 403 | 90.2% | 19 | 0.9727 |
-| 0.95 | 385 | 86.1% | 23 | 0.9818 |
+| 0.50 | 446 | 99.8% | 1 | 0.9350 |
+| 0.60 | 436 | 97.5% | 7 | 0.9472 |
+| 0.70 | 415 | 92.8% | 14 | 0.9614 |
+| 0.75 | 406 | 90.8% | 17 | 0.9680 |
+| 0.80 | 397 | 88.8% | 20 | 0.9748 |
+| 0.85 | 383 | 85.7% | 23 | 0.9817 |
+| 0.90 | 361 | 80.8% | 26 | 0.9889 |
+| 0.95 | 326 | 72.9% | 28 | 0.9939 |
 
-Overall accuracy on those 447 frames is 0.9329. At 0.80 the viewer keeps 419 frames (93.7%), and 95.7%
-of the kept frames are correct (0.9570); 12 of the 30 mistakes are hidden and 18 are still shown. A higher cutoff hides more
-frames and keeps a higher share correct, and I picked 0.80 as a balance between the two without tuning it further. A confident label can still be wrong.
-These are dataset numbers on the 447 held-out frames, not webcam numbers, and I claim no webcam accuracy.
+Overall accuracy on those 447 frames is 0.9329. At 0.80 the cutoff keeps 397 frames (88.8%), and 97.5% of
+the kept frames are correct (0.9748); 20 of the 30 mistakes are hidden and 10 remain above the cutoff.
+At 0.95, 28 of the 30 mistakes are hidden but two survive, with kept accuracy 0.9939 over 326 frames.
+
+On the validation half (`--on validation`):
+
+`uv run python scripts/confidence_table.py --run-dir runs/single-split/final --manifest captures/manifest.csv --on validation --cutoffs 0.5,0.6,0.7,0.75,0.8,0.85,0.9,0.95`
+
+| Cutoff | Frames kept | Share kept | Mistakes removed | Accuracy among kept |
+| --- | --- | --- | --- | --- |
+| 0.50 | 759 | 99.0% | 4 | 0.9315 |
+| 0.60 | 729 | 95.0% | 14 | 0.9424 |
+| 0.70 | 699 | 91.1% | 29 | 0.9614 |
+| 0.75 | 687 | 89.6% | 34 | 0.9680 |
+| 0.80 | 669 | 87.2% | 39 | 0.9746 |
+| 0.85 | 642 | 83.7% | 47 | 0.9860 |
+| 0.90 | 610 | 79.5% | 50 | 0.9902 |
+| 0.95 | 550 | 71.7% | 53 | 0.9945 |
+
+Validation accuracy is 0.9270 over 767 frames (56 mistakes). At 0.80 the cutoff keeps 669 frames (87.2%),
+removes 39 of the 56 mistakes, and reaches 0.9746 accuracy among kept frames.
+
+The script's default cutoffs are 0.50, 0.60, 0.70, 0.80, 0.90 and 0.95; the `--cutoffs` arguments shown
+add the 0.75 and 0.85 rows to the tables above.
+
+**The default cutoff and its caveats.** `--min-confidence` stays at 0.80. I picked 0.80 from the test-half
+table before calibration, so the choice was not made on validation; after calibration the validation table is
+consistent with it, but that was not its basis. Three caveats apply. First, the temperature was fitted on the
+validation half, which is also the half I used to choose the checkpoint, so the fit is mildly optimistic; the
+test half was never used to fit. Second, calibration does not change which pose is predicted: accuracy is
+unchanged, and a confident label can still be wrong, as the surviving test mistakes at 0.95 and the ten above
+the 0.80 default show. Third, none of this gives the training half data it did not see; all these numbers are
+on held-out frames. They are dataset numbers on the held-out frames, not webcam numbers, and I claim no webcam
+accuracy.
 
 **Environment.** Every dependency is pinned and reproducible from a clean clone.
 
