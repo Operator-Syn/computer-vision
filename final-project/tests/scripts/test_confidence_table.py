@@ -8,10 +8,14 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 
+import numpy as np
 import pytest
+
+from totbb.data.dataset import POSES, Record
 
 ROOT = Path(__file__).resolve().parents[2]
 assert (ROOT / "pyproject.toml").is_file(), f"project root not found at {ROOT}"
@@ -91,3 +95,147 @@ def test_cutoffs_outside_zero_to_one_or_malformed_are_refused(text: str) -> None
 
 def test_an_empty_item_between_commas_is_skipped() -> None:
     assert table._cutoffs("0.5,,0.8") == (0.5, 0.8)
+
+
+@dataclass(frozen=True)
+class _FakePrediction:
+    pose: str
+    probability: float
+
+
+VALIDATION_FRAMES = tuple(
+    Record(path=Path(f"/frames/{index}.png"), participant="p", session="g000000", pose=pose, frame_index=index)
+    for index, pose in enumerate(POSES)
+)
+
+PREDICTIONS = (
+    _FakePrediction("standing", 0.95),
+    _FakePrediction("standing", 0.90),  # wrong: the frame is sitting
+    _FakePrediction("bending", 0.80),
+    _FakePrediction("lying", 0.60),
+)
+
+
+class OnlyValidationSplit:
+    """A split stand-in whose test half raises if anything touches it."""
+
+    def __init__(self, validation: tuple[Record, ...]) -> None:
+        self.validation = validation
+
+    @property
+    def test(self) -> tuple[Record, ...]:
+        raise AssertionError("the script scored the test half")
+
+
+def _fake_masks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(table, "_read_mask", lambda path: np.zeros((2, 2), dtype=np.uint8))
+
+
+def _install_predictor(monkeypatch: pytest.MonkeyPatch, model: object) -> list[np.ndarray]:
+    import totbb.inference.predict as predictor
+
+    seen_masks: list[np.ndarray] = []
+    results = iter(PREDICTIONS)
+
+    def fake_predict(loaded_model: object, mask: np.ndarray) -> _FakePrediction:
+        assert loaded_model is model
+        seen_masks.append(mask)
+        return next(results)
+
+    monkeypatch.setattr(predictor, "predict", fake_predict)
+    return seen_masks
+
+
+def test_parser_defaults_to_test() -> None:
+    args = table._parser().parse_args(["--run-dir", "runs/run", "--manifest", "manifest.csv"])
+    assert args.on == "test"
+
+
+def test_parser_accepts_validation() -> None:
+    args = table._parser().parse_args(["--run-dir", "runs/run", "--manifest", "manifest.csv", "--on", "validation"])
+    assert args.on == "validation"
+
+
+def test_parser_refuses_any_other_on_value(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as error:
+        table._parser().parse_args(["--run-dir", "runs/run", "--manifest", "manifest.csv", "--on", "train"])
+    assert error.value.code == 2
+    err = capsys.readouterr().err
+    assert "invalid choice: 'train'" in err
+    assert "validation" in err
+    assert "test" in err
+
+
+def test_validation_mode_scores_validation_frames_and_never_touches_test(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import totbb.data.dataset as dataset
+    import totbb.inference.demo as demo
+    import totbb.inference.predict as predictor
+
+    manifest = tmp_path / "manifest.csv"
+    manifest_records = list(VALIDATION_FRAMES)
+    model = object()
+    loaded: list[str] = []
+
+    def fake_read_manifest(path: str | Path) -> list[Record]:
+        assert Path(path) == manifest
+        return manifest_records
+
+    def fake_split_groups(records: list[Record]) -> OnlyValidationSplit:
+        assert records is manifest_records
+        return OnlyValidationSplit(VALIDATION_FRAMES)
+
+    def no_verify(run_dir: str | Path, manifest_path: str | Path) -> object:
+        raise AssertionError("validation mode called verify_held_out")
+
+    def fake_load_model(run_dir: str | Path) -> object:
+        loaded.append(str(run_dir))
+        return model
+
+    monkeypatch.setattr(dataset, "read_manifest", fake_read_manifest)
+    monkeypatch.setattr(dataset, "split_groups", fake_split_groups)
+    monkeypatch.setattr(demo, "verify_held_out", no_verify)
+    monkeypatch.setattr(predictor, "load_model", fake_load_model)
+    seen_masks = _install_predictor(monkeypatch, model)
+    _fake_masks(monkeypatch)
+
+    code = table.main(["--run-dir", "runs/run", "--manifest", str(manifest), "--on", "validation", "--cutoffs", "0.8"])
+
+    assert code == 0
+    assert loaded == ["runs/run"]
+    assert len(seen_masks) == len(VALIDATION_FRAMES)
+    out = capsys.readouterr().out
+    assert out.splitlines()[0] == "4 validation frames, overall accuracy 0.7500"
+    assert "| 0.80 | 3 | 75.0% | 0 | 0.6667 |" in out
+
+
+def test_default_test_mode_still_calls_verify_held_out_and_prints_held_out_header(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import totbb.inference.demo as demo
+    import totbb.inference.predict as predictor
+
+    model = object()
+    verified: list[tuple[str, str]] = []
+
+    def fake_verify(run_dir: str | Path, manifest_path: str | Path) -> tuple[object, tuple[Record, ...]]:
+        verified.append((str(run_dir), str(manifest_path)))
+        return model, VALIDATION_FRAMES
+
+    def no_load_model(run_dir: str | Path) -> object:
+        raise AssertionError("test mode called load_model directly")
+
+    monkeypatch.setattr(demo, "verify_held_out", fake_verify)
+    monkeypatch.setattr(predictor, "load_model", no_load_model)
+    seen_masks = _install_predictor(monkeypatch, model)
+    _fake_masks(monkeypatch)
+
+    code = table.main(["--run-dir", "runs/run", "--manifest", "manifest.csv", "--cutoffs", "0.8"])
+
+    assert code == 0
+    assert verified == [("runs/run", "manifest.csv")]
+    assert len(seen_masks) == len(VALIDATION_FRAMES)
+    out = capsys.readouterr().out
+    assert out.splitlines()[0] == "4 held-out frames, overall accuracy 0.7500"
+    assert "| 0.80 | 3 | 75.0% | 0 | 0.6667 |" in out
