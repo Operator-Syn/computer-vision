@@ -732,8 +732,8 @@ own record. `scripts/export_records.py` copies the four small record file names 
 That is 888 files and 3,585,011 bytes as committed; a second run copies nothing. I have committed `results/`.
 The 14 adaptation curves originally held the absolute path of the base run, which the copy now removes.
 
-**J5. The recorded demo.** I recorded a replay of the final single-split model: 48 held-out frames at 3 frames
-per second, 960 by 540, 16 seconds, `docs/demo/replay.mp4`. It printed `played 48 held-out frames, raw accuracy
+**J5. The recorded demo.** I recorded a replay of the final single-split model: 48 held-out frames at 1 frame
+per second, 960 by 540, 48 seconds, `docs/demo/replay.mp4`. It printed `played 48 held-out frames, raw accuracy
 43/48 (0.896)`. That is the accuracy of those 48 frames only; the same model scores 0.9329 on all 447 test
 frames, and the 48 are interleaved by pose, so they are a short sample and not an estimate. The weights are
 not in the repository, so the recording cannot be re-made from a clone.
