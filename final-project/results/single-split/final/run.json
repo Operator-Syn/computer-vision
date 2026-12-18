@@ -312,5 +312,11 @@
     "cache_hits": 95650,
     "cache_misses": 4273,
     "prefetch": 2
+  },
+  "calibration": {
+    "method": "temperature",
+    "temperature": 1.595407,
+    "fit_on": "validation",
+    "frames": 767
   }
 }
