@@ -35,8 +35,8 @@ The other options:
 - `--no-window` draws and records without opening a window. I use it when no display is
   available, and it is how the tests run the demo.
 
-For each frame the window shows the silhouette large, the true pose, the raw predicted
-pose with its confidence, a green circle and the word RIGHT or a red circle and the
+For each frame the window shows the silhouette large, the true pose, the unsmoothed predicted
+pose with its calibrated confidence, a green circle and the word RIGHT or a red circle and the
 word WRONG, and the running accuracy. With `--smooth K` it also shows the label after
 averaging the last K frames. The running accuracy counts raw predictions only.
 Smoothing exists to stop the label flickering on a live stream; if the accuracy counted
@@ -90,13 +90,41 @@ refused only when its frame count, its re-scored accuracy or the sixteen cells o
 recorded confusion matrix disagrees; a model scored on another partition of the same
 size would still have to reproduce all sixteen cells to within four cells.
 
-## What the displayed confidence is not
+## What the displayed confidence is
 
-The confidence is the softmax value of the winning class. It has not been calibrated, so
-it orders the classes for one frame but it is not a measured probability that the label
-is right. The demo shows it because a label without its confidence hides how close a
-call was. The accuracy line is the only number in the window that can be compared with a
-reported result.
+The displayed probability comes from the calibrated softmax: `predict` divides the
+model's logits by a temperature stored in the run record before taking the softmax.
+I fitted one temperature, `T = 1.595407`, on the 767 validation frames by minimising
+the negative log-likelihood of `softmax(logits / T)`, and stored it in `run.json` as
+`"calibration": {"method": "temperature", "temperature": 1.595407, "fit_on":
+"validation", "frames": 767}`. `load_model` defaults to `T = 1.0` when the block is
+absent, and `predict` skips the division at 1.0. Temperature scaling changes only the
+probabilities: accuracy and argmax predictions are unchanged (test 0.9329 over 447
+frames, validation 0.9270 over 767 frames, and the argmax is identical on all 767
+validation frames).
+
+On the test half, which was never used to fit, NLL fell from 0.2173 to 0.1861, ECE
+from 0.0362 to 0.0164, mean confidence from 0.9690 to 0.9382, and maximum confidence
+from 1.000000 to 0.999993; the 250 test frames previously above 0.999 now average
+0.9957. On the validation half, the fit half, NLL fell from 0.2303 to 0.1995 and ECE
+from 0.0438 to 0.0240, and the calibrated mean confidence is 0.9299; I did not
+record a pre-calibration mean for validation.
+
+Three caveats hold. First, the temperature was fitted on the validation half, which
+is also the half used to choose the checkpoint, so the fit is mildly optimistic; the
+test half was never used to fit. Second, calibration does not change which pose is
+predicted, and a confident label can still be wrong: at a 0.95 cutoff two test
+mistakes survive (kept accuracy 0.9939 over 326 frames), and at the default 0.80
+cutoff ten of the 30 test mistakes still remain above the cutoff. Third, none of this
+gives the training half data it did not see; all the numbers are on held-out frames.
+
+The cutoff tables on both halves can be printed with `scripts/confidence_table.py`
+using `--on validation` or `--on test` (the default). The default `--min-confidence`
+stays 0.80: I picked it from the test-half table before calibration, and the
+calibrated validation table is consistent with it but was not its basis. The `1.000`
+confidence examples in the earlier log entries are the raw softmax values from before
+this change. The accuracy line is the only number in the window that can be compared
+with a reported result.
 
 ## What I checked on the real model
 
