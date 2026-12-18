@@ -327,14 +327,14 @@ held-out pool lowers the network's accuracy when it adapts the usual way, and a 
 
 ```bash
 uv run python -m totbb.inference.demo replay --run-dir runs/single-split/final --manifest captures/manifest.csv \
-  --count 48 --fps 3 --no-window --record docs/demo/replay.mp4
+  --count 48 --fps 1 --no-window --record docs/demo/replay.mp4
 ```
 
-[`docs/demo/replay.mp4`](docs/demo/replay.mp4) is that recording: 48 held-out frames at 3 frames per second,
-960 by 540, 16 seconds. Each frame shows the silhouette, the true pose, the unsmoothed predicted pose with its
+[`docs/demo/replay.mp4`](docs/demo/replay.mp4) is that recording: 48 held-out frames at 1 frame per second,
+960 by 540, 48 seconds. Each frame shows the silhouette, the true pose, the unsmoothed predicted pose with its
 calibrated confidence, right or wrong, and the running accuracy. The command printed `played 48 held-out frames,
 raw accuracy 43/48 (0.896)`. That is the accuracy of those 48 frames only. I re-recorded the video on 12-18 from
-the calibrated model: the accuracy is still 43/48, every confidence dropped, and frame 06 (index 5, true sitting,
+the calibrated model at one frame per second so the readout can be read: the accuracy is still 43/48, every confidence dropped, and frame 06 (index 5, true sitting,
 predicted lying) shows 0.9549 instead of the raw 0.9952 (the video overlay reads `lying 0.955`), still above the
 0.80 cutoff and still wrong. The same model scores 0.9329 on all 447
 test frames, and the 48 are interleaved by pose, so they are a short sample and not an estimate. The replay
