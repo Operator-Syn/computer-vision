@@ -639,6 +639,11 @@ the whole training path on synthetic shapes.
 
 View this project site: [https://operator-syn.github.io/computer-vision/](https://operator-syn.github.io/computer-vision/)
 
+The static site source is [`site/`](../site/) at the repository root, holding `index.html` and its assets with no build
+step. [`.github/workflows/pages.yml`](../.github/workflows/pages.yml) publishes it to GitHub Pages when a push to
+`main` touches `site/` or the workflow, and can also be run manually with `workflow_dispatch`. The old `gh-pages`
+branch is no longer needed for publishing.
+
 ## License
 
 The code is released under the GNU General Public License, version 3 or later, in [`LICENSE`](LICENSE). You may use,
