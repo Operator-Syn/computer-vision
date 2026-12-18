@@ -59,7 +59,7 @@ USAGE: Final = "usage: python -m totbb [command] [args...]"
 USED: Final[tuple[str, ...]] = (
     "uv run python -m totbb live --model runs/single-split/final --smooth 3",
     "uv run python -m totbb demo replay --run-dir runs/single-split/final --manifest captures/manifest.csv \\",
-    "  --count 48 --fps 3 --no-window --record docs/demo/replay.mp4",
+    "  --count 48 --fps 1 --no-window --record docs/demo/replay.mp4",
     "uv run python -m totbb <command> --help      the options of one command",
 )
 
