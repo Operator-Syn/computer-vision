@@ -331,9 +331,12 @@ uv run python -m totbb.inference.demo replay --run-dir runs/single-split/final -
 ```
 
 [`docs/demo/replay.mp4`](docs/demo/replay.mp4) is that recording: 48 held-out frames at 3 frames per second,
-960 by 540, 16 seconds. Each frame shows the silhouette, the true pose, the raw predicted pose with its
-confidence, right or wrong, and the running accuracy. The command printed `played 48 held-out frames, raw
-accuracy 43/48 (0.896)`. That is the accuracy of those 48 frames only. The same model scores 0.9329 on all 447
+960 by 540, 16 seconds. Each frame shows the silhouette, the true pose, the unsmoothed predicted pose with its
+calibrated confidence, right or wrong, and the running accuracy. The command printed `played 48 held-out frames,
+raw accuracy 43/48 (0.896)`. That is the accuracy of those 48 frames only. I re-recorded the video on 12-18 from
+the calibrated model: the accuracy is still 43/48, every confidence dropped, and frame 06 (index 5, true sitting,
+predicted lying) shows 0.9549 instead of the raw 0.9952 (the video overlay reads `lying 0.955`), still above the
+0.80 cutoff and still wrong. The same model scores 0.9329 on all 447
 test frames, and the 48 are interleaved by pose, so they are a short sample and not an estimate. The replay
 first rebuilds the held-out frames and refuses a model that was not scored on them, as
 [`docs/method/09-demo.md`](docs/method/09-demo.md) describes. The model weights are not committed (`runs/` is
@@ -484,7 +487,17 @@ shows `step back, body cut off`; stand where head to feet fit with a hand's widt
 to spare, as described in [`docs/camera/01-pose-guide.md`](docs/camera/01-pose-guide.md).
 Below the confidence cutoff it shows `unsure` with the percentage instead of a
 pose. `--min-confidence P` changes that cutoff, from 0 to 1; the default is 0.80,
-and 0 shows every label. A run folder that cannot be loaded is reported in one
+and 0 shows every label. Confidences are calibrated with one temperature fitted on
+the validation frames (`T = 1.595407`, stored in `run.json`), which leaves the
+predictions and accuracy unchanged (0.9329 on the 447 test frames). On the calibrated
+test table the default 0.80 cutoff keeps 397 frames (88.8%), removes 20 of the 30
+mistakes, and raises accuracy among kept frames to 0.9748; ten mistakes remain above
+the cutoff, so a confident label can still be wrong. The temperature was fitted on
+the validation half, which also chose the checkpoint, so the fit is mildly optimistic;
+the test half was never used to fit, and all numbers are on held-out frames. The test
+table and its caveats are in [`progress.md`](progress.md) section 3, and
+`uv run python scripts/confidence_table.py --run-dir runs/single-split/final --manifest captures/manifest.csv --on validation`
+prints the validation table. A run folder that cannot be loaded is reported in one
 line and the camera is never opened. `--model` needs the training dependencies,
 installed with `uv sync --group train`.
 
@@ -549,6 +562,7 @@ src/totbb/
 │   └── classical.py    one-nearest-neighbour pose classification over the four descriptors
 ├── inference/
 │   ├── predict.py      load a saved run and score one silhouette frame with it
+│   ├── calibration.py  single-temperature calibration of the network's confidence, fitted on validation frames
 │   └── demo.py         replay a saved run over its own held-out frames, refusing a mismatch
 ├── camera/
 │   ├── capture.py      camera, warm-up, measured rate (live pipeline)
@@ -571,7 +585,8 @@ scripts/
 ├── adapt_final.sh             the adaptation curves on the test half, scored once
 ├── paired_cv_diff.py          per-fold paired comparison with an interval
 ├── results_tables.py          the progress report's tables, built from the saved records
-├── confidence_table.py        how a confidence cutoff trades hidden held-out frames against kept accuracy
+├── confidence_table.py        how a confidence cutoff trades hidden held-out frames against kept accuracy; --on validation or --on test, calibrated confidence
+├── fit_temperature.py         fit the confidence temperature on the validation half and record it in run.json
 ├── make_figures.py            draw the six figures in docs/images/ from the saved records
 ├── export_records.py          copy the four small record file names from runs/ into results/
 ├── export_method_docs.py      generate docs/method/ from notebooks/01-method.ipynb; --check reports drift
