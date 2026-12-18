@@ -17,6 +17,8 @@ A record is one of four small JSON files a run leaves behind: `run.json`, `cv.js
 `fingerprint.json`. Everything else in `runs/` is output I can regenerate: model weights, logs, tables,
 thumbnails. I keep the four names and nothing else.
 
+A calibrated run's `run.json` also holds a `calibration` block with the temperature fitted on the validation frames, and `predict` applies it when scoring a frame.
+
 To copy them into the repository:
 
 ```bash
