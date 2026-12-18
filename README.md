@@ -4,7 +4,7 @@ A study of four body postures recognised from binary silhouettes: standing, sitt
 hand-crafted shape descriptors are compared against a fine-tuned CNN on the same held-out frames. CSC173 Deep
 Computer Vision, MSU-IIT.
 
-The whole project is in [`final-project/`](final-project/): the code, the tests, the documents, the saved records
+The Python project is in [`final-project/`](final-project/): the code, the tests, the documents, the saved records
 and the recorded demo. Start with [`final-project/README.md`](final-project/README.md), which has the results, the
 demo and how to run it, and run every command from that folder.
 
@@ -40,3 +40,10 @@ The package is [`final-project/src/totbb/`](final-project/src/totbb/). The fulle
 
 The model weights are attached to the [latest release](https://github.com/Operator-Syn/computer-vision/releases/latest).
 The code is released under the GNU General Public License, version 3 or later, in [`LICENSE`](LICENSE).
+
+## Project site
+
+The project site's source lives in [`site/`](site/) in this repository: the page, CSS, JS, images, replay frames
+and replay video. [`.github/workflows/pages.yml`](.github/workflows/pages.yml) publishes `site/` to GitHub Pages
+on pushes to `main` that touch `site/` or the workflow, and can also be run by hand with `workflow_dispatch`.
+The site address is [https://operator-syn.github.io/computer-vision/](https://operator-syn.github.io/computer-vision/).
