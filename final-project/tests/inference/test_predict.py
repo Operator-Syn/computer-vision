@@ -147,6 +147,23 @@ def test_smoother_rejects_an_impossible_window_or_vector():
         Smoother(window=3).update((0.5, 0.5))
 
 
+def test_loader_attaches_temperature_and_predict_applies_it(trained_run):
+    """A loaded run carries a temperature; predict scales the logits before softmax."""
+    run_dir, _, mask = trained_run
+    model = load_model(run_dir)
+
+    assert model.temperature == 1.0
+    before = predict(model, mask)
+    raw = model(preprocess(mask).unsqueeze(0))[0]
+    assert before.probabilities == tuple(torch.softmax(raw, dim=0).tolist())
+
+    setattr(model, "temperature", 2.0)  # noqa: B010 - loaded nn.Module has no declared temperature attribute
+    after = predict(model, mask)
+    expected = torch.softmax(raw / 2.0, dim=0).tolist()
+    assert after.pose == before.pose
+    assert after.probabilities == pytest.approx(tuple(float(value) for value in expected))
+
+
 def test_loader_says_which_recipe_key_is_missing(tmp_path):
     """A record that cannot rebuild the network must name what it lacks."""
     (tmp_path / "run.json").write_text(json.dumps({"recipe": {}, "test": {"classes": list(POSES)}}))
